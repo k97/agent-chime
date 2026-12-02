@@ -37,8 +37,8 @@ implementation plan comes after the codebase analysis.
   are limited to that unless we extend the engine.
 - Per-session quiet for all seven is unproven. In the MCP server only Codex calls carry a
   session ID, and setup installs that server for Claude, Codex and Cursor only. Each agent
-  needs a proof; one that cannot be done gets reported, with a Sessions page switch as the
-  fallback where its events carry a session ID.
+  needs a proof. One that is not feasible gets a TODO below and does not block the
+  milestone; it keeps a Sessions page switch where its events carry a session ID.
 - Our own releases mean our own installer URL, release channels and update path, since the
   same plugin IDs would otherwise keep pulling the original builds.
 - GPL-3.0-or-later applies. Public binaries need published source.
