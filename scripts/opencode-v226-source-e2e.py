@@ -278,7 +278,7 @@ def verify_macos_desktop(ids, started_at):
                          capture_output=True, text=True, timeout=60)
     if log.returncode:
         raise RuntimeError('desktop_presentation_log_unavailable')
-    presented = set(re.findall(r'Presenting <NotificationRecord app:"com\.777genius\.agent-notifications"'
+    presented = set(re.findall(r'Presenting <NotificationRecord app:"io\.github\.k97\.agent-chime\.notifier"'
                                r'[^\n]*?req:"(' + uuid_pattern + r')"[^\n]*?> as banner', log.stdout))
     count = len(ids & presented)
     if count < 5:
