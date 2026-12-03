@@ -20,7 +20,7 @@ import tempfile
 
 root = Path(sys.argv[1])
 loader = (root / 'bin/setup.sh').read_text(encoding='utf-8')
-public_command = next(line for line in (root / 'README.md').read_text(encoding='utf-8').splitlines()
+public_command = next(line for line in (root / 'docs/INSTALLATION.md').read_text(encoding='utf-8').splitlines()
                       if line.startswith(('curl -fsSL ', '(set -o pipefail; curl -fsSL ')))
 PUBLIC_SETUP_URL = 'https://agent-notifications.com/install.sh'
 # The public pin and main commit 9039815 reference the same setup.sh Git blob.
