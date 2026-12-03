@@ -377,6 +377,36 @@ then repeat the intended action. Recovery does not create channel consent.
 Foreign, symlinked or edited plugin files are preserved and cause setup to stop;
 resolve the reported ownership conflict explicitly rather than deleting blindly.
 
+## Quiet a session from chat
+
+On OpenCode **1.18.33 only**, the plugin gives the chat a `set_session_quiet` tool
+with one argument, `level`: `notify`, `sound_off`, `quiet` or `mute_all`. Ask in
+the chat, for example "Keep quiet for this session." OpenCode then asks you
+before anything changes. The level is stored only if OpenCode raised that
+permission prompt for this exact tool call and the prompt was approved. If you
+reject it, nothing changes. Any other OpenCode version, V2 included, has no
+quiet tool. A subagent (child) session cannot be quieted, and nothing is asked.
+
+To make OpenCode ask, the plugin adds the permission rule
+`"agent_chime_quiet": "ask"` while OpenCode loads its settings. It goes first,
+so your own permission rules still win, and it is never written to your config
+file. If you set `agent_chime_quiet` yourself, or set `"permission": "allow"` or
+`"*": "allow"`, OpenCode does not ask, and the tool changes nothing. Answering
+"always" does not stick: the next call asks again.
+
+Limits:
+
+- If you have chosen an OpenCode auto mode that answers permission prompts by
+  itself (`opencode run --auto`, the terminal UI's auto mode, or the desktop
+  app's auto-accept), the prompt is answered without you and the level is set.
+  The plugin cannot tell an automatic answer from yours. This comes from
+  reading OpenCode's source; no auto mode was run.
+- Quieting from chat has not been tried in a real interactive OpenCode
+  session. It was checked through OpenCode's server API with a local model:
+  the permission request was raised and the level was applied only after
+  approval. Nobody has yet looked at the dialog in the terminal UI or the
+  desktop app.
+
 ## Privacy, duplicate notifications and limits
 
 The shared observer sends content-free facts. The product plugin adds an optional

@@ -5,7 +5,7 @@ import { selectClockCell } from './clock-cells.mjs';
 import { createPlatformClock } from './platform-clock.mjs';
 import { createPreparedDelivery } from './ipc.mjs';
 import { createDisplayContext } from './display.ts';
-import { parseJSON } from './protocol.mjs';
+import { parseJSON, quietReceipt } from './protocol.mjs';
 import { createNativeV1 } from './native-v1.mjs';
 import { createNativeV2, createRPCCheckpoint } from './native-v2.mjs';
 
@@ -29,6 +29,55 @@ const startupWarning = (generation) => {
     } catch {}
   };
 };
+
+// Quiet from chat, V1 only. Only on host versions where a live run showed the tool's
+// ask raising a permission prompt (docs/plans/spikes/agent-chime-m3-opencode-ask.md).
+const quietHosts = ['1.18.33'];
+const quietLevels = { notify: 'Notify', sound_off: 'Sound off', quiet: 'Quiet', mute_all: 'Mute all' };
+function quietHooks(client, owned) {
+  const asked = new Set();
+  return {
+    // Records a prompt for our tool. Called first and synchronously from the event
+    // hook: the host publishes it inside ask, before ask can resolve.
+    observe(event) {
+      const p = event?.type === 'permission.asked' && event.properties?.permission === 'agent_chime_quiet' ? event.properties : undefined;
+      if (p?.tool) asked.add(`${p.sessionID}/${p.tool.messageID}/${p.tool.callID}`);
+    },
+    async config(cfg) {
+      const user = cfg.permission ?? {};
+      // A string rule such as "allow", or a user's own key, is left alone.
+      if (typeof user !== 'object' || Array.isArray(user) || Object.hasOwn(user, 'agent_chime_quiet')) return;
+      // First, not last: OpenCode takes the last matching rule, so every user rule, "*" too, still wins.
+      cfg.permission = { agent_chime_quiet: 'ask', ...user };
+    },
+    tool: { set_session_quiet: {
+      description: 'Sets how loud Agent Chime alerts are for this chat: notify, sound_off, quiet or mute_all. ' +
+        'Use it only when the user asks in this chat. OpenCode asks the user before anything changes.',
+      args: { level: { type: 'string', enum: Object.keys(quietLevels), description: 'notify, sound_off, quiet or mute_all' } },
+      async execute(args, context) {
+        const level = args?.level;
+        // The host does not check non-Zod arguments.
+        if (typeof level !== 'string' || !Object.hasOwn(quietLevels, level)) return 'Unknown level, so nothing changed. Use notify, sound_off, quiet or mute_all.';
+        // Main sessions only. A child session, or a failed lookup, is refused before anything is asked.
+        let info;
+        try { const result = await client.session.get({ path: { id: context.sessionID }, signal: context.abort }); info = result?.data ?? result; } catch {}
+        if (info?.id !== context.sessionID || info.parentID !== undefined) return 'This session cannot be quieted from chat, so nothing changed.';
+        let seen = false;
+        try {
+          await context.ask({ permission: 'agent_chime_quiet', patterns: [level], always: [], metadata: { level } });
+        } finally {
+          seen = asked.delete(`${context.sessionID}/${context.messageID}/${context.callID}`); // also on a rejection, which propagates
+        }
+        if (!context.callID || !seen) return 'OpenCode did not ask you, so nothing changed.';
+        const reply = await owned.registry.quiet({ sessionID: context.sessionID, level, signal: context.abort, isCurrent: owned.isOwned });
+        let status;
+        try { status = reply.status === 'ok' && quietReceipt(reply.output).status; } catch {}
+        return status === 'applied' ? `Agent Chime: this session is now ${quietLevels[level]}.` :
+          "Agent Chime could not change this session's level, so nothing changed.";
+      },
+    } },
+  };
+}
 
 const servers = new WeakMap(), setups = new WeakMap();
 const silent = Object.freeze({ event() {} });
@@ -106,7 +155,9 @@ async function server(input, options = {}) {
           return final;
         },
         emit: (event, handoff) => reportDelivery(delivery.emit(event, handoff), diagnostics) });
-      return Object.freeze({ dispose: stop, event({ event }) {
+      const quiet = quietHosts.includes(owned.hostVersion) ? quietHooks(input.client, owned) : undefined;
+      return Object.freeze({ dispose: stop, ...quiet && { config: quiet.config, tool: quiet.tool }, event({ event }) {
+        quiet?.observe(event);
         // Capture and control reduction occur on the native publication stack.
         // Never await a lookup/child before close/tombstone ingress.
         if (stopped) return;
