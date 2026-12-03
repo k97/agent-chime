@@ -275,18 +275,31 @@ func TestSetLevelByKeyNeedsListedSession(t *testing.T) {
 func TestConcurrentWriters(t *testing.T) {
 	s, _ := newStore(t)
 	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var slowest time.Duration
+	// The timings show in a CI log how close the writes come to lockWait.
+	write := func(call string, op func() error) {
+		start := time.Now()
+		err := op()
+		took := time.Since(start)
+		mu.Lock()
+		slowest = max(slowest, took)
+		mu.Unlock()
+		assert.NoError(t, err, "%s took %s", call, took)
+	}
+	began := time.Now()
 	for i := 0; i < 8; i++ {
 		wg.Add(3)
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 20; j++ {
-				assert.NoError(t, s.Seen("claude", "a", Info{Name: "api-server"}))
+				write("Seen", func() error { return s.Seen("claude", "a", Info{Name: "api-server"}) })
 			}
 		}()
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 20; j++ {
-				assert.NoError(t, s.SetLevel("claude", "a", Quiet))
+				write("SetLevel", func() error { return s.SetLevel("claude", "a", Quiet) })
 			}
 		}()
 		go func() {
@@ -297,5 +310,12 @@ func TestConcurrentWriters(t *testing.T) {
 		}()
 	}
 	wg.Wait()
+	t.Logf("contended run %s, slowest write %s", time.Since(began), slowest)
+	// Alone, a call takes at least as long as it holds the lock.
+	began = time.Now()
+	require.NoError(t, s.Seen("claude", "a", Info{}))
+	t.Logf("uncontended Seen %s", time.Since(began))
+	began = time.Now()
 	require.Equal(t, Quiet, s.Level("claude", "a"))
+	t.Logf("uncontended Level %s", time.Since(began))
 }
