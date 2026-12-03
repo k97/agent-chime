@@ -397,7 +397,7 @@ func (m *memorySettings) WriteAtomic(path string, body []byte, _ os.FileMode) er
 }
 
 func (m *memorySettings) RemoveNoFollow(string) error {
-	return errors.New("Gemini settings are never removed")
+	return errors.New("gemini settings are never removed")
 }
 
 func settingsFile(path string, before installruntime.Identity, data []byte) installruntime.File {
