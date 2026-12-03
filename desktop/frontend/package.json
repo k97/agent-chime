@@ -7,12 +7,16 @@
     "dev": "vite",
     "build:dev": "tsc --noEmit && vite build --minify false --mode development",
     "build": "tsc --noEmit && vite build --mode production",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check:dist": "node -e \"const fs=require('fs'),d='dist';const bad=fs.readdirSync(d,{recursive:true}).filter(f=>fs.statSync(d+'/'+f).isFile()&&/agentation|react-dom/i.test(fs.readFileSync(d+'/'+f,'latin1')));if(bad.length){console.error('frontend/dist holds the dev-only agentation build ('+bad.join(', ')+'). Delete frontend/dist and build again.');process.exit(1)}\""
   },
   "dependencies": {
     "@wailsio/runtime": "3.1.0"
   },
   "devDependencies": {
+    "agentation": "^3.1.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "typescript": "^5.9.3",
     "vite": "^8.2.4"
   }

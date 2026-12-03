@@ -5,6 +5,7 @@ import type {Ctx} from "./main";
 const names: Record<string, string> = {claude: "Claude Code", codex: "Codex"};
 const states: Record<string, [build: string, text: string, label: string, ok: boolean]> = {
     [State.Ready]: ["Agent Chime build", "Play and Send test work.", "Ready", true],
+    [State.NoHelper]: ["Agent Chime build", "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.", "Limited", false],
     [State.Original]: ["Original release", "Sounds can be edited and played. Send test needs the Agent Chime build.", "Limited", false],
     [State.Absent]: ["Not installed", "Sounds can be edited. Play and Send test need the engine.", "Not found", false],
 };

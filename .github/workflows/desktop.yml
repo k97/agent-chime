@@ -50,3 +50,8 @@ jobs:
         run: go test ./...
       - name: Build app
         run: wails3 build
+      # agentation (PolyForm Shield) is for the local dev bundle only and must never ship.
+      - name: Require a frontend without agentation
+        run: |
+          test -d frontend/dist
+          if grep -rilE 'agentation|react-dom' frontend/dist; then exit 1; fi

@@ -84,6 +84,10 @@ tasks:
       - exclude: node_modules/**/*
     generates:
       - dist/**/*
+    # Never up to date while dist holds the dev-only agentation build (PolyForm Shield), whatever
+    # the checksums say, so a dist left by an interrupted dev-bundle.sh is always rebuilt.
+    status:
+      - '{{.PACKAGE_MANAGER}} run check:dist'
     deps:
       - task: install:frontend:deps
       - task: generate:bindings
@@ -96,6 +100,9 @@ tasks:
       - task: frontend:run
         vars:
           SCRIPT: '{{if eq .DEV "true"}}build:dev{{else}}build{{end}}'
+      # Every build that embeds dist depends on this task, so none may embed agentation. There is
+      # no opt-out: dev-bundle.sh builds its agentation frontend and binary outside Task.
+      - '{{.PACKAGE_MANAGER}} run check:dist'
     env:
       PRODUCTION: '{{if eq .DEV "true"}}false{{else}}true{{end}}'
 

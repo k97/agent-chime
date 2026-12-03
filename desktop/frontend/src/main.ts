@@ -40,7 +40,14 @@ const ctx: Ctx = {
 let replacing = false;
 let current: ViewName = ctx.remember("view") === "setup" ? "setup" : "sounds";
 
-nav.innerHTML = `${navItem("sounds", "Sounds", "bell")}${navItem("setup", "Setup", "settings")}
+// macOS draws the traffic lights over the page (transparent title bar); the strip drags the window.
+const mac = navigator.userAgent.includes("Mac");
+document.documentElement.classList.toggle("mac", mac);
+if (mac) document.body.insertAdjacentHTML("afterbegin", `<div class="titlebar" aria-hidden="true"></div>`);
+
+nav.id = "nav";
+nav.innerHTML = `<button class="side" data-act="sidebar" aria-label="Sidebar" aria-controls="nav">${icon("panel-left-linear")}</button>
+    ${navItem("sounds", "Sounds", "bell")}${navItem("setup", "Setup", "settings")}
     <div class="foot small subtle"><span class="status" id="engine-line"></span><span id="path" translate="no"></span></div>`;
 
 function navItem(view: ViewName, label: string, glyph: "bell" | "settings") {
@@ -55,6 +62,13 @@ function engineLine(installs: Install[] | null) {
     if (ready === present.length) return `${icon("check-circle-bold")}Engine: ready`;
     return `${icon("danger-triangle-linear")}Engine: ${ready} of ${present.length} ready`;
 }
+
+// The sidebar is full (icons and labels) or an icon rail; below 720 px CSS forces the rail.
+function sidebar(rail: boolean) {
+    document.body.classList.toggle("rail", rail);
+    nav.querySelector("[data-act=sidebar]")!.setAttribute("aria-expanded", String(!rail));
+}
+sidebar(ctx.remember("sidebar") === "rail");
 
 function render() {
     // Re-rendering replaces the controls; put focus back on the same one.
@@ -90,6 +104,11 @@ async function check() {
 }
 
 nav.addEventListener("click", e => {
+    if ((e.target as Element).closest("[data-act=sidebar]")) {
+        const rail = !document.body.classList.contains("rail");
+        ctx.remember("sidebar", rail ? "rail" : "full");
+        return sidebar(rail);
+    }
     const b = (e.target as Element).closest<HTMLElement>("[data-view]");
     if (!b) return;
     current = b.dataset.view as ViewName;
@@ -106,3 +125,5 @@ for (const type of ["change", "input", "focusout"]) main.addEventListener(type, 
 
 render();
 check(); // the window is drawn first: probing the engines can take seconds
+
+if (import.meta.env.VITE_AGENTATION === "1") void import("./agentation");

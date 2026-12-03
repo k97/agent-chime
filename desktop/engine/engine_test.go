@@ -87,8 +87,10 @@ func TestDiscoverDefaultLocations(t *testing.T) {
 			registry(t, filepath.Join(home, ".claude"),
 				map[string]string{"scope": "project", "installPath": t.TempDir()},
 				map[string]string{"scope": "user", "installPath": claude})
-			write(t, filepath.Join(claude, "bin", tc.binary), nil)
-			write(t, filepath.Join(codex, "bin", tc.binary), nil)
+			for _, root := range []string{claude, codex} {
+				write(t, filepath.Join(root, "bin", tc.binary), nil)
+				write(t, filepath.Join(root, "bin", "ClaudeNotifier.app", "Contents", "Info.plist"), nil)
+			}
 			run, calls := fake("agent-chime-engine 1\r\n", nil)
 			got := Discover(tc.goos, home, env(nil), run)
 			for n, root := range []string{claude, codex} {
@@ -170,7 +172,7 @@ func TestDiscoverUnusableRegistry(t *testing.T) {
 func TestPlay(t *testing.T) {
 	root := t.TempDir()
 	want := filepath.Join(root, "sounds", "x.mp3")
-	for _, state := range []State{Ready, Original} {
+	for _, state := range []State{Ready, NoHelper, Original} {
 		for _, sound := range []string{"${CLAUDE_PLUGIN_ROOT}/sounds/x.mp3", "${AGENT_NOTIFICATIONS_ROOT}/sounds/x.mp3"} {
 			run, calls := fake("", nil)
 			i := Install{Agent: "claude", Root: root, Binary: "engine", State: state}
@@ -185,14 +187,25 @@ func TestPlay(t *testing.T) {
 	}
 	run, calls := fake("", nil)
 	err := Install{Agent: "codex", State: Absent}.Play(context.Background(), run, "x.mp3", 1)
-	if err == nil || !strings.Contains(err.Error(), "absent") || len(*calls) != 0 {
+	if err == nil || err.Error() != "Play needs the engine, which isn't installed." || len(*calls) != 0 {
 		t.Fatalf("absent: err = %v, calls = %v", err, *calls)
 	}
 	run, _ = fake("failed to play\n", exitError(1))
 	err = Install{Root: root, State: Ready}.Play(context.Background(), run, "x.mp3", 1)
 	var exit exitError
-	if !errors.As(err, &exit) || !strings.Contains(err.Error(), "failed to play") {
-		t.Fatalf("failure: %v", err)
+	// The user sees only plain words; the engine's output stays in the cause.
+	if !errors.As(err, &exit) || err.Error() != "The sound could not be played." || !strings.Contains(errors.Unwrap(err).Error(), "failed to play") {
+		t.Fatalf("failure: %v (cause %v)", err, errors.Unwrap(err))
+	}
+	// No output and a timeout: plain words, the cause still reachable.
+	run, _ = fake("", fmt.Errorf("engine did not finish: %w", context.DeadlineExceeded))
+	err = Install{Root: root, State: Ready}.Play(context.Background(), run, "x.mp3", 1)
+	if !errors.Is(err, context.DeadlineExceeded) || err.Error() != "The sound could not be played. The engine did not answer in time." {
+		t.Fatalf("timeout: %v", err)
+	}
+	run, _ = fake("  \n", exitError(2))
+	if err = (Install{Root: root, State: Ready}).Play(context.Background(), run, "x.mp3", 1); err == nil || err.Error() != "The sound could not be played." {
+		t.Fatalf("no output: %v", err)
 	}
 }
 
@@ -217,16 +230,33 @@ func TestSendTest(t *testing.T) {
 	run, _ = fake("no helper\n", exitError(1))
 	err := ready.SendTest(context.Background(), run, "question")
 	var exit exitError
-	if !errors.As(err, &exit) || !strings.Contains(err.Error(), "no helper") {
-		t.Fatalf("exit 1: %v", err)
+	if !errors.As(err, &exit) || err.Error() != "The test notification could not be sent." || !strings.Contains(errors.Unwrap(err).Error(), "no helper") {
+		t.Fatalf("exit 1: %v (cause %v)", err, errors.Unwrap(err))
 	}
 
-	for _, state := range []State{Original, Absent} {
+	for state, want := range map[State]string{
+		NoHelper: "Send test needs the notification helper, which isn't installed yet.",
+		Original: "Send test needs the Agent Chime build. This agent runs the original release.",
+		Absent:   "Send test needs the engine, which isn't installed.",
+	} {
 		run, calls := fake("", nil)
 		i := ready
 		i.State = state
-		if err := i.SendTest(context.Background(), run, "question"); err == nil || !strings.Contains(err.Error(), string(state)) || len(*calls) != 0 {
+		if err := i.SendTest(context.Background(), run, "question"); err == nil || err.Error() != want || len(*calls) != 0 {
 			t.Fatalf("%s: err = %v, calls = %v", state, err, *calls)
+		}
+	}
+}
+
+// On macOS a ready engine also needs the notification helper to send a test.
+func TestDiscoverWithoutHelper(t *testing.T) {
+	for goos, want := range map[string]State{"darwin": NoHelper, "linux": Ready} {
+		root := t.TempDir()
+		write(t, filepath.Join(root, "bin", "claude-notifications"), nil)
+		run, _ := fake("agent-chime-engine 1", nil)
+		i := Discover(goos, t.TempDir(), env(map[string]string{"AGENT_CHIME_CLAUDE_ROOT": root}), run)[0]
+		if i.State != want {
+			t.Fatalf("%s: %+v", goos, i)
 		}
 	}
 }
@@ -234,18 +264,21 @@ func TestSendTest(t *testing.T) {
 func TestSendTestNeedsNotifierOnMacOS(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "bin", "claude-notifications"), nil)
-	run, _ := fake("agent-chime-engine 1", nil)
-	i := Discover("darwin", t.TempDir(), env(map[string]string{"AGENT_CHIME_CLAUDE_ROOT": root}), run)[0]
-
-	run, calls := fake("", nil)
-	if err := i.SendTest(context.Background(), run, "question"); err == nil || !strings.Contains(err.Error(), "ClaudeNotifier.app") || len(*calls) != 0 {
-		t.Fatalf("missing notifier: err = %v, calls = %v", err, *calls)
-	}
-	if err := os.Mkdir(filepath.Join(root, "bin", "ClaudeNotifier.app"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "bin", "ClaudeNotifier.app"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := i.SendTest(context.Background(), run, "question"); err != nil || len(*calls) != 1 {
-		t.Fatalf("with notifier: err = %v, calls = %v", err, *calls)
+	run, _ := fake("agent-chime-engine 1", nil)
+	i := Discover("darwin", t.TempDir(), env(map[string]string{"AGENT_CHIME_CLAUDE_ROOT": root}), run)[0]
+	if i.State != Ready {
+		t.Fatalf("with helper: %+v", i)
+	}
+	// Removed after the check: refused in plain words, and the engine is not run.
+	if err := os.Remove(filepath.Join(root, "bin", "ClaudeNotifier.app")); err != nil {
+		t.Fatal(err)
+	}
+	run, calls := fake("", nil)
+	if err := i.SendTest(context.Background(), run, "question"); err == nil || err.Error() != "Send test needs the notification helper, which isn't installed yet." || len(*calls) != 0 {
+		t.Fatalf("helper removed: err = %v, calls = %v", err, *calls)
 	}
 }
 

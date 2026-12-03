@@ -99,8 +99,8 @@ export function refresh(ctx: Ctx) {
 
 // An agent gets a tab once its engine is installed.
 const tabs = (installs: Install[] | null) => ["", ...(installs ?? []).filter(i => i.State !== State.Absent).map(i => i.Agent)];
-// The install an action runs on: the agent's own, or for all agents the first that qualifies.
-const target = (ctx: Ctx, ok: (i: Install) => boolean) => ctx.installs?.find(i => agent ? i.Agent === agent : ok(i));
+// The installs the controls act on: the agent's own, or for all agents every one.
+const scoped = (ctx: Ctx) => (ctx.installs ?? []).filter(i => !agent || i.Agent === agent);
 
 // "Only <agent> · Use default" under a control the agent tab overrides; attrs say what to inherit.
 function only(over: boolean | undefined, attrs: string) {
@@ -134,7 +134,7 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
         ${icon(glyph)}
         <span><span class="name">${label}</span>${only(ev.Overridden, `data-act="default"`)}
           ${ev.SoundMissing ? `<span class="note bad" translate="no">File missing: ${esc(ev.Sound)}</span>` : ""}</span>
-        <select data-act="sound" aria-label="Sound for ${label}">${options(ev)}</select>
+        <span class="select"><select data-act="sound" aria-label="Sound for ${label}" ${ev.SoundMissing ? `class="missing"` : ""}>${options(ev)}</select>${icon("alt-arrow-down-linear")}</span>
         <button class="iconbtn play" data-act="play" aria-label="Play ${label} sound" ${canPlay && !ev.SoundMissing ? "" : "disabled"}>${icon("play-bold")}</button>
         <button class="iconbtn" data-act="more" aria-label="Title and test for ${label}" aria-expanded="${isOpen}">${icon("menu-dots-bold")}</button>
         ${toggle(ev.Enabled, "enabled", `aria-label="${label} notifications"`)}
@@ -143,10 +143,11 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
         <button class="btn" data-act="test" ${canTest ? "" : "disabled"}>Send test</button>${sent === status ? `<span class="small subtle" role="status">Test sent</span>` : ""}</div></li>`;
 }
 
-// Why Play or Send test is off, if either is.
-function limitText(canPlay: boolean, canTest: boolean): string {
+// Why Play or Send test is off, if either is, from the state of the installs in scope.
+function limitText(installs: Install[], canPlay: boolean, canTest: boolean): string {
     if (!canPlay) return "No engine found. You can edit sounds; Play and Send test need an engine (see Setup).";
     if (canTest) return "";
+    if (installs.some(i => i.State === State.NoHelper)) return "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.";
     if (agent) return `${agents[agent]} runs the original release. You can edit and play sounds. Send test needs the Agent Chime build.`;
     return "No engine has the Agent Chime build. You can edit and play sounds. Send test needs it.";
 }
@@ -160,10 +161,9 @@ export function render(ctx: Ctx): string {
     if (loadError) return head + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
     if (!view) return head + `<p class="subtle" role="status">Loading settings…</p>`;
 
-    const player = target(ctx, i => i.State !== State.Absent);
-    const canPlay = !!player && player.State !== State.Absent;
-    const canTest = target(ctx, i => i.State === State.Ready)?.State === State.Ready;
-    const limit = limitText(canPlay, canTest);
+    const installs = scoped(ctx);
+    const canPlay = installs.some(i => i.State !== State.Absent), canTest = installs.some(i => i.State === State.Ready);
+    const limit = limitText(installs, canPlay, canTest);
     const o = view.DesktopOverridden ?? {};
     const volume = view.SoundEnabled ? Math.round(view.Volume * 100) : 0;
     const volumeText = view.SoundEnabled ? `${volume}%` : "Sound off";
