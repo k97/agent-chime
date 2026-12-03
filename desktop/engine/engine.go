@@ -19,10 +19,18 @@ import (
 type State string
 
 const (
-	Ready    State = "ready"    // an engine that answers the Agent Chime probe
-	Original State = "original" // an engine without it, such as the original release
-	Absent   State = "absent"   // no engine binary found
+	Ready    State = "ready"     // an engine that answers the Agent Chime probe
+	NoHelper State = "no-helper" // a ready engine without bin/ClaudeNotifier.app, which macOS needs to send
+	Original State = "original"  // an engine without the probe, such as the original release
+	Absent   State = "absent"    // no engine binary found
 )
+
+// cannotSend says, for each state but Ready, why Send test cannot run.
+var cannotSend = map[State]string{
+	NoHelper: "Send test needs the notification helper, which isn't installed yet.",
+	Original: "Send test needs the Agent Chime build. This agent runs the original release.",
+	Absent:   "Send test needs the engine, which isn't installed.",
+}
 
 const (
 	pluginName = "claude-notifications-go"
@@ -115,8 +123,20 @@ func locate(agent, goos, root string, run Runner) Install {
 	i.State = Original
 	if out, err := i.invoke(context.Background(), run, "test-notification", "--probe"); err == nil && strings.TrimSpace(out) == probeReply {
 		i.State = Ready
+		if !i.hasHelper() {
+			i.State = NoHelper
+		}
 	}
 	return i
+}
+
+// hasHelper reports whether the engine can show a notification: on macOS it needs its helper app.
+func (i Install) hasHelper() bool {
+	if i.goos != "darwin" {
+		return true
+	}
+	_, err := os.Stat(filepath.Join(i.Root, "bin", "ClaudeNotifier.app"))
+	return err == nil
 }
 
 // invoke runs the engine with its plugin root and a time limit.
@@ -133,7 +153,7 @@ func (i Install) invoke(ctx context.Context, run Runner, args ...string) (string
 // Play plays a sound, given as stored in the settings, through the engine.
 func (i Install) Play(ctx context.Context, run Runner, sound string, volume float64) error {
 	if i.State == Absent {
-		return fmt.Errorf("cannot play: the %s engine is %s", i.Agent, i.State)
+		return errors.New("Play needs the engine, which isn't installed.")
 	}
 	path := filepath.Clean(strings.NewReplacer("${CLAUDE_PLUGIN_ROOT}", i.Root, "${AGENT_NOTIFICATIONS_ROOT}", i.Root).Replace(sound))
 	if out, err := i.invoke(ctx, run, "play-sound", path, "--volume", fmt.Sprintf("%.2f", volume)); err != nil {
@@ -144,14 +164,11 @@ func (i Install) Play(ctx context.Context, run Runner, sound string, volume floa
 
 // SendTest sends a test notification for a status. It needs a ready engine.
 func (i Install) SendTest(ctx context.Context, run Runner, status string) error {
-	if i.State != Ready {
-		return fmt.Errorf("cannot send a test notification: the %s engine is %s", i.Agent, i.State)
+	if i.State == Ready && !i.hasHelper() { // removed since the engines were checked
+		i.State = NoHelper
 	}
-	if i.goos == "darwin" {
-		notifier := filepath.Join(i.Root, "bin", "ClaudeNotifier.app")
-		if _, err := os.Stat(notifier); err != nil {
-			return fmt.Errorf("cannot send a test notification: notifier unavailable: %w", err)
-		}
+	if i.State != Ready {
+		return errors.New(cannotSend[i.State])
 	}
 	out, err := i.invoke(ctx, run, "test-notification", "--agent", i.Agent, "--status", status)
 	if err == nil {

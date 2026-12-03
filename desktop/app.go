@@ -94,16 +94,20 @@ func (a *App) Play(agent, sound string, volume float64) error {
 	return i.Play(context.Background(), engine.ExecRunner, sound, volume)
 }
 
-// SendTest sends a test notification; all agents use the first ready engine.
+// SendTest sends a test notification; all agents use the first ready engine. When
+// it cannot run, the engine closest to ready says why.
 func (a *App) SendTest(agent, status string) error {
-	i, err := a.find(agent, func(i engine.Install) bool { return i.State == engine.Ready })
-	if errors.Is(err, errNoEngine) {
-		return errors.New("no engine with the Agent Chime build: see Setup")
+	for _, state := range []engine.State{engine.Ready, engine.NoHelper, engine.Original} {
+		i, err := a.find(agent, func(i engine.Install) bool { return i.State == state })
+		if errors.Is(err, errNoEngine) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		return i.SendTest(context.Background(), engine.ExecRunner, status)
 	}
-	if err != nil {
-		return err
-	}
-	return i.SendTest(context.Background(), engine.ExecRunner, status)
+	return errors.New("No engine found. Send test needs the Agent Chime build: see Setup.")
 }
 
 // ChooseSoundFile returns "" when the dialog is cancelled.
