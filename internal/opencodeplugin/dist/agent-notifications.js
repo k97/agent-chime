@@ -4085,7 +4085,7 @@ function quietHooks(client, owned) {
     // hook: the host publishes it inside ask, before ask can resolve.
     observe(event) {
       const p = event?.type === "permission.asked" && event.properties?.permission === "agent_chime_quiet" ? event.properties : void 0;
-      if (p?.tool) asked.add(`${p.sessionID}/${p.tool.messageID}/${p.tool.callID}`);
+      if (p?.tool) asked.add(`${p.sessionID}/${p.tool.messageID}/${p.tool.callID}/${p.patterns?.[0]}`);
     },
     async config(cfg) {
       const user = cfg.permission ?? {};
@@ -4109,7 +4109,7 @@ function quietHooks(client, owned) {
         try {
           await context.ask({ permission: "agent_chime_quiet", patterns: [level], always: [], metadata: { level } });
         } finally {
-          seen = asked.delete(`${context.sessionID}/${context.messageID}/${context.callID}`);
+          seen = asked.delete(`${context.sessionID}/${context.messageID}/${context.callID}/${level}`);
         }
         if (!context.callID || !seen) return "OpenCode did not ask you, so nothing changed.";
         const reply = await owned.registry.quiet({ sessionID: context.sessionID, level, signal: context.abort, isCurrent: owned.isOwned });

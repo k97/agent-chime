@@ -159,7 +159,7 @@ assert.ok(html.includes("<legend>Sessions view</legend>"));
 assert.equal(html.match(/name="sessions-tab"[^>]*><svg /g)!.length, 2); // each tab has its icon; tsc checks the keys
 for (const text of ["<h2>Tools</h2>", "<h2>Quiet levels</h2>", ">set_session_quiet<", ">notify<", ">notification_status<", "Change those on the Sounds page.", "Quieting from chat has not yet been tried with real agents.", ">--chat-quiet<"]) assert.ok(html.includes(text), text);
 assert.ok(!html.includes("Gemini setup adds the server"));
-assert.match(html, /<dt>OpenCode<\/dt><dd>[^<]*1\.18\.33 only[^]*answers permission prompts by itself[^]*interactive OpenCode session\.<\/dd>/);
+assert.match(html, /<dt>OpenCode<\/dt><dd>[^<]*1\.18\.33 only[^]*answers permission prompts by itself[^]*This tool has not yet been run against OpenCode\.<\/dd>/);
 assert.ok(html.includes("<dt>Cursor CLI</dt><dd>No quieting from chat.</dd>"));
 for (const label of ["Notify", "Sound off", "Quiet", "Mute all"]) assert.match(html, new RegExp(`<dt>${label}</dt><dd>[A-Z]`));
 assert.ok(!html.includes('data-act="default-level"') && !html.includes("No sessions yet"));

@@ -34,8 +34,8 @@ async function start({ hostVersion = '1.18.33', session = (id) => ({ data: { id 
 }
 const call = (asks, ask) => ({ sessionID: 'ses_root', messageID: 'msg_1', callID: 'call_1', abort: new AbortController().signal,
   ask: (input) => { asks.push(input); return ask(); } });
-const asked = (hooks, c) => hooks.event({ event: { type: 'permission.asked', properties: { id: 'per_1', sessionID: c.sessionID,
-  permission: 'agent_chime_quiet', patterns: ['quiet'], always: [], metadata: {}, tool: { messageID: c.messageID, callID: c.callID } } } });
+const asked = (hooks, c, level = 'quiet') => hooks.event({ event: { type: 'permission.asked', properties: { id: 'per_1', sessionID: c.sessionID,
+  permission: 'agent_chime_quiet', patterns: [level], always: [], metadata: {}, tool: { messageID: c.messageID, callID: c.callID } } } });
 const quiet = (hooks, c, level = 'quiet') => hooks.tool.set_session_quiet.execute({ level }, c);
 
 test('ask resolved, prompt observed for this callID → engine run once', async () => {
@@ -79,6 +79,15 @@ test('prompt observed for another callID → engine not run', async () => {
   assert.equal(runs.length, 0);
 });
 
+test('a prompt for another level with the same IDs → engine not run', async () => {
+  // Two calls sharing a call ID, with rules such as {"*":"ask","quiet":"allow"}: only the
+  // mute_all call prompts, so the allowed quiet call must not use up that prompt's record.
+  const { hooks, runs } = await start(); const asks = [];
+  const c = call(asks, () => { asked(hooks, c, 'mute_all'); return Promise.resolve(); });
+  assert.equal(await quiet(hooks, c, 'quiet'), 'OpenCode did not ask you, so nothing changed.');
+  assert.equal(runs.length, 0);
+});
+
 test('child session refused, and a failed lookup refuses, before asking', async () => {
   for (const session of [(id) => ({ data: { id, parentID: 'ses_parent' } }), () => { throw new Error('lookup'); },
     () => ({ error: { name: 'NotFoundError' } }), (id) => ({ id: id + 'x' })]) {
@@ -100,7 +109,7 @@ test('the plugin checks the level itself', async () => {
 
 test('an engine refusal is reported as nothing changed', async () => {
   const { hooks, runs } = await start({ receipt: Buffer.from('{"status":"rejected","reason":"not_registered"}\n') }); const asks = [];
-  const c = call(asks, () => { asked(hooks, c); return Promise.resolve(); });
+  const c = call(asks, () => { asked(hooks, c, 'mute_all'); return Promise.resolve(); });
   assert.equal(await quiet(hooks, c, 'mute_all'), "Agent Chime could not change this session's level, so nothing changed.");
   assert.equal(runs.length, 1);
 });
