@@ -231,6 +231,18 @@ function limitText(installs: Install[], canPlay: boolean, canTest: boolean): str
     return "No engine has the Agent Chime build. You can edit and play sounds. Send test needs it.";
 }
 
+const volumeText = (level: number) => level ? `${level}%` : "Sound off"; // 0% turns sound off
+
+// The Notifications label, with what it means next to it.
+function notifyLabel() {
+    const label = `<label for="m-enabled">Notifications</label>`;
+    const text = "Notifications off: no desktop banner and no sound.<br>Sound off: the banner still appears, without its sound.<br>Webhooks are not affected by either.";
+    // Web views without popover (Safari before 17) would show it unstyled all the time: make it a plain note there.
+    if (!("popover" in HTMLElement.prototype)) return `${label}<span class="small subtle">${text}</span>`;
+    return `<span class="lbl">${label}<button class="iconbtn info" data-act="info" popovertarget="notify-help" aria-label="About Notifications and Sound" aria-describedby="notify-help" title="What does this turn off?">${icon("info-circle-linear")}</button></span>
+        <span id="notify-help" class="pop small" popover>${text}</span>`;
+}
+
 export function render(ctx: Ctx): string {
     const shown = tabs(ctx.installs);
     const seg = ctx.installs ? `<fieldset class="seg"><legend>Agent</legend>${shown.map(a =>
@@ -246,15 +258,15 @@ export function render(ctx: Ctx): string {
     const o = view.DesktopOverridden ?? {};
     const pending = volume?.scope === shownScope() ? volume.value : null;
     const level = Math.round((pending ?? (view.SoundEnabled ? view.Volume : 0)) * 100);
-    const volumeText = level ? `${level}%` : "Sound off"; // 0% turns sound off
+    const mute = view.SoundEnabled ? "Mute sound" : "Unmute sound";
     const byStatus = new Map((view.Events ?? []).map(e => [e.Status, e]));
     return head + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limit ? box(limit) : ""}</div>
       <div class="master">
-        <div class="mc"><span class="ctl"><label for="m-enabled">Notifications</label>${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
+        <div class="mc"><span class="ctl">${notifyLabel()}${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
         <div class="mc"><span class="ctl"><label for="m-sound">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`)}</span>${toggle(view.SoundEnabled, "sound-master", `id="m-sound"`)}</div>
-        <div class="mc volume">${icon("volume-loud-linear")}<span class="ctl"><label for="vol">Volume</label>${only(o.volume, `data-act="inherit" data-field="volume"`)}</span>
-          <input type="range" id="vol" data-act="volume" min="0" max="100" value="${level}" aria-valuetext="${volumeText}">
-          <output for="vol">${volumeText}</output></div>
+        <div class="mc volume"><button class="iconbtn" data-act="mute" aria-label="${mute}" title="${mute}">${icon(view.SoundEnabled ? "volume-loud-linear" : "volume-cross-linear")}</button><span class="ctl"><label for="vol">Volume</label>${only(o.volume, `data-act="inherit" data-field="volume"`)}</span>
+          <input type="range" id="vol" data-act="volume" min="0" max="100" value="${level}" aria-valuetext="${volumeText(level)}">
+          <output for="vol">${volumeText(level)}</output></div>
       </div>
       <div class="group"><div class="cols small subtle" aria-hidden="true"><span>Event</span><span>Sound</span><span>On</span></div>
       <ul class="rows">${events.filter(([s]) => byStatus.has(s)).map(([s, label, glyph]) => row(byStatus.get(s)!, label, glyph, canPlay, canTest)).join("")}</ul></div>`;
@@ -265,6 +277,12 @@ const shownScope = () => view?.Agent ?? agent!;
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
     const scope = shownScope();
+    if (b.dataset.act === "info") { // runs before the popover opens; reading help keeps the notice
+        const pop = document.getElementById("notify-help")!, at = b.parentElement!.getBoundingClientRect();
+        pop.style.top = `${at.bottom + 6}px`;
+        pop.style.left = `${at.left}px`;
+        return;
+    }
     notice = null; // a notice stays until the user's next action
     const status = b.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
     const ev = view?.Events?.find(e => e.Status === status);
@@ -282,6 +300,9 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
             break;
         case "inherit":
             save(ctx, scope, [inherit("", b.dataset.field!)]);
+            break;
+        case "mute": // the Sound switch, from the icon
+            if (view) save(ctx, scope, [set("", "sound", !view.SoundEnabled)]);
             break;
         case "test":
             sent = "";
@@ -304,11 +325,17 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
     }
 }
 
-/** type is the DOM event: "change", or "input", "focusout" and "keydown" (Enter only), which only the title uses. */
+/** type is the DOM event: "change", "input" (title and volume), or "focusout" and "keydown" (Enter only), which only the title uses. */
 export async function change(ctx: Ctx, t: HTMLInputElement, type: string) {
     const scope = shownScope();
     const status = t.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
     const ev = view?.Events?.find(e => e.Status === status);
+    if (type === "input" && t.dataset.act === "volume") { // in place: a render would replace the slider mid-drag
+        const text = volumeText(Number(t.value));
+        t.setAttribute("aria-valuetext", text);
+        t.nextElementSibling!.textContent = text;
+        return;
+    }
     if (type !== "change" && t.dataset.act !== "title") return;
     if (type === "input") {
         drafts.set(key(scope, status), {status, value: t.value, scope});

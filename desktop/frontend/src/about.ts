@@ -24,8 +24,8 @@ export function render(): string {
         <button class="btn" data-act="update">${icon("refresh-linear")}Check for updates</button></div></div>
       <h2>Project</h2>
       <div class="group">
-        ${line("Source code", "k97/agent-chime on GitHub, GPL-3.0-or-later", open(repo, "Open"))}
-        ${line("Built by Karthik Rajendran", `Designer, software developer and mobile platform specialist · ${link("https://github.com/k97", "GitHub")} · ${link("https://www.linkedin.com/in/rajendrankarthikeyan", "LinkedIn")}`, open("https://www.rkarthik.co", "Portfolio"))}
+        ${line("Source code", "k97/agent-chime on GitHub, GPL-3.0-or-later", open(repo, "GitHub"))}
+        ${line(`Built by ${link("https://www.rkarthik.co", "Karthik Rajendran")}`, "Happy Machines Company")}
       </div>
       <h2>Credits</h2>
       <div class="group">

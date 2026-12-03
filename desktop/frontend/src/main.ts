@@ -1,4 +1,5 @@
 import "./style.css";
+import {Window} from "@wailsio/runtime";
 import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
 import {type Install} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
 import {icon} from "./icons";
@@ -45,7 +46,51 @@ let current: ViewName = Object.hasOwn(views, last) ? last as ViewName : "sounds"
 // macOS draws the traffic lights over the page (transparent title bar); the strip drags the window.
 const mac = navigator.userAgent.includes("Mac");
 document.documentElement.classList.toggle("mac", mac);
-if (mac) document.body.insertAdjacentHTML("afterbegin", `<div class="titlebar" aria-hidden="true"></div>`);
+if (mac) {
+    document.body.insertAdjacentHTML("afterbegin", `<div class="titlebar" aria-hidden="true"></div>`);
+    rescueDrag(document.querySelector(".titlebar")!);
+}
+
+// macOS 27 sometimes refuses the native drag Wails asks for ("Window move completed without
+// beginning"). If the pointer has moved and the window has not, move the window from here.
+// shortcut: a rescued drag gets no tiling or Spaces drag; remove once macOS stops refusing.
+function rescueDrag(bar: Element) {
+    type Press = {x: number; y: number; dx: number; dy: number; at: number; from: ReturnType<typeof Window.Position>; refused?: Promise<boolean>; busy?: boolean};
+    let press: Press | null = null;
+
+    async function follow(p: Press) {
+        p.busy = true;
+        p.refused ??= (async () => {
+            await new Promise(done => setTimeout(done, p.at + 80 - performance.now())); // time for a native drag to show
+            const [from, now, full] = await Promise.all([p.from, Window.Position(), Window.IsFullscreen()]);
+            return !full && now.x === from.x && now.y === from.y;
+        })();
+        if (!await p.refused) return; // macOS has this drag; busy stays set, so the press is done
+        const from = await p.from;
+        const top = (screen as Screen & {availTop?: number}).availTop ?? 0; // never under the menu bar
+        let dx: number, dy: number;
+        do { // one move in flight; then catch up with the pointer
+            ({dx, dy} = p);
+            await Window.SetPosition(Math.round(from.x + dx), Math.round(Math.max(from.y + dy, top)));
+        } while (dx !== p.dx || dy !== p.dy);
+        p.busy = false;
+    }
+
+    addEventListener("mousedown", e => {
+        press = e.target === bar && e.button === 0 && e.detail === 1 // a second click is the zoom
+            ? {x: e.screenX, y: e.screenY, dx: 0, dy: 0, at: performance.now(), from: Window.Position()} : null;
+    }, true);
+    function track(e: MouseEvent) {
+        const p = press, held = (e.buttons & 1) !== 0;
+        if (e.type === "mouseup" || !held) press = null;
+        if (!p || e.type === "mousemove" && !held) return; // released unseen: the pointer is only hovering
+        p.dx = e.screenX - p.x;
+        p.dy = e.screenY - p.y;
+        if (!p.busy && (p.refused || Math.hypot(p.dx, p.dy) >= 16)) void follow(p);
+    }
+    addEventListener("mousemove", track, true);
+    addEventListener("mouseup", track, true);
+}
 
 nav.id = "nav";
 nav.innerHTML = `<button class="side" data-act="sidebar" aria-label="Sidebar" aria-controls="nav">${icon("panel-left-linear")}</button>
