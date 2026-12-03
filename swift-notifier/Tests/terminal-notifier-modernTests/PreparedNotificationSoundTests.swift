@@ -12,6 +12,7 @@ final class PreparedNotificationSoundTests: XCTestCase {
             let firstDate = try first.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
             let second = try PreparedNotificationSound.prepare(source: source, volume: 0.25, destinationDirectory: destination)
             XCTAssertEqual(first, second)
+            XCTAssertTrue(first.lastPathComponent.hasPrefix("agent-chime-"))
             XCTAssertEqual(try Data(contentsOf: second), firstData)
             XCTAssertEqual(try second.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, firstDate)
             let louder = try PreparedNotificationSound.prepare(source: source, volume: 1, destinationDirectory: destination)
@@ -104,7 +105,7 @@ final class PreparedNotificationSoundTests: XCTestCase {
             let longSource = try fixture(in: directory, frames: 30 * 8000)
             XCTAssertThrowsError(try PreparedNotificationSound.prepare(source: longSource, volume: 1, destinationDirectory: directory))
             let outputs = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-                .filter { $0.lastPathComponent.hasPrefix("agent-notifications-") || $0.lastPathComponent.hasPrefix(".preparing-") || $0.lastPathComponent.hasPrefix(".input-") }
+                .filter { $0.lastPathComponent.hasPrefix("agent-chime-") || $0.lastPathComponent.hasPrefix(".preparing-") || $0.lastPathComponent.hasPrefix(".input-") }
             XCTAssertTrue(outputs.isEmpty)
         }
     }
