@@ -30,7 +30,7 @@ export const mcpHTML = () => `<div class="mcp">
     ${defs([
         ["Claude Code", "All three tools. The engine’s installer adds the server if the release supports it; installing only the plugin inside Claude does not."],
         ["Codex", `All three tools. Added by the engine’s installer (if the release supports it) or by ${code("setup-codex")}, unless you pass ${code("--skip-agent-notify")}.`],
-        ["Gemini CLI", `Only ${code("set_session_quiet")}, and only if your Gemini setup has chat quiet: set up with ${code("--chat-quiet")}, or kept from an earlier install. It adds the server and a hook to your user ${code("settings.json")}.`],
+        ["Gemini CLI", `Only ${code("set_session_quiet")}, and only if your Gemini setup has chat quiet: set up with ${code("--chat-quiet")}, or kept from an earlier install. Setup with ${code("--chat-quiet")} adds the server and a hook to your user ${code("settings.json")}.`],
         ["Qoder", `Only ${code("set_session_quiet")}, and only if your Qoder setup has chat quiet: set up with ${code("--chat-quiet")}, or kept from an earlier install. macOS or Linux only, not Windows.`],
         ["Pi", `Not this server: the Agent Chime extension for Pi has its own ${code("set_session_quiet")} tool.`],
         ["OpenCode", `Not this server: on OpenCode 1.18.33 only, the Agent Chime plugin has its own ${code("set_session_quiet")} tool, and OpenCode asks you before the level changes. If you chose an OpenCode auto mode that answers permission prompts by itself, the prompt is answered without you, and the plugin cannot tell. This tool has not yet been run against OpenCode.`],

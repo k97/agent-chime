@@ -162,10 +162,26 @@ func (s *Store) withLock(fn func() error) error {
 	defer cancel()
 	release, err := installruntime.Lock(ctx, filepath.Join(s.dir(), lockName))
 	if err != nil {
-		return err
+		return lockError(err)
 	}
 	defer release()
 	return fn()
+}
+
+// busyError words a lock timeout for the user; errors.Is still sees the cause.
+type busyError struct{ err error }
+
+func (busyError) Error() string {
+	return "Another Agent Chime process is using the session list. Try again."
+}
+
+func (e busyError) Unwrap() error { return e.err }
+
+func lockError(err error) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return busyError{err}
+	}
+	return err
 }
 
 // readLocked runs one read under the shared lock. Readers need it too: on
@@ -178,7 +194,7 @@ func (s *Store) readLocked(fn func() error) error {
 		return fn() // no locked write yet; reading must create nothing
 	}
 	if err != nil {
-		return err
+		return lockError(err)
 	}
 	defer release()
 	return fn()

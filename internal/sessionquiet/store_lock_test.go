@@ -58,7 +58,7 @@ func TestHeldLockBoundsReadersAndWriters(t *testing.T) {
 	cmd := holdLock(t, root)
 
 	started := time.Now()
-	assert.Error(t, s.SetLevel("claude", "a", Quiet))
+	assert.EqualError(t, s.SetLevel("claude", "a", Quiet), "Another Agent Chime process is using the session list. Try again.")
 	assert.Less(t, time.Since(started), lockWait+500*time.Millisecond)
 	started = time.Now()
 	assert.Equal(t, Notify, s.Level("claude", "a")) // not the stored Quiet
@@ -79,7 +79,8 @@ func TestHeldLockMakesListFailPromptly(t *testing.T) {
 	started := time.Now()
 	list, err := s.List(ListLimit)
 	assert.Less(t, time.Since(started), readWait+200*time.Millisecond)
-	assert.Error(t, err) // not an empty page
+	assert.EqualError(t, err, "Another Agent Chime process is using the session list. Try again.") // not an empty page
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
 	assert.Empty(t, list)
 
 	require.NoError(t, cmd.Wait())

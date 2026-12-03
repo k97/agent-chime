@@ -1,4 +1,4 @@
-# OpenCode quiet tool asks first: static check (M3 Task 5, step 1)
+# OpenCode quiet tool asks first (M3 Task 5)
 
 Date: 2026-12-04. Step 1 (static reading) is below, followed by the step 2 live run at the end.
 
@@ -331,7 +331,7 @@ Controls: add `"permissions": [{"action": "agent_chime_set_session_quiet", "reso
 
 ## Step 2 results (run by the orchestrator, 2026-12-04, macOS arm64)
 
-**Setup.** `opencode-darwin-arm64@1.18.33` installed with `--ignore-scripts` into a temporary folder; the host itself installed `@opencode-ai/plugin@1.18.33` and its dependencies (62 MB) into the temporary config folder. Model `qwen3:1.7b` on the Ollama already on this Mac. Probe plugin and config as above, with two changes: a password on the test server, and `bash`, `edit`, `read`, `glob`, `grep`, `list`, `task`, `webfetch`, `websearch`, `external_directory`, `todowrite`, `skill` and `question` set to `deny`, so that a local model could not run anything else. `lsp` and `formatter` were off. The first request took about 100 seconds while the host installed the add-on library. The request and response shapes worked as written.
+**Setup.** `opencode-darwin-arm64@1.18.33` installed with `--ignore-scripts` into a temporary folder; the host itself installed `@opencode-ai/plugin@1.18.33` and its dependencies (62 MB) into the temporary config folder. Model `qwen3:1.7b` on the Ollama already on the test machine. Probe plugin and config as above, with two changes: a password on the test server, and `bash`, `edit`, `read`, `glob`, `grep`, `list`, `task`, `webfetch`, `websearch`, `external_directory`, `todowrite`, `skill` and `question` set to `deny`, so that a local model could not run anything else. `lsp` and `formatter` were off. The first request took about 100 seconds while the host installed the add-on library. The request and response shapes worked as written.
 
 | Pass item | Result | Observed |
 |---|---|---|
@@ -358,7 +358,7 @@ Representative lines from the probe's log, copied verbatim (the original is in a
 | User rule `agent_chime_quiet: allow` | The same: no prompt, nothing changed. |
 | User rule `"*": "deny"` | The tool did not execute; level `normal`. The model wrote a tool call as plain text. That the tool is not offered rests on the source (`Permission.disabled`), not on this run, and this control does not test key ordering. |
 
-**The user's own OpenCode.** `~/.config/opencode` and `~/.opencode` had no file newer than the start of the run. `opencode.db`, `opencode.db-wal` and `log/opencode.log` under `~/.local/share/opencode` did change. The orchestrator checked them: `lsof` showed only the user's OpenCode desktop service (running since before the test) holding them; `grep` counts for the run folder name, five test session IDs and `agent_chime_quiet` were all 0 in those three files; the same session ID did match in the temporary test database.
+**The tester's own OpenCode.** No file in the tester's own OpenCode config folders was newer than the start of the run, and a search of the three data files that did change (`opencode.db`, `opencode.db-wal` and `log/opencode.log`) for the run folder name, five test session IDs and `agent_chime_quiet` found nothing.
 
 **Limits of this PASS.**
 - **The PASS is at API and event level only.** The prompt was observed as a pending request through the server API and as the plugin event. The "Visible prompt" check above was not run: nobody looked at the dialog in the terminal UI or the desktop app. That is still for the owner to check.
