@@ -122,11 +122,14 @@ main.addEventListener("click", e => {
     const b = (e.target as Element).closest("button");
     if (b && !b.disabled) views[current].click(ctx, b);
 });
-for (const type of ["change", "input", "focusout"]) main.addEventListener(type, e => {
-    if (!replacing) views[current].change(ctx, e.target as HTMLInputElement, type);
+// Enter saves a title even when change does not fire (its value has not changed since focus).
+// Not the Enter that confirms an IME candidate (WebKit reports it as keyCode 229).
+const enter = (e: Event) => e instanceof KeyboardEvent && e.key === "Enter" && !e.isComposing && e.keyCode !== 229;
+for (const type of ["change", "input", "focusout", "keydown"]) main.addEventListener(type, e => {
+    if (!replacing && (type !== "keydown" || enter(e))) views[current].change(ctx, e.target as HTMLInputElement, type);
 });
 
-// Best effort only: Wails closes the window without waiting for the page (see sounds.restore).
+// Best effort only: Wails closes the window without waiting for the page (see sounds.recover).
 addEventListener("pagehide", sounds.flush);
 document.addEventListener("visibilitychange", () => document.hidden && sounds.flush());
 
