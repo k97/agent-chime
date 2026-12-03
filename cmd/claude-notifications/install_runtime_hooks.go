@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"slices"
 
 	"github.com/777genius/agent-notifications/internal/installruntime"
 )
@@ -36,7 +37,7 @@ func prepareRuntimeHooks(path, exe string, remove bool) ([]installruntime.File, 
 			return nil, fmt.Errorf("invalid Windows hook groups")
 		}
 		next := []json.RawMessage{}
-		found := false
+		found := make([]bool, len(wanted))
 		for _, raw := range groups {
 			var group map[string]json.RawMessage
 			if json.Unmarshal(raw, &group) != nil || group == nil {
@@ -51,18 +52,22 @@ func prepareRuntimeHooks(path, exe string, remove bool) ([]installruntime.File, 
 			kept := []json.RawMessage{}
 			changed := false
 			for _, command := range commands {
-				managed := sameHookJSON(command, newExecHook(exe, event))
-				legacy := newExecHook("sh", event)
-				legacy.Args = []string{"${CLAUDE_PLUGIN_ROOT}/bin/hook-wrapper.sh", "handle-hook", event}
-				if !managed && (remove || !sameHookJSON(command, legacy)) {
+				// A hook argument is not always its event name, so match each wanted handler.
+				i := slices.IndexFunc(wanted, func(group hookMatcherGroup) bool {
+					legacy := group.Hooks[0]
+					legacy.Command = "sh"
+					legacy.Args = append([]string{"${CLAUDE_PLUGIN_ROOT}/bin/hook-wrapper.sh"}, legacy.Args...)
+					return sameHookJSON(command, group.Hooks[0]) || !remove && sameHookJSON(command, legacy)
+				})
+				if i < 0 {
 					kept = append(kept, command)
 					continue
 				}
 				changed = true
-				if !remove && !found {
-					encoded, _ := json.Marshal(newExecHook(exe, event))
+				if !remove && !found[i] {
+					encoded, _ := json.Marshal(wanted[i].Hooks[0])
 					kept = append(kept, encoded)
-					found = true
+					found[i] = true
 				}
 			}
 			if !changed {
@@ -80,9 +85,11 @@ func prepareRuntimeHooks(path, exe string, remove bool) ([]installruntime.File, 
 			encoded, _ := json.Marshal(group)
 			next = append(next, encoded)
 		}
-		if !remove && !found {
-			encoded, _ := json.Marshal(wanted[0])
-			next = append(next, encoded)
+		for i, group := range wanted {
+			if !remove && !found[i] {
+				encoded, _ := json.Marshal(group)
+				next = append(next, encoded)
+			}
 		}
 		if _, exists := events[event]; exists || len(next) > 0 {
 			events[event], _ = json.Marshal(next)

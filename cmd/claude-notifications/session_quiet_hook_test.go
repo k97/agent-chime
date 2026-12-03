@@ -189,3 +189,51 @@ func TestQuietMatchersWindowsParity(t *testing.T) {
 	}
 	require.Equal(t, shape(shippedHooks(t)), shape(newWindowsHookSettings(`C:\Tools\claude-notifications-windows-amd64.exe`)))
 }
+
+// The quiet hooks' arguments differ from their event names; Windows install,
+// refresh and removal must still own them.
+func TestQuietWindowsInstallRefreshRemove(t *testing.T) {
+	const exe = `C:\T\claude-notifications-windows-amd64.exe`
+	foreign := hookCommand{Type: "command", Command: "foreign", Timeout: 5}
+	withForeign := func(settings hookSettings) hookSettings {
+		group := &settings.Hooks["PreToolUse"][1]
+		group.Hooks = append(group.Hooks, foreign)
+		return settings
+	}
+	older := newWindowsHookSettings(exe) // exec form written before the quiet hooks existed
+	delete(older.Hooks, "PostToolUse")
+	older.Hooks["PreToolUse"] = older.Hooks["PreToolUse"][:1]
+	for name, c := range map[string]struct {
+		start, installed hookSettings
+		kept             []hookCommand
+	}{
+		"shipped":              {start: shippedHooks(t), installed: newWindowsHookSettings(exe)},
+		"upgrade":              {start: older, installed: newWindowsHookSettings(exe)},
+		"foreign beside quiet": {start: withForeign(shippedHooks(t)), installed: withForeign(newWindowsHookSettings(exe)), kept: []hookCommand{foreign}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "hooks.json")
+			data, err := json.Marshal(c.start)
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(path, data, 0o600))
+			apply := func(remove bool) hookSettings {
+				files, err := prepareRuntimeHooks(path, exe, remove)
+				require.NoError(t, err)
+				require.Len(t, files, 1)
+				require.NoError(t, os.WriteFile(path, files[0].Data, 0o600))
+				var settings hookSettings
+				require.NoError(t, json.Unmarshal(files[0].Data, &settings))
+				return settings
+			}
+			require.Equal(t, c.installed, apply(false), "install")
+			require.Equal(t, c.installed, apply(false), "refresh")
+			var left []hookCommand
+			for _, groups := range apply(true).Hooks {
+				for _, group := range groups {
+					left = append(left, group.Hooks...)
+				}
+			}
+			require.Equal(t, c.kept, left, "remove")
+		})
+	}
+}
