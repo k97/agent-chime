@@ -3,6 +3,7 @@ import {State, type Install} from "../bindings/github.com/777genius/agent-notifi
 import type {Change, View} from "../bindings/github.com/777genius/agent-notifications/desktop/settings/models";
 import type {SoundInfo} from "../bindings/github.com/777genius/agent-notifications/internal/sounds/models";
 import {icon, type IconName} from "./icons";
+import {debounce} from "./debounce";
 import type {Ctx} from "./main";
 
 const events: [string, string, IconName][] = [
@@ -16,7 +17,8 @@ const events: [string, string, IconName][] = [
     ["api_error_overloaded", "API overloaded", "cloud-linear"],
 ];
 const agents: Record<string, string> = {"": "All agents", claude: "Claude Code", codex: "Codex"};
-const conflict = "<strong>Settings changed outside the app.</strong> They have been reloaded. Your last change was not saved; make it again if you still want it.";
+const dropped = "Changes not saved yet, including a title being typed, were dropped; make them again if you still want them.";
+const conflict = (reloaded: boolean) => `<strong>Settings changed outside the app.</strong> ${reloaded ? "They have been reloaded. " : ""}${dropped}`;
 
 let agent: string | null = null; // read from storage on the first refresh
 let view: View | null = null, list: SoundInfo[] = [], loadError = "";
@@ -24,6 +26,12 @@ let notice: {html: string; bad?: boolean} | null = null;
 let open = "", playing = "", sent = "";
 let draft: {status: string; value: string} | null = null; // a title being typed, not yet committed
 let queue = Promise.resolve();
+let jobs = 0; // saves queued or running
+// A volume not saved yet, shown instead of the stored one so the slider never jumps back.
+let volume: {value: number; scope: string} | null = null;
+const volumeSave = debounce(400); // a burst of arrow presses writes once
+export const flush = () => volumeSave.flush();
+let restored = false;
 // A conflict reload starts a new screen; saves made on an older one are dropped, since
 // the user made them without seeing the outside edit.
 let screen = 0;
@@ -31,7 +39,12 @@ let screen = 0;
 export const esc = (s: string) => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]!);
 const message = (e: unknown) => esc(e instanceof Error ? e.message : String(e));
 // Both root placeholders name the same folder, and Windows defaults use backslashes.
-const same = (s: string) => s.replace("${CLAUDE_PLUGIN_ROOT}", "${AGENT_NOTIFICATIONS_ROOT}").replaceAll("\\", "/");
+// Windows paths ignore case; elsewhere case is significant.
+const win = navigator.userAgent.includes("Windows");
+const same = (s: string) => {
+    const p = s.replace("${CLAUDE_PLUGIN_ROOT}", "${AGENT_NOTIFICATIONS_ROOT}").replaceAll("\\", "/");
+    return win ? p.toLowerCase() : p;
+};
 const set = (Status: string, Field: string, Value: string | boolean | number): Change => ({Status, Field, Value, Inherit: false});
 // No Value at all: Save never receives a null.
 const inherit = (Status: string, Field: string) => ({Status, Field, Inherit: true}) as Change;
@@ -46,24 +59,59 @@ async function load(ctx: Ctx) {
         [view, list] = await Promise.all([App.Load(agent!), App.SoundList(agent!).then(l => l ?? [])]);
         loadError = "";
         ctx.path = view.Path;
+        if (!restored) restore(ctx);
     } catch (e) {
         view = null;
         loadError = message(e);
     }
 }
 
+// Marks storage while a change is unsaved, so the next start can say if the window closed first.
+const mark = (ctx: Ctx) => ctx.remember("unsaved", jobs || volume ? "1" : "");
+
+function setDraft(ctx: Ctx, d: typeof draft, scope = "") {
+    draft = d;
+    ctx.remember("draft", d ? JSON.stringify({...d, scope}) : ""); // kept for the next start
+}
+
+// Wails closes the window without waiting for the page, so on the first load after a start:
+// a title being typed comes back in its field; other unsaved changes are reported as maybe lost.
+function restore(ctx: Ctx) {
+    restored = true;
+    const lost = ctx.remember("unsaved") === "1", texts: string[] = [];
+    if (lost) texts.push("Changes made just before the window closed may not have been saved. Check the settings below.");
+    ctx.remember("unsaved", "");
+    let d: {status: string; value: string; scope: string} | null = null;
+    try { d = JSON.parse(ctx.remember("draft") || "null"); } catch { /* not ours */ }
+    setDraft(ctx, null);
+    if (d) {
+        const ev = d.scope === agent ? view?.Events?.find(e => e.Status === d.status) : undefined;
+        if (!ev) texts.push("A title you were typing when the window closed was not saved.");
+        else if (d.value.trim() && d.value !== ev.Title) {
+            setDraft(ctx, {status: d.status, value: d.value}, d.scope);
+            open = d.status;
+            texts.push("A title you were typing was not saved. It is back in its field: press Enter to save it.");
+        }
+    }
+    if (texts.length) notice = {html: texts.join(" "), bad: lost};
+}
+
 // scope is the agent scope of the controls the user acted on, so a queued save
-// never follows a tab switch into another scope of the file.
-function save(ctx: Ctx, scope: string, changes: Change[], then?: () => void) {
-    const made = screen;
+// never follows a tab switch into another scope of the file. made is the screen the
+// user acted on; after(saved) runs once the save is done, whether or not it was made.
+function save(ctx: Ctx, scope: string, changes: Change[], made = screen, after?: (saved: boolean) => void) {
+    volumeSave.flush(); // a pending volume goes first, in the order the user made the changes
+    jobs++;
+    mark(ctx);
     enqueue(ctx, async () => {
-        if (!view || made !== screen) return;
+        let saved = false;
         try {
-            const saved = await App.Save(scope, view.Revision, changes);
-            then?.();
-            if (scope === agent) view = saved;
+            if (made !== screen) return; // the conflict notice says it was dropped
+            if (!view) return void (notice = {html: "A change was not saved because the settings could not be loaded. Make it again once they load.", bad: true});
+            const result = await App.Save(scope, view.Revision, changes);
+            if (scope === agent) view = result;
             else await load(ctx); // the tab changed meanwhile: show the current one
-            return;
+            saved = true;
         } catch (e) {
             const text = message(e);
             if (!/ConfigConflict|ConfigCommitUncertain|ConfigRecoveryRequired/.test(text)) return void (notice = {html: text, bad: true});
@@ -71,8 +119,15 @@ function save(ctx: Ctx, scope: string, changes: Change[], then?: () => void) {
             // Only now, with the reloaded settings about to be drawn, does the new screen start:
             // anything the user did while it loaded was done on the old one.
             screen++;
-            notice = text.includes("ConfigConflict") ? {html: conflict}
-                : {html: `The save may have reached the file, so the settings were reloaded. Check them before changing anything else. ${text}`, bad: true};
+            setDraft(ctx, null);
+            volumeSave.cancel();
+            volume = null;
+            notice = text.includes("ConfigConflict") ? {html: conflict(!loadError)}
+                : {html: `The save may have reached the file, so the settings were reloaded. Check them before changing anything else. ${dropped} ${text}`, bad: true};
+        } finally {
+            jobs--;
+            after?.(saved); // after view is updated, so anything it draws shows the saved settings
+            mark(ctx);
         }
     });
 }
@@ -130,7 +185,8 @@ function options(ev: Event) {
 
 function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTest: boolean) {
     const status = ev.Status, isOpen = open === status;
-    return `<li data-key="${status}" class="${playing === status ? "playing" : ""}"><div class="row ${ev.Enabled ? "" : "off-row"}">
+    // Dimmed when it cannot notify: its own switch or the desktop master switch is off.
+    return `<li data-key="${status}" class="${playing === status ? "playing" : ""}"><div class="row ${ev.Enabled && view!.DesktopEnabled ? "" : "off-row"}">
         ${icon(glyph)}
         <span><span class="name">${label}</span>${only(ev.Overridden, `data-act="default"`)}
           ${ev.SoundMissing ? `<span class="note bad" translate="no">File missing: ${esc(ev.Sound)}</span>` : ""}</span>
@@ -148,7 +204,7 @@ function limitText(installs: Install[], canPlay: boolean, canTest: boolean): str
     if (!canPlay) return "No engine found. You can edit sounds; Play and Send test need an engine (see Setup).";
     if (canTest) return "";
     if (installs.some(i => i.State === State.NoHelper)) return "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.";
-    if (agent) return `${agents[agent]} runs the original release. You can edit and play sounds. Send test needs the Agent Chime build.`;
+    if (agent) return `${agents[agent]} runs an older engine that predates Send test. You can edit and play sounds. Send test needs the Agent Chime build.`;
     return "No engine has the Agent Chime build. You can edit and play sounds. Send test needs it.";
 }
 
@@ -158,22 +214,23 @@ export function render(ctx: Ctx): string {
         `<label><input type="radio" name="agent" value="${a}" ${a === agent ? "checked" : ""}>${agents[a]}</label>`).join("")}</fieldset>` : "";
     const head = `<div class="head"><h1>Sounds</h1>${seg}</div>`;
     if (!ctx.installs) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;
-    if (loadError) return head + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
+    if (loadError) return head + (notice ? box(notice.html, notice.bad) : "") + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
     if (!view) return head + `<p class="subtle" role="status">Loading settings…</p>`;
 
     const installs = scoped(ctx);
     const canPlay = installs.some(i => i.State !== State.Absent), canTest = installs.some(i => i.State === State.Ready);
     const limit = limitText(installs, canPlay, canTest);
     const o = view.DesktopOverridden ?? {};
-    const volume = view.SoundEnabled ? Math.round(view.Volume * 100) : 0;
-    const volumeText = view.SoundEnabled ? `${volume}%` : "Sound off";
+    const pending = volume?.scope === shownScope() ? volume.value : null;
+    const level = Math.round((pending ?? (view.SoundEnabled ? view.Volume : 0)) * 100);
+    const volumeText = level ? `${level}%` : "Sound off"; // 0% turns sound off
     const byStatus = new Map((view.Events ?? []).map(e => [e.Status, e]));
     return head + `<div aria-live="polite">${notice ? box(notice.html, notice.bad) : ""}${limit ? box(limit) : ""}</div>
       <div class="master">
         <div class="mc"><span class="ctl"><label for="m-enabled">Notifications</label>${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
         <div class="mc"><span class="ctl"><label for="m-sound">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`)}</span>${toggle(view.SoundEnabled, "sound-master", `id="m-sound"`)}</div>
         <div class="mc volume">${icon("volume-loud-linear")}<span class="ctl"><label for="vol">Volume</label>${only(o.volume, `data-act="inherit" data-field="volume"`)}</span>
-          <input type="range" id="vol" data-act="volume" min="0" max="100" value="${volume}" aria-valuetext="${volumeText}">
+          <input type="range" id="vol" data-act="volume" min="0" max="100" value="${level}" aria-valuetext="${volumeText}">
           <output for="vol">${volumeText}</output></div>
       </div>
       <div class="cols small subtle" aria-hidden="true"><span>Event</span><span>Sound</span><span>On</span></div>
@@ -224,13 +281,14 @@ export async function change(ctx: Ctx, t: HTMLInputElement, type: string) {
     const status = t.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
     const ev = view?.Events?.find(e => e.Status === status);
     if (type !== "change" && t.dataset.act !== "title") return;
-    if (type === "input") return void (draft = {status, value: t.value});
+    if (type === "input") return setDraft(ctx, {status, value: t.value}, scope);
     if (type === "change") notice = null; // a notice stays until the user's next action
     if (t.name === "agent") {
+        volumeSave.flush(); // a volume burst belongs to the tab it was made on
         agent = t.value;
         ctx.remember("agent", agent);
         open = "";
-        draft = null;
+        setDraft(ctx, null);
         return enqueue(ctx, () => load(ctx));
     }
     switch (t.dataset.act) {
@@ -240,23 +298,30 @@ export async function change(ctx: Ctx, t: HTMLInputElement, type: string) {
             return save(ctx, scope, [set("", "enabled", t.checked)]);
         case "sound-master":
             return save(ctx, scope, [set("", "sound", t.checked)]);
-        case "volume":
-            return save(ctx, scope, [set("", "volume", Number(t.value) / 100)]);
+        case "volume": {
+            const v = volume = {value: Number(t.value) / 100, scope}, made = screen;
+            mark(ctx);
+            ctx.render(); // the label follows the slider before the save
+            return volumeSave.push(() => save(ctx, scope, [set("", "volume", v.value)], made, () => {
+                if (volume === v) volume = null; // no newer press: show the stored volume again
+            }));
+        }
         case "title": {
             // Committed by change or, after a re-render replaced the field, by focusout.
             if (draft?.status !== status) return;
             const title = draft.value;
-            draft = null;
+            setDraft(ctx, null);
             if (!ev || !title.trim() || title === ev.Title) return ctx.render(); // a blank title is not saved
             return save(ctx, scope, [set(status, "title", title)]);
         }
         case "sound": {
             let sound = t.value;
+            const made = screen; // the screen the user chose on, not the one when the dialog returns
             if (sound === "__file") {
                 sound = await App.ChooseSoundFile().catch(e => { notice = {html: message(e), bad: true}; return ""; });
                 if (!sound) return ctx.render(); // cancelled: the menu shows the stored sound again
             }
-            if (sound) save(ctx, scope, [set(status, "sound", sound)], () => void play(ctx, scope, status, sound));
+            if (sound) save(ctx, scope, [set(status, "sound", sound)], made, saved => saved && void play(ctx, scope, status, sound));
         }
     }
 }

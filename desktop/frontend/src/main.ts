@@ -57,10 +57,10 @@ function navItem(view: ViewName, label: string, glyph: "bell" | "settings") {
 function engineLine(installs: Install[] | null) {
     if (!installs) return `${icon("refresh-linear")}Checking engines…`;
     const present = installs.filter(i => i.State !== State.Absent);
-    const ready = present.filter(i => i.State === State.Ready).length;
+    const ready = present.filter(setup.ready).length; // the same words as Setup: ready or limited
     if (!present.length) return `${icon("danger-triangle-linear")}No engine found`;
     if (ready === present.length) return `${icon("check-circle-bold")}Engine: ready`;
-    return `${icon("danger-triangle-linear")}Engine: ${ready} of ${present.length} ready`;
+    return `${icon("danger-triangle-linear")}Engine: ${ready ? `${ready} ready, ${present.length - ready} limited` : "limited"}`;
 }
 
 // The sidebar is full (icons and labels) or an icon rail; below 720 px CSS forces the rail.
@@ -77,8 +77,11 @@ function render() {
     const key = f?.closest<HTMLElement>("[data-key]")?.dataset.key, act = f?.dataset.act, name = f?.name, value = f?.value;
     const caret = f?.type === "text" ? [f.selectionStart, f.selectionEnd] : null;
     replacing = true; // Chromium fires focusout on the removed field; that is not the user leaving it
-    main.innerHTML = views[current].render(ctx);
-    replacing = false;
+    try {
+        main.innerHTML = views[current].render(ctx);
+    } finally {
+        replacing = false;
+    }
     nav.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.dataset.view === current ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
     nav.querySelector("#engine-line")!.innerHTML = engineLine(ctx.installs);
     nav.querySelector("#path")!.textContent = ctx.path;
@@ -122,6 +125,10 @@ main.addEventListener("click", e => {
 for (const type of ["change", "input", "focusout"]) main.addEventListener(type, e => {
     if (!replacing) views[current].change(ctx, e.target as HTMLInputElement, type);
 });
+
+// Best effort only: Wails closes the window without waiting for the page (see sounds.restore).
+addEventListener("pagehide", sounds.flush);
+document.addEventListener("visibilitychange", () => document.hidden && sounds.flush());
 
 render();
 check(); // the window is drawn first: probing the engines can take seconds
