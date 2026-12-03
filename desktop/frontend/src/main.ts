@@ -60,13 +60,16 @@ function render() {
     const f = document.activeElement as HTMLInputElement | null;
     const inMain = !!f && main.contains(f) && f !== main;
     const key = f?.closest<HTMLElement>("[data-key]")?.dataset.key, act = f?.dataset.act, name = f?.name, value = f?.value;
+    const caret = f?.type === "text" ? [f.selectionStart, f.selectionEnd] : null;
     main.innerHTML = views[current].render(ctx);
     nav.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.dataset.view === current ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
     nav.querySelector("#engine-line")!.innerHTML = engineLine(ctx.installs);
     nav.querySelector("#path")!.textContent = ctx.path;
     if (!inMain) return;
     const selector = act ? (key ? `[data-key="${key}"] [data-act="${act}"]` : `[data-act="${act}"]`) : name ? `input[name="${name}"][value="${CSS.escape(value ?? "")}"]` : "";
-    (selector && main.querySelector<HTMLElement>(selector) || main).focus();
+    const next = selector && main.querySelector<HTMLInputElement>(selector) || main;
+    next.focus();
+    if (caret && next instanceof HTMLInputElement) next.setSelectionRange(caret[0], caret[1]); // keep typing where it was
 }
 
 async function check() {
@@ -94,7 +97,7 @@ main.addEventListener("click", e => {
     const b = (e.target as Element).closest("button");
     if (b && !b.disabled) views[current].click(ctx, b);
 });
-main.addEventListener("change", e => views[current].change(ctx, e.target as HTMLInputElement));
+for (const type of ["change", "input", "focusout"]) main.addEventListener(type, e => views[current].change(ctx, e.target as HTMLInputElement, type));
 
 render();
 check(); // the window is drawn first: probing the engines can take seconds

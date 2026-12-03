@@ -22,7 +22,11 @@ let agent: string | null = null; // read from storage on the first refresh
 let view: View | null = null, list: SoundInfo[] = [], loadError = "";
 let notice: {html: string; bad?: boolean} | null = null;
 let open = "", playing = "", sent = "";
+let draft: {status: string; value: string} | null = null; // a title being typed, not yet committed
 let queue = Promise.resolve();
+// A conflict reload starts a new screen; saves made on an older one are dropped, since
+// the user made them without seeing the outside edit.
+let screen = 0;
 
 export const esc = (s: string) => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]!);
 const message = (e: unknown) => esc(e instanceof Error ? e.message : String(e));
@@ -48,14 +52,14 @@ async function load(ctx: Ctx) {
     }
 }
 
-// scope is the agent tab the user acted on, read when they acted: a queued save
-// must not follow a later tab switch into another scope of the file.
+// scope is the agent scope of the controls the user acted on, so a queued save
+// never follows a tab switch into another scope of the file.
 function save(ctx: Ctx, scope: string, changes: Change[], then?: () => void) {
+    const made = screen;
     enqueue(ctx, async () => {
-        if (!view) return;
+        if (!view || made !== screen) return;
         try {
             const saved = await App.Save(scope, view.Revision, changes);
-            notice = null;
             then?.();
             if (scope === agent) view = saved;
             else await load(ctx); // the tab changed meanwhile: show the current one
@@ -66,6 +70,7 @@ function save(ctx: Ctx, scope: string, changes: Change[], then?: () => void) {
             else if (/ConfigCommitUncertain|ConfigRecoveryRequired/.test(text)) notice = {html: `The save may have reached the file, so the settings were reloaded. Check them before changing anything else. ${text}`, bad: true};
             else return void (notice = {html: text, bad: true});
         }
+        screen++;
         await load(ctx); // never retried: the file is shown as it is now
     });
 }
@@ -132,7 +137,7 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
         <button class="iconbtn" data-act="more" aria-label="Title and test for ${label}" aria-expanded="${isOpen}">${icon("menu-dots-bold")}</button>
         ${toggle(ev.Enabled, "enabled", `aria-label="${label} notifications"`)}
       </div>
-      <div class="extra" ${isOpen ? "" : "hidden"}><input type="text" data-act="title" aria-label="Title for ${label}" value="${esc(ev.Title)}">
+      <div class="extra" ${isOpen ? "" : "hidden"}><input type="text" data-act="title" aria-label="Title for ${label}" value="${esc(draft?.status === status ? draft.value : ev.Title)}">
         <button class="btn" data-act="test" ${canTest ? "" : "disabled"}>Send test</button>${sent === status ? `<span class="small subtle" role="status">Test sent</span>` : ""}</div></li>`;
 }
 
@@ -175,8 +180,12 @@ export function render(ctx: Ctx): string {
       ${navigator.userAgent.includes("Mac") ? `<p class="small subtle">Focus settings apply automatically.</p>` : ""}`;
 }
 
+// The scope of the controls on screen: after a tab switch the old rows stay until the new tab loads.
+const shownScope = () => view?.Agent ?? agent!;
+
 export function click(ctx: Ctx, b: HTMLButtonElement) {
-    const scope = agent!;
+    const scope = shownScope();
+    notice = null; // a notice stays until the user's next action
     const status = b.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
     const ev = view?.Events?.find(e => e.Status === status);
     switch (b.dataset.act) {
@@ -207,15 +216,19 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
     }
 }
 
-export async function change(ctx: Ctx, t: HTMLInputElement) {
-    const scope = agent!;
+/** type is the DOM event: "change", or "input" and "focusout", which only the title uses. */
+export async function change(ctx: Ctx, t: HTMLInputElement, type: string) {
+    const scope = shownScope();
     const status = t.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
     const ev = view?.Events?.find(e => e.Status === status);
+    if (type !== "change" && t.dataset.act !== "title") return;
+    if (type === "input") return void (draft = {status, value: t.value});
+    if (type === "change") notice = null; // a notice stays until the user's next action
     if (t.name === "agent") {
         agent = t.value;
         ctx.remember("agent", agent);
         open = "";
-        notice = null;
+        draft = null;
         return enqueue(ctx, () => load(ctx));
     }
     switch (t.dataset.act) {
@@ -227,9 +240,14 @@ export async function change(ctx: Ctx, t: HTMLInputElement) {
             return save(ctx, scope, [set("", "sound", t.checked)]);
         case "volume":
             return save(ctx, scope, [set("", "volume", Number(t.value) / 100)]);
-        case "title":
-            if (!ev || !t.value.trim() || t.value === ev.Title) return ctx.render(); // a blank title is not saved
-            return save(ctx, scope, [set(status, "title", t.value)]);
+        case "title": {
+            // Committed by change or, after a re-render replaced the field, by focusout.
+            if (draft?.status !== status) return;
+            const title = draft.value;
+            draft = null;
+            if (!ev || !title.trim() || title === ev.Title) return ctx.render(); // a blank title is not saved
+            return save(ctx, scope, [set(status, "title", title)]);
+        }
         case "sound": {
             let sound = t.value;
             if (sound === "__file") {
