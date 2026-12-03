@@ -30,10 +30,10 @@ export const mcpHTML = () => `<div class="mcp">
     ${defs([
         ["Claude Code", "All three tools. The engine’s installer adds the server if the release supports it; installing only the plugin inside Claude does not."],
         ["Codex", `All three tools. Added by the engine’s installer (if the release supports it) or by ${code("setup-codex")}, unless you pass ${code("--skip-agent-notify")}.`],
-        ["Gemini CLI", `Only ${code("set_session_quiet")}. Gemini setup adds the server and a hook to your user ${code("settings.json")}.`],
-        ["Qoder", `Only ${code("set_session_quiet")}. The installer’s Qoder package includes it on macOS and Linux, not Windows.`],
+        ["Gemini CLI", `Only ${code("set_session_quiet")}, and only if your Gemini setup has chat quiet: set up with ${code("--chat-quiet")}, or kept from an earlier install. It adds the server and a hook to your user ${code("settings.json")}.`],
+        ["Qoder", `Only ${code("set_session_quiet")}, and only if your Qoder setup has chat quiet: set up with ${code("--chat-quiet")}, or kept from an earlier install. macOS or Linux only, not Windows.`],
         ["Pi", `Not this server: the Agent Chime extension for Pi has its own ${code("set_session_quiet")} tool.`],
         ["OpenCode, Cursor CLI", "No quieting from chat."],
     ])}
-    <p class="small subtle">After setup, restart the agent and start a new chat. In Claude Code, Gemini CLI and Qoder the quiet tool only answers “requested”, and a hook applies the level. Count it as changed only once the agent reports the hook’s note, such as “Agent Chime: this session is now Quiet.” Quieting from chat works only with the default control directory, not a custom one.</p>
+    <p class="small subtle">After setup, restart the agent and start a new chat. In Claude Code, Gemini CLI and Qoder the quiet tool only answers “requested”, and a hook applies the level. Count it as changed only once the agent reports the hook’s note, such as “Agent Chime: this session is now Quiet.” Quieting from chat works only with the default control directory, not a custom one. Quieting from chat has not yet been tried with real agents.</p>
 </div>`;
