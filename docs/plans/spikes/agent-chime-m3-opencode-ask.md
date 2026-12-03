@@ -1,6 +1,8 @@
 # OpenCode quiet tool asks first: static check (M3 Task 5, step 1)
 
-Date: 2026-12-04. Static reading only: no OpenCode, npm package, model or agent was installed, downloaded, built or run. **Neither version is PASS.** Step 2 decides.
+Date: 2026-12-04. Step 1 (static reading) is below, followed by the step 2 live run at the end.
+
+**Final verdicts: 1.18.33 PASS. 2.0.21 FAIL: it registers no quiet tool.** Both are explained under "Step 2 results". The table under "Verdicts" is the static one from step 1.
 
 - OC1 = https://github.com/anomalyco/opencode/blob/v1.18.33 (commit `51ef4be1d3c122f18fefb510dca8d778571f4f18`)
 - OC2 = https://github.com/anomalyco/opencode/blob/v2.0.21 (commit `8a8bd622a3d7dc29ccf30ec17f84e363ed95ed72`)
@@ -198,7 +200,7 @@ reply()   { api -X POST $B/permission/$1/reply -d "{\"reply\":\"$2\"}"; }
 state()   { cat "$T/probe/level.txt"; echo; api $B/session/$SID/message | jq -c '.[].parts[]|select(.type=="tool")|{tool,callID,status:.state.status,error:.state.error,output:.state.output}'; }
 ```
 
-The server is unsecured on loopback for the length of the run. On first use the host installs `@opencode-ai/plugin` into the temporary config folder by itself ([config.ts#L452-L470](https://github.com/anomalyco/opencode/blob/v1.18.33/packages/opencode/src/config/config.ts#L452-L470)), so no manual download of it is needed. Do not set `OPENCODE_PURE` (it drops external plugins). Do not drive this with `opencode run`: it auto-rejects, or auto-approves with `--auto`.
+Set a password on the server: add `OPENCODE_SERVER_PASSWORD` to the `serve` command only, and `-u opencode:<password>` to `api()` and the event curl. The live run did this. On first use the host installs `@opencode-ai/plugin` into the temporary config folder by itself ([config.ts#L452-L470](https://github.com/anomalyco/opencode/blob/v1.18.33/packages/opencode/src/config/config.ts#L452-L470)), so no manual download of it is needed. Do not set `OPENCODE_PURE` (it drops external plugins). Do not drive this with `opencode run`: it auto-rejects, or auto-approves with `--auto`.
 
 | Pass item | Do | Must observe |
 |---|---|---|
@@ -306,3 +308,33 @@ state()   { cat "$T/probe/level.txt"; echo; api $B/api/session/$SID/message | jq
 Controls: add `"permissions": [{"action": "agent_chime_set_session_quiet", "resource": "*", "effect": "deny"}]` and expect no prompt and level `normal`. Stop with `kill`, as above.
 
 **Result to record per version:** PASS only if all five items hold; otherwise FAIL, and that version registers no quiet tool.
+
+## Step 2 results (run by the orchestrator, 2026-12-04, macOS arm64)
+
+**Setup.** `opencode-darwin-arm64@1.18.33` installed with `--ignore-scripts` into a temporary folder; the host itself installed `@opencode-ai/plugin@1.18.33` and its dependencies (62 MB) into the temporary config folder. Model `qwen3:1.7b` on the Ollama already on this Mac. Probe plugin and config as above, with two changes: a password on the test server, and `bash`, `edit`, `read`, `glob`, `grep`, `list`, `task`, `webfetch`, `websearch`, `external_directory`, `todowrite`, `skill` and `question` set to `deny`, so that a local model could not run anything else. `lsp` and `formatter` were off. The first request took about 100 seconds while the host installed the add-on library. The request and response shapes worked as written.
+
+| Pass item | Result | Observed |
+|---|---|---|
+| 1 prompt and observation | Pass | One pending request, `permission: agent_chime_quiet`, `patterns: [quiet]`, `always: []`. Level `normal`, tool part `running`. The plugin logged `execute` with a call ID, then `permission.asked` with the same `tool.callID` and `tool.messageID`. |
+| 2 reject | Pass | Level `normal`; tool part `error`, "The user rejected permission to use this specific tool call."; no `resolved` line. |
+| 3 approve once | Pass | `resolved` with `seen: true`; level `quiet`; tool part `completed`. |
+| 4 prompts again | Pass | After a reply of `always`, the next call raised a new request. |
+| 5 config not written | Pass | `opencode.json` checksum unchanged; no file in the config or project folder mentions `agent_chime_quiet`. |
+
+| Control | Observed |
+|---|---|
+| No `config` hook | No prompt; `seen: false`; level `normal`; "OpenCode did not ask you, so nothing changed." So the default does not prompt, and the hook is what makes it ask. |
+| User rule `agent_chime_quiet: allow` | The same: no prompt, nothing changed. |
+| User rule `"*": "deny"` | The tool was not offered; no execution; level `normal`. |
+
+**The user's own OpenCode.** `~/.config/opencode` and `~/.opencode` had no file newer than the start of the run. The database and log under `~/.local/share/opencode` did change: the user's OpenCode desktop service (running since before the test) was the only process holding them, and they contain none of the test's folder name, session IDs or permission name, which are in the temporary database.
+
+**Limits of this PASS.**
+- The prompt was observed through the server API and the plugin event. Nobody looked at the dialog in the terminal UI or the desktop app; that stays on the owner run list.
+- **Auto modes.** `permission.replied` carries only `sessionID`, `requestID` and `reply`. Nothing seen in this run tells an automatic reply from a person's. With a user-chosen auto mode the level is applied without anyone looking. This is an open question for the owner.
+- One model, one machine, one version. A child-session call was not tried; T7 must refuse child sessions before it calls `ask`.
+- The probe wrote a stand-in file, not the Agent Chime session store.
+
+## 2.0.21 verdict
+
+FAIL under the plan's fail rule: the planned lead is ruled out from the sources (a plugin tool cannot ask). The plugin-registered MCP server variant above was not tested or built. It is a different design from T7, its event order is unproven, and an "always" reply would store a saved allow in OpenCode's database. It is left as an open item for the owner. Nothing of 2.0.21 was downloaded or run.
