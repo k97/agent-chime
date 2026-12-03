@@ -262,24 +262,19 @@ func TestSetLevelByKeyNeedsListedSession(t *testing.T) {
 
 func TestConcurrentWriters(t *testing.T) {
 	s, _ := newStore(t)
-	written := func(err error) {
-		if runtime.GOOS != "windows" { // there a colliding write may fail; see io_windows.go
-			assert.NoError(t, err)
-		}
-	}
 	var wg sync.WaitGroup
 	for i := 0; i < 8; i++ {
 		wg.Add(3)
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 20; j++ {
-				written(s.Seen("claude", "a", Info{Name: "api-server"}))
+				assert.NoError(t, s.Seen("claude", "a", Info{Name: "api-server"}))
 			}
 		}()
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 20; j++ {
-				written(s.SetLevel("claude", "a", Quiet))
+				assert.NoError(t, s.SetLevel("claude", "a", Quiet))
 			}
 		}()
 		go func() {
@@ -290,8 +285,5 @@ func TestConcurrentWriters(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	if runtime.GOOS == "windows" {
-		require.NoError(t, s.SetLevel("claude", "a", Quiet)) // every racing write may have collided
-	}
 	require.Equal(t, Quiet, s.Level("claude", "a"))
 }
