@@ -230,19 +230,19 @@ func (s *Store) Level(provider, sessionID string) Level {
 	if s == nil || err != nil {
 		return Notify
 	}
-	return s.effective(key)
+	return s.effective(key, s.read)
 }
 
-func (s *Store) effective(key string) Level {
+func (s *Store) effective(key string, get func(string, document) error) Level {
 	var chosen levelFile
-	if err := s.read(key+levelSuffix, &chosen); !errors.Is(err, fs.ErrNotExist) {
+	if err := get(key+levelSuffix, &chosen); !errors.Is(err, fs.ErrNotExist) {
 		return orNotify(chosen.Level, err)
 	}
 	var seen seenFile
-	if err := s.read(key+seenSuffix, &seen); !errors.Is(err, fs.ErrNotExist) {
+	if err := get(key+seenSuffix, &seen); !errors.Is(err, fs.ErrNotExist) {
 		return orNotify(seen.Start, err)
 	}
-	return s.DefaultLevel()
+	return s.defaultLevel(get)
 }
 
 // DefaultLevel is the level new sessions start at.
@@ -369,17 +369,17 @@ func (s *Store) session(key string, get func(string, document) error) (Session, 
 	return out, failed
 }
 
-// scan returns the live sessions in no particular order and removes expired ones.
-// Only List calls it, so the hook path never pays for pruning.
-func (s *Store) scan() ([]Session, error) {
+// scan returns the live sessions in no particular order and the keys of expired
+// ones. The caller holds the shared lock.
+func (s *Store) scan(cutoff time.Time) (live []Session, expired []string, err error) {
 	if err := s.check(); errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	} else if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	entries, err := os.ReadDir(s.dir())
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	keys := map[string]bool{}
 	for _, entry := range entries {
@@ -387,10 +387,8 @@ func (s *Store) scan() ([]Session, error) {
 			keys[match[1]] = true
 		}
 	}
-	cutoff := s.Now().Add(-Retention)
-	var live []Session
 	for key := range keys {
-		session, err := s.session(key, s.read)
+		session, err := s.session(key, s.load)
 		switch {
 		case session.Provider == "": // nothing usable to list or to date
 		case !session.LastSeen.Before(cutoff):
@@ -398,19 +396,29 @@ func (s *Store) scan() ([]Session, error) {
 		case err == nil:
 			// shortcut: expiry skips sessions with an unusable file, whose age is
 			// unknown; add an mtime fallback if such files ever pile up.
-			// A failed lock only postpones the prune.
-			_ = s.withLock(func() error {
-				// A writer may have revived the session since it was read.
-				again, err := s.session(key, s.load)
-				if err == nil && again.Provider != "" && again.LastSeen.Before(cutoff) {
-					_ = removeFile(s.dir(), key+levelSuffix)
-					_ = removeFile(s.dir(), key+seenSuffix)
-				}
-				return nil
-			})
+			expired = append(expired, key)
 		}
 	}
-	return live, nil
+	return live, expired, nil
+}
+
+// prune removes the sessions that are still expired. A failed lock only
+// postpones it. Only List calls it, so the hook path never pays for pruning.
+func (s *Store) prune(keys []string, cutoff time.Time) {
+	if len(keys) == 0 {
+		return // withLock would create an absent store
+	}
+	_ = s.withLock(func() error {
+		for _, key := range keys {
+			// A writer may have revived the session since it was scanned.
+			session, err := s.session(key, s.load)
+			if err == nil && session.Provider != "" && session.LastSeen.Before(cutoff) {
+				_ = removeFile(s.dir(), key+levelSuffix)
+				_ = removeFile(s.dir(), key+seenSuffix)
+			}
+		}
+		return nil
+	})
 }
 
 // List returns up to limit sessions, newest first, and prunes expired ones.
@@ -418,16 +426,26 @@ func (s *Store) List(limit int) ([]Session, error) {
 	if s == nil {
 		return nil, nil
 	}
-	sessions, err := s.scan()
+	cutoff := s.Now().Add(-Retention)
+	var sessions []Session
+	var expired []string
+	// One lock for the whole list: a stuck store is reported after one readWait.
+	err := s.readLocked(func() (err error) {
+		if sessions, expired, err = s.scan(cutoff); err != nil {
+			return err
+		}
+		slices.SortFunc(sessions, func(a, b Session) int {
+			return cmp.Or(b.LastSeen.Compare(a.LastSeen), cmp.Compare(a.Key, b.Key))
+		})
+		sessions = sessions[:max(0, min(limit, len(sessions)))]
+		for i := range sessions {
+			sessions[i].Level = s.effective(sessions[i].Key, s.load)
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	slices.SortFunc(sessions, func(a, b Session) int {
-		return cmp.Or(b.LastSeen.Compare(a.LastSeen), cmp.Compare(a.Key, b.Key))
-	})
-	sessions = sessions[:max(0, min(limit, len(sessions)))]
-	for i := range sessions {
-		sessions[i].Level = s.effective(sessions[i].Key)
-	}
+	s.prune(expired, cutoff) // only now: under the shared lock it could not lock
 	return sessions, nil
 }

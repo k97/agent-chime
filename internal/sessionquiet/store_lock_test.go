@@ -15,7 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// TestStoreLockHelper is the other process of TestHeldLockBoundsReadersAndWriters.
+// TestStoreLockHelper is the other process of the held-lock tests.
 func TestStoreLockHelper(t *testing.T) {
 	root := os.Getenv("STORE_LOCK_ROOT")
 	if root == "" {
@@ -30,10 +30,9 @@ func TestStoreLockHelper(t *testing.T) {
 	time.Sleep(3 * time.Second)
 }
 
-func TestHeldLockBoundsReadersAndWriters(t *testing.T) {
-	s, root := newStore(t)
-	require.NoError(t, s.SetLevel("claude", "a", Quiet))
-
+// holdLock returns once another process holds the store's lock, for 3s.
+func holdLock(t *testing.T, root string) *exec.Cmd {
+	t.Helper()
 	cmd := exec.Command(os.Args[0], "-test.run=^TestStoreLockHelper$")
 	home := t.TempDir()
 	cmd.Env = []string{"HOME=" + home, "USERPROFILE=" + home, "TMPDIR=" + home, "TMP=" + home, "TEMP=" + home, "STORE_LOCK_ROOT=" + root}
@@ -49,6 +48,14 @@ func TestHeldLockBoundsReadersAndWriters(t *testing.T) {
 	line, err := bufio.NewReader(stdout).ReadString('\n')
 	require.NoError(t, err)
 	require.Equal(t, "locked\n", line)
+	return cmd
+}
+
+func TestHeldLockBoundsReadersAndWriters(t *testing.T) {
+	s, root := newStore(t)
+	require.NoError(t, s.SetLevel("claude", "a", Quiet))
+
+	cmd := holdLock(t, root)
 
 	started := time.Now()
 	assert.Error(t, s.SetLevel("claude", "a", Quiet))
@@ -60,4 +67,23 @@ func TestHeldLockBoundsReadersAndWriters(t *testing.T) {
 	require.NoError(t, cmd.Wait())
 	require.NoError(t, s.SetLevel("claude", "a", MuteAll))
 	require.Equal(t, MuteAll, s.Level("claude", "a"))
+}
+
+func TestHeldLockMakesListFailPromptly(t *testing.T) {
+	s, root := newStore(t)
+	for i := range 5 {
+		require.NoError(t, s.Seen("claude", fmt.Sprint(i), Info{}))
+	}
+	cmd := holdLock(t, root)
+
+	started := time.Now()
+	list, err := s.List(ListLimit)
+	assert.Less(t, time.Since(started), readWait+200*time.Millisecond)
+	assert.Error(t, err) // not an empty page
+	assert.Empty(t, list)
+
+	require.NoError(t, cmd.Wait())
+	list, err = s.List(ListLimit)
+	require.NoError(t, err)
+	require.Len(t, list, 5)
 }
