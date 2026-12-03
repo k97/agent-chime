@@ -510,6 +510,13 @@ The orchestrator merges after each wave, regenerates the Wails bindings as a mer
 
 **Answered 2026-12-03:** 1 as recommended; 3 and 4 not added. Decision 2 (which Grok or Cursor product): the owner asked for internet research and a pick of what is logical and most used; the ruling is added below when the research lands.
 
+**Ruling on 2:** Target the unified `grok` 2.x terminal CLI with its own `~/.grok/hooks/*.json`; keep the Cursor `stop` hook for legacy users; defer the desktop Agents Window. Confidence: medium.
+
+- Why: Cursor CLI users [switch to it](https://docs.grok.com/build/whats-new); [one binary](https://x.ai/cli/unified/install.sh) serves `grok` and `agent`. It has [`Stop`, `StopFailure`, `Notification`](https://docs.grok.com/build/features/hooks) (`permission_prompt`: [repo guide](https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/10-hooks.md)) and reads Claude and Cursor hook files.
+- Agents Window: [`~/.cursor/hooks.json`](https://docs.grok.com/build/agents-window/hooks), `stop` with completed/aborted/error; no permission-request event; it [loads Claude `Stop`, not `Notification` or `PermissionRequest`](https://docs.grok.com/build/agents-window/reference/third-party-hooks).
+- Usage: no valid comparison. [Homebrew, 3 Nov to 3 Dec, mostly pre-rename](https://formulae.brew.sh/api/analytics/cask-install/30d.json): `cursor-cli` 5,247, legacy `grok-build` 4,193. [npm, 3 Nov to 2 Dec](https://api.npmjs.org/downloads/point/last-month/@xai-official/grok): 425,249 downloads, 1.x only, includes CI. [GitHub](https://github.com/xai-org/grok-build), 3 Dec: 28.1k stars, no releases. Nothing for 2.x or desktop. [Unified feed](https://x.ai/cli/unified/latest), 3 Dec: 2.0.9 ([2.0.5 on 30 Nov](https://github.com/corveil/crow/issues/1571), secondary).
+- Would change it: S1 finding no `permission_prompt` or global hooks in 2.x, or the owner mainly using the desktop app. S1 must also check whether the old Cursor hook fires inside 2.x.
+
 The overnight build follows each recommendation.
 
 1. **How new adapters are built.** (a) on the shared hook handler with their own hooks file and a light setup: per-event sounds, but no common installer or per-channel consent record; (b) as managed observers: consent ledger and common installer, OS cue only, more code. **Recommend (a)**; sounds are the point of the app.
