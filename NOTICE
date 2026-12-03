@@ -1,0 +1,16 @@
+Agent Chime
+https://github.com/k97/agent-chime
+
+Agent Chime is a modified version of agent-notifications
+(https://github.com/777genius/agent-notifications),
+Copyright (C) 2025 777genius, licensed under the GNU General Public License,
+version 3 or (at your option) any later version.
+
+The Agent Chime project modified that work starting in December 2026: it was
+renamed for users, given a new macOS notifier identity and icon, and extended
+with a desktop app. Internal identifiers such as the Go module path, plugin ID
+and executable names are inherited from the original.
+
+Agent Chime as a whole is distributed under the same license, GPL-3.0-or-later.
+See LICENSE for the full text and internal/thirdpartynotices/THIRD_PARTY_NOTICES.txt
+for third-party components. All original copyright notices are retained.
