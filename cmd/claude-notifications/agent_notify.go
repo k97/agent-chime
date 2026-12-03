@@ -17,7 +17,7 @@ import (
 )
 
 const agentNotifyHelp = "Usage: notify [--context-file PATH] [--help]\nRead one literal notification JSON document from stdin through EOF.\nUnknown outcomes must never be retried automatically.\n"
-const agentMCPHelp = "Usage: mcp-server --integration codex|claude [--help]\nServe explicit notifications over newline-delimited JSON-RPC stdio.\nIntegration is operator configuration, not notification content.\n"
+const agentMCPHelp = "Usage: mcp-server --integration codex|claude|gemini [--help]\nServe explicit notifications over newline-delimited JSON-RPC stdio.\nIntegration is operator configuration, not notification content.\n"
 
 // Tests replace this to observe that SIGTERM is already subscribed. Production
 // keeps the no-op so signal setup stays on the same path as a real invocation.
@@ -49,7 +49,7 @@ func agentNotifyFlags(command string, args []string) (integration string, help, 
 			}
 			if a == "--integration" {
 				integration = args[i]
-				if integration != "codex" && integration != "claude" {
+				if integration != "codex" && integration != "claude" && integration != "gemini" {
 					return "", false, false
 				}
 			}

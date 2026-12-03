@@ -69,6 +69,9 @@ func (p geminiLeasedDesktop) Deliver(ctx context.Context, req notification.Reque
 }
 
 func runGeminiEvent(args []string, input io.ReadCloser, output io.Writer) (code int) {
+	if a, ok := parseGeminiEventArgs(args); ok && a.Event == "AfterTool" {
+		return runGeminiQuiet(a, input, output)
+	}
 	// Admission precedes stdin. Even boot-clock failures and admission panics have
 	// the exact neutral response, without global error logging initialization.
 	admitted := false

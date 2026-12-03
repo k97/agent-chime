@@ -15,7 +15,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/777genius/agent-notifications/internal/geminisource"
 	"github.com/777genius/agent-notifications/internal/installruntime"
+	"github.com/777genius/plugin-kit-ai/install/integrationctl/agentplugins/adapters/nativeconfig"
 	"github.com/777genius/plugin-kit-ai/install/integrationctl/agentplugins/geminihooks"
 )
 
@@ -262,32 +264,29 @@ func Apply(ctx context.Context, r Request) error {
 				return nil, err
 			}
 			operation := geminihooks.Install
-			var owned *geminihooks.Receipt
-			if previous != nil {
-				owned = previous.Owned
-			}
 			if r.Action == Update {
 				operation = geminihooks.Update
 			}
-			plan, err := geminihooks.Plan(geminihooks.Request{Settings: settingsBytes, Shell: shell, Operation: operation, Hooks: next.Specs, Previous: owned})
+			desired, owned, server, err := planSettings(settingsBytes, settings, shell, operation, next.Specs, previous, binary)
 			if err != nil {
 				return nil, err
 			}
-			next.Owned = plan.Receipt
-			if err := geminihooks.VerifyOwned(plan.Desired, next.Owned); err != nil {
+			next.Owned, next.Server = owned, server
+			if err := geminihooks.VerifyOwned(desired, next.Owned); err != nil {
 				return nil, err
 			}
 			receiptData, err := receiptBytes(next)
 			if err != nil {
 				return nil, err
 			}
-			if registered && plan.NoOp && assetsNoOp && bytes.Equal(receiptData, previousBytes) &&
+			unchanged := bytes.Equal(desired, settingsBytes)
+			if registered && unchanged && assetsNoOp && bytes.Equal(receiptData, previousBytes) &&
 				policyDesktop == r.Desktop && policyWebhook == r.Webhook {
 				return nil, noChange
 			}
 			extra := []installruntime.File{{Path: receiptPath, Before: beforeReceipt, Data: receiptData, Mode: 0600}}
-			if !plan.NoOp {
-				extra = append(extra, settingsFile(settings, beforeSettings, plan.Desired))
+			if !unchanged {
+				extra = append(extra, settingsFile(settings, beforeSettings, desired))
 			}
 			return extra, nil
 		},
@@ -310,6 +309,83 @@ func readSettings(path string) ([]byte, installruntime.Identity, error) {
 		err = errors.New("existing Gemini settings file is empty")
 	}
 	return data, before, err
+}
+
+// planSettings applies our hooks and quiet MCP entry to settings bytes and
+// returns the result with the receipts that own them. It writes nothing.
+func planSettings(data []byte, path string, shell geminihooks.Shell, op geminihooks.Operation, specs []geminihooks.HookSpec, previous *receipt, binary string) ([]byte, *geminihooks.Receipt, *nativeconfig.Receipt, error) {
+	var owned *geminihooks.Receipt
+	var server *nativeconfig.Receipt
+	if previous != nil {
+		owned, server = previous.Owned, previous.Server
+	}
+	plan, err := geminihooks.Plan(geminihooks.Request{Settings: data, Shell: shell, Operation: op, Hooks: specs, Previous: owned})
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// The kernel edits these bytes in memory; Commit writes the result under our locks.
+	file := &memorySettings{path: path, data: plan.Desired}
+	kernel := nativeconfig.NewWithFileIO(file)
+	req := nativeconfig.Request{Paths: nativeconfig.Paths{JSON: path}, Codec: nativeconfig.CodecGemini, Name: geminisource.QuietServer, Server: quietServer(binary), Owned: server}
+	present, exact := false, false
+	if server != nil {
+		if present, exact, err = kernel.Inspect(req.Paths, req.Codec, req.Name, server); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	switch {
+	case op == geminihooks.Remove && !present:
+		return plan.Desired, plan.Receipt, nil, nil // nothing we wrote is there (legacy install, or the user removed it)
+	case op == geminihooks.Remove:
+		req.Action = nativeconfig.ActionRemove
+	case !present:
+		req.Action = nativeconfig.ActionAdd // a foreign entry with our name still collides
+	default:
+		want, err := nativeconfig.DesiredReceipt(path, req.Codec, req.Name, req.Server, nativeconfig.Placeholders{})
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if exact && *server == want {
+			return plan.Desired, plan.Receipt, server, nil // rewriting would change formatting only
+		}
+		req.Action = nativeconfig.ActionUpdate // e.g. a new binary path
+	}
+	applied, err := kernel.Apply(req)
+	if errors.Is(err, nativeconfig.ErrCollision) {
+		return nil, nil, nil, fmt.Errorf("%s already has an mcpServers.%s entry that Agent Chime did not write; rename or remove it, then run setup again", path, req.Name)
+	}
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if req.Action == nativeconfig.ActionRemove {
+		return file.data, plan.Receipt, nil, nil
+	}
+	return file.data, plan.Receipt, &applied, nil
+}
+
+// memorySettings lets the MCP kernel plan an edit without touching the disk.
+type memorySettings struct {
+	path string
+	data []byte
+}
+
+func (m *memorySettings) ReadNoFollow(path string) ([]byte, os.FileMode, bool, error) {
+	if path != m.path {
+		return nil, 0, false, nil
+	}
+	return bytes.Clone(m.data), 0600, m.data != nil, nil
+}
+
+func (m *memorySettings) WriteAtomic(path string, body []byte, _ os.FileMode) error {
+	if path != m.path {
+		return errors.New("unexpected Gemini settings path")
+	}
+	m.data = bytes.Clone(body)
+	return nil
+}
+
+func (m *memorySettings) RemoveNoFollow(string) error {
+	return errors.New("Gemini settings are never removed")
 }
 
 func settingsFile(path string, before installruntime.Identity, data []byte) installruntime.File {
@@ -447,13 +523,13 @@ func remove(ctx context.Context, r Request, l installruntime.Ledger) error {
 			if err != nil {
 				return nil, err
 			}
-			plan, err := geminihooks.Plan(geminihooks.Request{Settings: data, Shell: previous.Shell, Operation: geminihooks.Remove, Previous: previous.Owned})
+			desired, _, _, err := planSettings(data, previous.SettingsPath, previous.Shell, geminihooks.Remove, nil, &previous, c.Commands[0])
 			if err != nil {
 				return nil, err
 			}
 			var files []installruntime.File
-			if !plan.NoOp {
-				files = append(files, settingsFile(previous.SettingsPath, before, plan.Desired))
+			if !bytes.Equal(desired, data) {
+				files = append(files, settingsFile(previous.SettingsPath, before, desired))
 			}
 			if len(l.Consumers) > 1 {
 				path := filepath.Join(r.ControlRoot, receiptName)

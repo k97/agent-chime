@@ -350,8 +350,8 @@ class Installation:
         G5.setup(G0, self.options, self.root, self.env, "install")
         self.registered = True
         snapshot, settings = G5.snapshot(self.root, self.candidate_hash)
-        require(set(settings.get("hooks", {})) == set(G5.OWN), "nonproduct_hook_group")
-        for event, name in G5.OWN.items():
+        require(set(settings.get("hooks", {})) == set(G5.OWNED_HOOKS), "nonproduct_hook_group")
+        for event, name in G5.OWNED_HOOKS.items():
             groups = settings["hooks"][event]
             require(len(groups) == 1 and len(groups[0]["hooks"]) == 1
                     and groups[0]["hooks"][0].get("name") == name, "nonproduct_hook_command")

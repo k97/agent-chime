@@ -26,6 +26,11 @@ MARKER = ".an-gemini-TEST"
 CONSUMER = "gemini-notifications"
 OWN = {"AfterAgent": "agent-notifications-gemini-after-agent",
        "Notification": "agent-notifications-gemini-notification"}
+# Chat session quiet: one more owned hook (not an observer) and one owned MCP entry.
+QUIET_EVENT, QUIET_HOOK = "AfterTool", "agent-notifications-gemini-session-quiet"
+QUIET_MATCHER = "^mcp_agent-notify_set_session_quiet$"
+QUIET_SERVER, QUIET_ARGS = "agent-notify", ["mcp-server", "--integration", "gemini"]
+OWNED_HOOKS = {**OWN, QUIET_EVENT: QUIET_HOOK}
 COPY = {"task_complete": "Gemini CLI completed a turn",
         "permission_request": "Gemini CLI requested tool permission"}
 HEX = re.compile(r"[0-9a-f]{64}")
@@ -233,10 +238,10 @@ def capture(body):
 
 
 def preserved(settings):
-    """Keep foreign groups and every policy/unknown field, excluding just own groups."""
+    """Keep foreign groups and every policy/unknown field, excluding just own groups and server."""
     result = copy.deepcopy(settings)
     hooks = result.get("hooks", {})
-    for event, name in OWN.items():
+    for event, name in OWNED_HOOKS.items():
         groups = hooks.get(event, [])
         require(isinstance(groups, list), "settings_event_shape")
         foreign = []
@@ -248,6 +253,14 @@ def preserved(settings):
             else:
                 foreign.append(group)
         hooks[event] = foreign
+    # Setup adds these containers when absent; removal may leave them empty.
+    if not hooks.get(QUIET_EVENT):
+        hooks.pop(QUIET_EVENT, None)
+    servers = result.get("mcpServers")
+    if isinstance(servers, dict):
+        servers.pop(QUIET_SERVER, None)
+        if not servers:
+            result.pop("mcpServers")
     return result
 
 
@@ -326,12 +339,15 @@ def snapshot(lab, candidate_hash):
         require(identity.get("Exists") is True and not identity.get("Link"), "owned_asset_kind")
         require(identity.get("SHA256") == expected, "owned_asset_ledger_hash")
         require(sha(bounded_read(path, 64 * 1024 * 1024)) == expected, "owned_asset_disk_hash")
-    for event, name in OWN.items():
+    for event, name in OWNED_HOOKS.items():
         groups = [group for group in settings["hooks"].get(event, []) if any(h.get("name") == name for h in group["hooks"])]
-        require(len(groups) == 1 and len(groups[0]["hooks"]) == 1, "two_owned_hooks_required")
+        require(len(groups) == 1 and len(groups[0]["hooks"]) == 1, "owned_hooks_required")
         hook = groups[0]["hooks"][0]
         require(hook.get("type") == "command" and hook.get("timeout") == 5000, "owned_hook_contract")
         require(event != "Notification" or groups[0].get("matcher") == "ToolPermission", "permission_matcher")
+        require(event != QUIET_EVENT or groups[0].get("matcher") == QUIET_MATCHER, "quiet_matcher")
+    # No trust: Gemini keeps its own confirmation for the quiet tool.
+    require(settings.get("mcpServers", {}).get(QUIET_SERVER) == {"command": commands[0], "args": QUIET_ARGS}, "quiet_server_entry")
     # UAP owns rendering/full-group digests. Native delivery proves registration;
     # this driver never implements a second quoting or VerifyOwned engine.
     return {"ledger": ledger, "receipt": receipt, "policy": policy,
@@ -1661,9 +1677,16 @@ class PureChecks(unittest.TestCase):
         foreign = {"hooksConfig": {"enabled": False, "disabled": ["foreign"]}, "unknown": [1],
                    "hooks": {"AfterAgent": [{"hooks": [{"name": "foreign", "command": "recorder"}]}], "Notification": []}}
         installed = copy.deepcopy(foreign)
-        for event, name in OWN.items():
-            installed["hooks"][event].append({"hooks": [{"name": name, "command": "production"}]})
+        for event, name in OWNED_HOOKS.items():
+            installed["hooks"].setdefault(event, []).append({"hooks": [{"name": name, "command": "production"}]})
+        installed["mcpServers"] = {QUIET_SERVER: {"command": "production", "args": QUIET_ARGS}}
         self.assertEqual(preserved(installed), foreign)
+        removed = copy.deepcopy(foreign)  # removal leaves empty containers behind
+        removed["hooks"][QUIET_EVENT], removed["mcpServers"] = [], {}
+        self.assertEqual(preserved(removed), foreign)
+        kept = copy.deepcopy(installed)
+        kept["mcpServers"]["other"] = {"httpUrl": "https://example.invalid", "trust": True}
+        self.assertEqual(preserved(kept)["mcpServers"], {"other": {"httpUrl": "https://example.invalid", "trust": True}})
         installed["hooksConfig"]["enabled"] = True
         self.assertNotEqual(preserved(installed), foreign)
         installed["hooks"]["AfterAgent"][-1]["hooks"].append({"name": "foreign"})
