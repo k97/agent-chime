@@ -3,7 +3,10 @@ package main
 import (
 	"embed"
 	"log"
+	"os"
+	"path/filepath"
 
+	"github.com/777genius/agent-notifications/internal/logging"
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
@@ -21,7 +24,26 @@ func background(dark bool) application.RGBA {
 	return application.NewRGB(0xff, 0xff, 0xff)
 }
 
+// initLog keeps warnings from the engine packages, such as failed backup pruning,
+// in the app's own cache folder, never inside an engine install.
+// shortcut: the log is never rotated; add rotation if more than rare warnings go there.
+func initLog() error {
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		return err // no fallback: an empty folder would mean the working directory
+	}
+	dir := filepath.Join(cache, "agent-chime")
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	_, err = logging.InitLogger(dir)
+	return err
+}
+
 func main() {
+	if err := initLog(); err != nil {
+		log.Printf("no log file: %v", err)
+	}
 	bound := &App{}
 	app := application.New(application.Options{
 		Name:        "Agent Chime",

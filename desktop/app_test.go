@@ -1,10 +1,37 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/777genius/agent-notifications/desktop/engine"
+	"github.com/777genius/agent-notifications/internal/logging"
+	"github.com/777genius/agent-notifications/internal/testenv"
 )
+
+// Engine-package warnings, such as failed backup pruning, reach a log in the
+// app's own cache folder. The logger initialises once per process.
+func TestInitLog(t *testing.T) {
+	if logging.File() != nil {
+		t.Skip("the logger is already initialised in this process")
+	}
+	testenv.Set(t, t.TempDir())
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := initLog(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = logging.Close() }) // Windows cannot remove an open file
+	logging.Warn("pruning failed")
+	data, err := os.ReadFile(filepath.Join(cache, "agent-chime", "notification-debug.log"))
+	if err != nil || !strings.Contains(string(data), "pruning failed") {
+		t.Fatalf("log %q: %v", data, err)
+	}
+}
 
 // SendTest refuses in plain words, from the state of the engine it would use,
 // before running anything. Absent, original and helper-less engines never run.
