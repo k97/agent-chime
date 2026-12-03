@@ -22,14 +22,14 @@ type State string
 const (
 	Ready    State = "ready"     // an engine that answers the Agent Chime probe
 	NoHelper State = "no-helper" // a ready engine without bin/ClaudeNotifier.app, which macOS needs to send
-	Original State = "original"  // an engine without the probe, such as the original release
+	Original State = "original"  // an engine without the probe, such as an older one
 	Absent   State = "absent"    // no engine binary found
 )
 
 // cannotSend says, for each state but Ready, why Send test cannot run.
 var cannotSend = map[State]string{
 	NoHelper: "Send test needs the notification helper, which isn't installed yet.",
-	Original: "Send test needs the Agent Chime build. This agent runs the original release.",
+	Original: "Send test needs the Agent Chime build. This agent runs an older engine.",
 	Absent:   "Send test needs the engine, which isn't installed.",
 }
 
@@ -247,14 +247,14 @@ func packSounds(dir string) []sounds.SoundInfo {
 	var found []sounds.SoundInfo
 	packs, _ := os.ReadDir(dir) // sorted by name; absent in older engines
 	for _, pack := range packs {
-		if !pack.IsDir() || strings.HasPrefix(pack.Name(), ".") {
+		if !pack.IsDir() || !offerable(pack.Name()) {
 			continue
 		}
 		files, _ := os.ReadDir(filepath.Join(dir, pack.Name()))
 		for _, file := range files {
 			name, ext := file.Name(), filepath.Ext(file.Name())
 			format := strings.ToLower(strings.TrimPrefix(ext, "."))
-			if !file.Type().IsRegular() || strings.HasPrefix(name, ".") || !slices.Contains(playable, format) {
+			if !file.Type().IsRegular() || !offerable(name) || !slices.Contains(playable, format) {
 				continue
 			}
 			found = append(found, sounds.SoundInfo{
@@ -266,4 +266,10 @@ func packSounds(dir string) []sounds.SoundInfo {
 		}
 	}
 	return found
+}
+
+// offerable rejects hidden names, and names with "$": the engine expands stored
+// paths, so such a path would name a different file.
+func offerable(name string) bool {
+	return !strings.HasPrefix(name, ".") && !strings.Contains(name, "$")
 }

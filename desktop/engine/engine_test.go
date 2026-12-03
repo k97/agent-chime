@@ -266,7 +266,7 @@ func TestSendTest(t *testing.T) {
 
 	for state, want := range map[State]string{
 		NoHelper: "Send test needs the notification helper, which isn't installed yet.",
-		Original: "Send test needs the Agent Chime build. This agent runs the original release.",
+		Original: "Send test needs the Agent Chime build. This agent runs an older engine.",
 		Absent:   "Send test needs the engine, which isn't installed.",
 	} {
 		run, calls := fake("", nil)
@@ -348,6 +348,8 @@ func TestSoundPacks(t *testing.T) {
 		"packs/alpha/README.md",
 		"packs/alpha/notes.markdown",
 		"packs/alpha/sub/deep.wav",
+		"packs/alpha/a$b.wav", // the engine would expand "$" in a stored path
+		"packs/do$h/c.wav",
 		"packs/beta/a.wav",
 	} {
 		write(t, filepath.Join(root, "sounds", filepath.FromSlash(name)), nil)
