@@ -525,11 +525,11 @@ type notificationCall struct {
 	message string
 	cwd     string
 	// optionCount records how many notifier.SendOption values the handler passed.
-	// The option type is unexported, so the count is the only thing a caller can
-	// observe; WithoutSound is currently the only option, which makes
-	// "optionCount == 1" equivalent to "a muted delivery was requested". The
-	// option's own meaning is covered by TestWithoutSound* in the notifier package.
+	// The handler only passes muting options here, so "optionCount == 1" means a
+	// muted delivery was requested; opts tells which kind. The options' own
+	// meaning is covered by TestWithout* in the notifier package.
 	optionCount int
+	opts        []notifier.SendOption
 }
 
 func (m *mockNotifier) SendDesktop(status analyzer.Status, message, sessionID, cwd string, opts ...notifier.SendOption) error {
@@ -541,6 +541,7 @@ func (m *mockNotifier) SendDesktop(status analyzer.Status, message, sessionID, c
 		message:     message,
 		cwd:         cwd,
 		optionCount: len(opts),
+		opts:        opts,
 	})
 
 	if m.shouldFail {

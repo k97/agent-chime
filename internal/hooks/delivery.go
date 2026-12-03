@@ -233,7 +233,7 @@ func (h *Handler) sendDesktopNotification(status analyzer.Status, message, sessi
 	sendOpts := append([]notifier.SendOption(nil), opts...)
 	muted := gate.Silent
 	if muted {
-		sendOpts = append(sendOpts, notifier.WithoutSound())
+		sendOpts = append(sendOpts, notifier.WithoutSoundOrBell())
 	}
 	if mode := h.cfg.GetDoNotDisturbMode(); mode != config.DNDModeOff && isDoNotDisturb() {
 		if mode == config.DNDModeSuppress {

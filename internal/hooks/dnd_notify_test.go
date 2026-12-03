@@ -6,6 +6,7 @@ import (
 
 	"github.com/777genius/agent-notifications/internal/analyzer"
 	"github.com/777genius/agent-notifications/internal/config"
+	"github.com/777genius/agent-notifications/internal/notifier"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -112,6 +113,17 @@ func TestSendDesktopNotification_SilentModeMutesButStillDelivers(t *testing.T) {
 	if call := mockNotif.lastCall(); assert.NotNil(t, call) {
 		assert.Equal(t, 1, call.optionCount, "silent mode must request a muted delivery (WithoutSound)")
 	}
+}
+
+func TestDNDSilentKeepsBell(t *testing.T) {
+	handler, mockNotif, _ := newTestHandler(t, dndNotifyConfig(dndMode("silent"), nil))
+	stubDoNotDisturb(t, true)
+
+	handler.sendDesktopNotification(analyzer.StatusTaskComplete, "[s folder] done", "sess", "/cwd")
+
+	require.Equal(t, 1, mockNotif.callCount())
+	require.Len(t, mockNotif.lastCall().opts, 1)
+	assert.Equal(t, optionID(notifier.WithoutSound()), optionID(mockNotif.lastCall().opts[0]))
 }
 
 func TestSendDesktopNotification_SilentModeDeliversWithSoundOutsideDND(t *testing.T) {

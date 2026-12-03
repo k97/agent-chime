@@ -28,6 +28,13 @@ const legacyTerminalNotifierWaitDelay = time.Second
 var execCommand = exec.Command
 var runLegacyNotifierCommand = runCommandWithTimeout
 var beeepNotify = beeep.Notify
+var ringTerminalBell = func(ctx context.Context) {
+	if ctx != nil {
+		sendTerminalBellContext(ctx)
+	} else {
+		sendTerminalBell()
+	}
+}
 var notifierGOOS = runtime.GOOS
 var uniqueNotificationGroupSeq atomic.Uint64
 
@@ -82,7 +89,8 @@ func isTimeSensitiveStatus(status analyzer.Status) bool {
 // cwd is the working directory of the project; used for window-specific focus. May be empty.
 //
 // Passing WithoutSound() delivers the banner without the plugin's own audio cue
-// (used when the desktop is in Do Not Disturb).
+// (used when the desktop is in Do Not Disturb); WithoutSoundOrBell() also skips
+// the terminal bell.
 func (n *Notifier) SendDesktop(status analyzer.Status, message, sessionID, cwd string, opts ...SendOption) error {
 	sendOpts := resolveSendOptions(opts)
 	focusEnabled := n.cfg.Notifications.Desktop.ClickToFocus && !sendOpts.noFocus
@@ -90,12 +98,8 @@ func (n *Notifier) SendDesktop(status analyzer.Status, message, sessionID, cwd s
 	// Send terminal bell for terminal tab indicators (e.g. Ghostty, tmux,
 	// Windows Terminal). Platform-specific; see bell_other.go / bell_windows.go.
 	// A terminal bell bypasses macOS Focus, even when the notification is quiet.
-	if !platform.IsMacOS() && n.cfg.IsTerminalBellEnabled() {
-		if sendOpts.executionContext != nil {
-			sendTerminalBellContext(sendOpts.executionContext)
-		} else {
-			sendTerminalBell()
-		}
+	if !sendOpts.noBell && !platform.IsMacOS() && n.cfg.IsTerminalBellEnabled() {
+		ringTerminalBell(sendOpts.executionContext)
 	}
 
 	if !n.cfg.IsDesktopEnabled() {
