@@ -375,7 +375,7 @@ func TestCodexQuietUsesSessionID(t *testing.T) {
 		require.Equal(t, QuietResult{Status: "rejected", Reason: "invalid_arguments"}, res, args)
 		require.True(t, isError, args)
 	}
-	for _, id := range []any{42, nil, "", "a\nb", strings.Repeat("s", 257)} {
+	for _, id := range []any{42, nil, "", "unknown", "a\nb", strings.Repeat("s", 257)} {
 		res, isError, _ = callQuiet(t, s, ctx, sdk.Meta{"threadId": "T", "sessionId": id}, `{"level":"quiet"}`)
 		require.Equal(t, QuietResult{Status: "rejected", Reason: "invalid_session"}, res, "%v", id)
 		require.True(t, isError)

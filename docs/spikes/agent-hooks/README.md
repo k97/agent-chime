@@ -13,7 +13,7 @@ Hook formats follow the vendor docs as read on 3 Dec 2026 ([Grok](https://github
 
 ## Before either spike
 
-- Payloads hold message text. Keep them outside every git repository, copy only redacted fixtures into the repo, then delete the folder.
+- Payloads hold message text. Keep them outside every git repository, copy only redacted fixtures into the repo (no message text, user names, email addresses, paths or IDs), then delete the folder.
 - These steps change real agent settings. Load the `principal-engineering` skill and back up each file before you touch it.
 - `capture.sh` saves nothing if the folder is missing or inside a git work tree. It says why on stderr, which an agent may not show, so run the smoke test.
 
@@ -34,8 +34,8 @@ The paths must not contain `'`, `"`, `|`, `&`, `\` or `$`.
 
 | # | Question | Pass |
 |---|---|---|
-| P1 | Which product does "Grok Code" mean: the `grok` terminal agent, the unified 2.x CLI from the former Cursor, or both? Versions recorded | Owner names the target |
-| P2 | With nothing new installed but the Claude plugin and Cursor stop hook, what alerts does one `grok` turn raise? Same on the unified CLI | Count, titles and which route recorded. Any alert here is a bug to schedule |
+| P1 | The target is ruled (agents plan, decision 2): the unified `grok` 2.x terminal CLI with its own `~/.grok/hooks/*.json`. The Cursor `stop` hook stays for legacy users; the desktop Agents Window is deferred. Is the installed `grok` that CLI? | `grok --version` shows 2.x, recorded |
+| P2 | With nothing new installed but the Claude plugin and Cursor stop hook, what alerts does one turn in the unified `grok` CLI raise? | Count, titles and which route recorded. Any alert here is a bug to schedule |
 | P3 | Does a global `~/.grok/hooks/agent-chime.json` load with no trust prompt? | Yes |
 | P4 | `Stop` capture: exactly one per finished turn, with `sessionId` and an event name; a hook that exits 0 with no output neither blocks nor changes the turn | All true |
 | P5 | `Notification` `permission_prompt` fires for a real permission request | True |
@@ -46,13 +46,13 @@ The paths must not contain `'`, `"`, `|`, `&`, `\` or `$`.
 
 ### Steps
 
-1. **P1.** Record the target and the version of each CLI you have. If the target is the unified CLI, `grok.hooks.json` may not apply: its hook format is not confirmed. Check its docs, and capture it through the Cursor entry in step 6.
-2. **P2, before installing anything.** Run one turn in `grok`, then one in the unified CLI. Count the alerts, note each title and which route (Claude plugin or Cursor hook) raised it.
-3. **Install (P3).** This refuses to overwrite an existing file. Start `grok`, note any trust prompt, and open `/hooks` to see what loaded.
+1. **P1.** Run `grok --version` and record the output. Anything but 2.x is not the ruled target: stop and note it. The 2.x hook format is not confirmed; if P3 shows that `grok.hooks.json` does not load, capture through the Cursor entry in step 6 instead.
+2. **P2, before installing anything.** Run one turn in `grok`. Count the alerts, note each title and which route (Claude plugin or Cursor hook) raised it.
+3. **Install (P3).** This refuses to overwrite an existing file, and leaves a marker in `$OUT` only when it created the file, so cleanup never removes one of yours. Start `grok`, note any trust prompt, and open `/hooks` to see what loaded.
 
    ```sh
    mkdir -p ~/.grok/hooks
-   (set -o noclobber; fill "$KIT/grok.hooks.json" > ~/.grok/hooks/agent-chime.json)
+   (set -o noclobber; fill "$KIT/grok.hooks.json" > ~/.grok/hooks/agent-chime.json) && touch "$OUT/created-grok-hook"
    ```
 
 4. **P4, P5.** Finish one plain turn: `ls "$OUT"/grok-stop.*.json` should show exactly one new file, and the turn should end normally. Read it for `sessionId` and an event name. Then ask for something that needs permission and look for `permission_prompt` in a `grok-notification.*.json`.
@@ -66,13 +66,13 @@ The paths must not contain `'`, `"`, `|`, `&`, `\` or `$`.
    In `~/.claude/settings.json`, append to `hooks.Stop`:
 
    ```json
-   { "hooks": [ { "type": "command", "command": "<claude-compat command>" } ] }
+   { "hooks": [ { "type": "command", "command": "<claude-compat command>", "timeout": 10 } ] }
    ```
 
    In `~/.cursor/hooks.json` (`"version": 1`), append to `hooks.stop`:
 
    ```json
-   { "command": "<cursor-compat command>" }
+   { "command": "<cursor-compat command>", "timeout": 10 }
    ```
 
    Run one `grok` turn and look for `GROK_HOOK_EVENT` in `claude-compat.*.env-names` and `cursor-compat.*.env-names`. Claude Code and Cursor run these entries too, so keep their other sessions idle. Restore both backups as soon as you are done.
@@ -84,10 +84,10 @@ The paths must not contain `'`, `"`, `|`, `&`, `\` or `$`.
    GROK_HOME="$GH" grok
    ```
 
-8. **Cleanup.** Confirm both backups are restored. Copy redacted fixtures (no message text, user names, paths or IDs), then:
+8. **Cleanup.** Confirm both backups are restored. Copy redacted fixtures (no message text, user names, email addresses, paths or IDs), then remove the hook file only if step 3 created it:
 
    ```sh
-   rm ~/.grok/hooks/agent-chime.json
+   if [ -f "$OUT/created-grok-hook" ]; then rm ~/.grok/hooks/agent-chime.json && rm "$OUT/created-grok-hook"; fi
    rm -rf "$OUT" "$GH"
    ```
 
@@ -158,7 +158,7 @@ Run the setup block above first if this is a new terminal.
 
    Run 1 uses the block as written (returns nothing). For run 2, add ` '{}'` after `antigravity-ask`. Replace both placeholders with the values of `$KIT/capture.sh` and `$OUT`.
 
-6. **Cleanup.** Restore the backup, or `rm ~/.gemini/config/hooks.json` if step 1 created it. Copy redacted fixtures, then `rm -rf "$OUT"`.
+6. **Cleanup.** Restore the backup, or `rm ~/.gemini/config/hooks.json` if step 1 created it. Copy redacted fixtures (no message text, user names, email addresses, paths or IDs), then `rm -rf "$OUT"`.
 
 ### S2 results
 

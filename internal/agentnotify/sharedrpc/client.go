@@ -61,7 +61,7 @@ func (c Client) Status(ctx context.Context, o origin.Context) (mcp.Status, error
 	if !boundedOrigin(o) {
 		return mcp.Status{}, errors.New("shared_status_unavailable")
 	}
-	o = c.wireOrigin(o)
+	o.QuietSessionID = "" // status never reads it, and an older daemon rejects it
 	frame, err := marshalFrame(request{Version: 1, Method: "status", Origin: &o})
 	if err != nil {
 		return mcp.Status{}, errors.New("shared_status_unavailable")

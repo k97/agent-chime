@@ -11,6 +11,8 @@ let drawn = ""; // what is on screen
 let queue = Promise.resolve(), polling = false; // reads and saves run one at a time, so an old read never lands last
 
 const message = (e: unknown) => esc(e instanceof Error ? e.message : String(e));
+// A step that throws must not stop the steps queued after it.
+const enqueue = (step: () => Promise<void>) => { queue = queue.then(step).catch(console.error); };
 const state = () => JSON.stringify([view, loadError, saveError]);
 
 async function load() {
@@ -27,7 +29,7 @@ async function load() {
 export function refresh(ctx: Ctx) {
     if (polling) return;
     polling = true;
-    queue = queue.then(async () => {
+    enqueue(async () => {
         await load();
         polling = false;
         if (state() !== drawn) return ctx.render();
@@ -37,12 +39,13 @@ export function refresh(ctx: Ctx) {
 
 function save(ctx: Ctx, job: () => Promise<View>) {
     saveError = ""; // an error stays until the user's next action
-    queue = queue.then(async () => {
+    enqueue(async () => {
         try {
             view = await job();
             loadError = "";
-        } catch (e) {
-            saveError = `Could not confirm that the level was saved: ${message(e)}`;
+        } catch {
+            // The store's own wording names files and checks, not what to do.
+            saveError = "Could not confirm that the level was saved. Choose it again.";
             await load();
         }
         ctx.render(); // even if the data is unchanged: the control already shows the choice

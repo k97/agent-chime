@@ -44,6 +44,18 @@ jobs:
       # The Go build embeds frontend/dist, and the frontend imports generated bindings.
       - name: Build frontend
         run: wails3 task common:build:frontend
+      - name: Frontend checks
+        working-directory: desktop/frontend
+        run: for f in checks/*.check.ts; do node "$f" || exit 1; done
+      - name: Pi extension tests
+        working-directory: pi-plugin
+        run: node --test *.test.mjs
+      # The Windows app must not link the engine's audio or notifier packages.
+      - name: Windows dependency list
+        run: |
+          deps=$(GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go list -e -deps . ./engine ./settings)
+          test -n "$deps"
+          if grep -E 'internal/(audio|notifier)$|gen2brain/malgo' <<<"$deps"; then exit 1; fi
       - name: Require committed module and lock files
         run: git diff --exit-code -- go.mod go.sum frontend/package-lock.json
       - name: Test

@@ -135,10 +135,10 @@ func TestQoderOldInstallMovesToQuietPackage(t *testing.T) {
 	}
 }
 
-// The Windows package keeps the old shape (qoderpackage pins it to BASE), so an
-// old install updated to it still verifies, delivers and removes. This host
-// cannot run a Windows Apply; the shape is exercised with the host binary.
-func TestQoderOldInstallUpdatesToWindowsShape(t *testing.T) {
+// An old install updated to a package without the quiet pieces, the shape the
+// Windows package keeps, still verifies, delivers and removes. It runs the host
+// binary, so it does not prove that the Windows build leaves the pieces out.
+func TestQoderOldInstallUpdatesToPackageWithoutQuiet(t *testing.T) {
 	r, ctx := fixture(t)
 	buildPackage = buildOldPackage
 	t.Cleanup(func() { buildPackage = qoderpackage.Build })
@@ -146,7 +146,7 @@ func TestQoderOldInstallUpdatesToWindowsShape(t *testing.T) {
 	r.Action = Update
 	mustApply(t, ctx, r)
 	if mcp, quietHook := installedQuietShape(t, r); mcp != nil || quietHook {
-		t.Fatalf("windows shape gained the quiet pieces: %s %v", mcp, quietHook)
+		t.Fatalf("package without quiet gained the quiet pieces: %s %v", mcp, quietHook)
 	}
 	l, _, err := installruntime.ReadOwnership(r.ControlRoot)
 	if err != nil {

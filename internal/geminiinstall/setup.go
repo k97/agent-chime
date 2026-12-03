@@ -39,6 +39,8 @@ type Request struct {
 	GOOS, GOARCH                                         string
 	// Fault forwards the existing kernel test seam; the CLI never supplies it.
 	Fault func(string) error
+	// Notice receives what a successful change left undone; nil drops it.
+	Notice func(string)
 }
 
 func DefaultRequest(action Action) Request {
@@ -311,8 +313,12 @@ func readSettings(path string) ([]byte, installruntime.Identity, error) {
 	return data, before, err
 }
 
+// editedEntry describes our MCP entry once the user has changed it.
+var editedEntry = "mcpServers." + geminisource.QuietServer + " entry that was changed after Agent Chime wrote it"
+
 // planSettings applies our hooks and quiet MCP entry to settings bytes and
-// returns the result with the receipts that own them. It writes nothing.
+// returns the result with the receipts that own them. It writes nothing. A
+// removal returns a server receipt only when it left a user-changed entry.
 func planSettings(data []byte, path string, shell geminihooks.Shell, op geminihooks.Operation, specs []geminihooks.HookSpec, previous *receipt, binary string) ([]byte, *geminihooks.Receipt, *nativeconfig.Receipt, error) {
 	var owned *geminihooks.Receipt
 	var server *nativeconfig.Receipt
@@ -336,10 +342,16 @@ func planSettings(data []byte, path string, shell geminihooks.Shell, op geminiho
 	switch {
 	case op == geminihooks.Remove && !present:
 		return plan.Desired, plan.Receipt, nil, nil // nothing we wrote is there (legacy install, or the user removed it)
+	case op == geminihooks.Remove && !exact:
+		return plan.Desired, plan.Receipt, server, nil // the user changed it, so it stays and remove says so
 	case op == geminihooks.Remove:
 		req.Action = nativeconfig.ActionRemove
+	case present && !exact:
+		return nil, nil, nil, fmt.Errorf("%s has an %s; restore or remove it, then run setup again", path, editedEntry)
 	case !present:
-		req.Action = nativeconfig.ActionAdd // a foreign entry with our name still collides
+		// No receipt (so not inspected) or the user removed our entry; Add still
+		// refuses any entry with our name.
+		req.Action = nativeconfig.ActionAdd
 	default:
 		want, err := nativeconfig.DesiredReceipt(path, req.Codec, req.Name, req.Server, nativeconfig.Placeholders{})
 		if err != nil {
@@ -514,7 +526,7 @@ func remove(ctx context.Context, r Request, l installruntime.Ledger) error {
 			return errors.New("gemini consent revoked; original --config-root required for cleanup")
 		}
 	}
-	gen := l.Generation
+	gen, kept := l.Generation, false
 	_, err = installruntime.Commit(ctx, installruntime.Request{
 		ControlRoot: r.ControlRoot, RuntimeRoot: r.RuntimeRoot, Owner: "existing-installer", ConsumerID: consumerID,
 		RemoveConsumer: true, ExpectedGeneration: &gen, ConfigPaths: []string{previous.SettingsPath},
@@ -523,10 +535,11 @@ func remove(ctx context.Context, r Request, l installruntime.Ledger) error {
 			if err != nil {
 				return nil, err
 			}
-			desired, _, _, err := planSettings(data, previous.SettingsPath, previous.Shell, geminihooks.Remove, nil, &previous, c.Commands[0])
+			desired, _, left, err := planSettings(data, previous.SettingsPath, previous.Shell, geminihooks.Remove, nil, &previous, c.Commands[0])
 			if err != nil {
 				return nil, err
 			}
+			kept = left != nil
 			var files []installruntime.File
 			if !bytes.Equal(desired, data) {
 				files = append(files, settingsFile(previous.SettingsPath, before, desired))
@@ -551,5 +564,8 @@ func remove(ctx context.Context, r Request, l installruntime.Ledger) error {
 			return files, nil
 		},
 	})
+	if err == nil && kept && r.Notice != nil {
+		r.Notice(fmt.Sprintf("%s has an %s; it was left in place. Remove it yourself if you no longer want it.", previous.SettingsPath, editedEntry))
+	}
 	return err
 }

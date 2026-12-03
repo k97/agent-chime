@@ -95,13 +95,16 @@ func (c ComposedConsumer) ConsumeEntry(entry *Entry, input io.ReadCloser) Receip
 	desktop, hook := h.Channels()
 	key := string(m.status)
 	// Admission has already refused duplicates and checked consent.
-	quiet := c.Sessions.Observe(string(config.AgentOpenCode), fact.Fact.Session, sessionquiet.Info{}, key)
+	title, _ := displayText(fact.Event, fact.Display) // OpenCode's own session title names the listed session
+	quiet := c.Sessions.Observe(string(config.AgentOpenCode), fact.Fact.Session, sessionquiet.Info{Name: title}, key)
+	desktop, hook = desktop && cfg.IsStatusDesktopEnabled(key), hook && cfg.IsStatusWebhookEnabled(key)
+	quieted := desktop && quiet.NoDesktop || hook && quiet.NoWebhook // the level removed a channel that was on
 	desktop, hook = desktop && !quiet.NoDesktop, hook && !quiet.NoWebhook
 	result := Receipt{}
 	desktopReason := ""
 	webhookReason := ""
 	ready := func() bool { return entry.Check() && h.Context().Err() == nil }
-	if desktop && cfg.IsStatusDesktopEnabled(key) {
+	if desktop {
 		result.Desktop = "unavailable"
 		if ready() && c.Desktop != nil {
 			if port := c.Desktop(h); port != nil && ready() {
@@ -130,7 +133,7 @@ func (c ComposedConsumer) ConsumeEntry(entry *Entry, input io.ReadCloser) Receip
 			}
 		}
 	}
-	if hook && cfg.IsStatusWebhookEnabled(key) {
+	if hook {
 		result.Webhook = "unavailable"
 		if ready() && c.SendWebhook != nil {
 			err = c.SendWebhook(h.Context(), privateWebhookConfig(cfg, key, m.content.Title), webhook.SendContext{
@@ -148,7 +151,7 @@ func (c ComposedConsumer) ConsumeEntry(entry *Entry, input io.ReadCloser) Receip
 		}
 	}
 	result.Status, result.Reason = aggregateStatus(result.Desktop, result.Webhook)
-	if quiet.NoDesktop && quiet.NoWebhook {
+	if quieted && result.Status == "suppressed" {
 		result.Reason = "session_quiet"
 	}
 	// Preserve a finite contributing desktop failure, never a success or raw provider detail.

@@ -716,9 +716,9 @@ def event_diagnostics(stderr):
     pattern = (r"gemini\.event\.result phase=(admission|input|decode|executable|snapshot|registration|config|consume|none) "
                r"class=(unavailable|deadline|canceled|panic|completed|none) "
                r"status=(suppressed|submitted|unknown|rejected|none) "
-               r"reason=(invalid_fact|consumer_unavailable|unsupported_fact|expired|not_registered|invalid_config|channels_disabled|delivery_uncertain|delivery_unavailable|cache_unavailable|no_attempt|none) "
-               r"desktop=(expired|cache_unavailable|duplicate|revoked|unavailable|unknown|submitted|rejected|suppressed|none) "
-               r"webhook=(expired|cache_unavailable|duplicate|revoked|unavailable|unknown|submitted|rejected|suppressed|none)")
+               r"reason=(invalid_fact|consumer_unavailable|unsupported_fact|expired|not_registered|invalid_config|channels_disabled|delivery_uncertain|delivery_unavailable|cache_unavailable|no_attempt|session_quiet|none) "
+               r"desktop=(expired|cache_unavailable|duplicate|revoked|unavailable|unknown|submitted|rejected|suppressed|session_quiet|none) "
+               r"webhook=(expired|cache_unavailable|duplicate|revoked|unavailable|unknown|submitted|rejected|suppressed|session_quiet|none)")
     if not isinstance(stderr, str) or len(stderr) > 65536:
         return []
     rows = []

@@ -238,7 +238,9 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
 }
 
 // Why Play or Send test is off, if either is, from the state of the installs in scope.
-function limitText(installs: Install[], canPlay: boolean, canTest: boolean): string {
+function limitText(installs: Install[], canPlay: boolean, canTest: boolean, observers: boolean): string {
+    // An observer agent (Cursor, OpenCode) is set up, but cannot play these sounds.
+    if (!canPlay && observers) return "Play and Send test need the Claude Code or Codex engine, which isn't installed. You can still edit sounds (see Preferences).";
     if (!canPlay) return "No engine found. You can edit sounds; Play and Send test need an engine (see Preferences).";
     if (canTest) return "";
     if (installs.some(i => i.State === State.NoHelper)) return "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.";
@@ -272,7 +274,7 @@ export function render(ctx: Ctx): string {
 
     const installs = scoped(ctx);
     const canPlay = installs.some(i => i.State !== State.Absent), canTest = installs.some(i => i.State === State.Ready);
-    const limit = limitText(installs, canPlay, canTest);
+    const limit = limitText(installs, canPlay, canTest, !!ctx.observers?.length);
     const o = view.DesktopOverridden ?? {};
     const pending = volume?.scope === shownScope() ? volume.value : null;
     const level = Math.round((pending ?? (view.SoundEnabled ? view.Volume : 0)) * 100);

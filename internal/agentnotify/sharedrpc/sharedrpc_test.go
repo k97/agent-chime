@@ -242,13 +242,13 @@ func TestQuietSessionIDIsSentOnlyForAQuietedSession(t *testing.T) {
 			if tc.nilStore {
 				store = nil
 			}
-			for _, got := range sentOrigins(t, store, o) {
-				if tc.sent {
-					require.Contains(t, got, `"QuietSessionID":"S"`)
-				} else {
-					require.Equal(t, string(earlier), got)
-				}
+			sent := sentOrigins(t, store, o)
+			if tc.sent {
+				require.Contains(t, sent[0], `"QuietSessionID":"S"`)
+			} else {
+				require.Equal(t, string(earlier), sent[0])
 			}
+			require.Equal(t, string(earlier), sent[1], "status has no use for the quiet ID")
 		})
 	}
 }

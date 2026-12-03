@@ -75,6 +75,7 @@ func runGeminiSetup(args []string, output io.Writer) int {
 		_, _ = fmt.Fprintf(output, "Gemini notification permission: %s\n", permission)
 		return 0
 	}
+	r.Notice = func(note string) { _, _ = fmt.Fprintf(output, "setup-gemini: %s\n", note) }
 	if err := geminiinstall.Apply(ctx, r); err != nil {
 		_, _ = fmt.Fprintf(output, "setup-gemini: %v\n", err)
 		return 1

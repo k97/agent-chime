@@ -203,9 +203,9 @@ func (d *geminiEventDiagnostic) emit() {
 	phase = diagnosticWord(phase, "admission", "input", "decode", "executable", "snapshot", "registration", "config", "consume")
 	class = diagnosticWord(class, "unavailable", "deadline", "canceled", "panic", "completed")
 	status := diagnosticWord(result.Status, "suppressed", "submitted", "unknown", "rejected")
-	reason := diagnosticWord(result.Reason, "invalid_fact", "consumer_unavailable", "unsupported_fact", "expired", "not_registered", "invalid_config", "channels_disabled", "delivery_uncertain", "delivery_unavailable", "cache_unavailable", "no_attempt")
+	reason := diagnosticWord(result.Reason, "invalid_fact", "consumer_unavailable", "unsupported_fact", "expired", "not_registered", "invalid_config", "channels_disabled", "delivery_uncertain", "delivery_unavailable", "cache_unavailable", "no_attempt", "session_quiet")
 	channel := func(value string) string {
-		return diagnosticWord(value, "expired", "cache_unavailable", "duplicate", "revoked", "unavailable", "unknown", "submitted", "rejected", "suppressed")
+		return diagnosticWord(value, "expired", "cache_unavailable", "duplicate", "revoked", "unavailable", "unknown", "submitted", "rejected", "suppressed", "session_quiet")
 	}
 	_, _ = fmt.Fprintf(d.output, "gemini.event.result phase=%s class=%s status=%s reason=%s desktop=%s webhook=%s\n", phase, class, status, reason, channel(result.Desktop), channel(result.Webhook))
 }

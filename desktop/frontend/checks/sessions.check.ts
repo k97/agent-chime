@@ -56,8 +56,12 @@ Object.assign(globalThis, {
     },
 });
 const page = await import("../src/sessions.ts");
-let html = "", draws = 0;
-const ctx = {render() { draws++; html = page.render(ctx); }} as any;
+let html = "", draws = 0, explode = false;
+const ctx = {render() {
+    draws++;
+    if (explode) { explode = false; throw new Error("draw failed"); }
+    html = page.render(ctx);
+}} as any;
 const settle = () => new Promise(done => setTimeout(done, 10));
 const radio = (value: string) => ({name: "level-abcdef0123", value, dataset: {}, closest: () => ({dataset: {key: "abcdef0123"}})}) as any;
 const select = (value: string) => ({value, dataset: {act: "default-level"}, closest: () => null}) as any;
@@ -90,7 +94,8 @@ html = ""; // the radio on screen now shows a choice that was never saved
 page.change(ctx, radio("mute_all"), "change");
 await settle();
 assert.ok(checked("quiet") && !checked("mute_all"), html);
-assert.ok(html.includes("Could not confirm") && html.includes("&lt;disk&gt; full") && reads > before);
+assert.ok(html.includes("Could not confirm") && reads > before, html);
+assert.ok(!html.includes("disk") && !html.includes("full"), "raw store text shown: " + html);
 page.refresh(ctx); // the error outlives the next poll
 await settle();
 assert.ok(page.render(ctx).includes("Could not confirm"));
@@ -111,6 +116,13 @@ assert.match(html, /<option value="sound_off" selected>/);
 page.change(ctx, radio("mute_all"), "change");
 await settle();
 assert.ok(checked("mute_all") && !html.includes("Could not confirm"));
+
+// A save whose redraw throws does not stop the saves queued after it.
+explode = true;
+page.change(ctx, radio("quiet"), "change");
+page.change(ctx, radio("mute_all"), "change");
+await settle();
+assert.ok(checked("mute_all") && stored.sessions[0].level === "mute_all", html);
 
 // A poll started before a save must not draw over it afterwards, even if its reply is slow.
 const real = (globalThis as any).fakeApp.Sessions;

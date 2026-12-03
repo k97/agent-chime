@@ -17,9 +17,11 @@ branch, in the `desktop/` folder.
 - Send a test notification (on macOS this needs the notifier helper installed)
 - Show the state of each engine install
 
-The notification engine in this repository also supports other agents. App
-screens for those are not built yet, and neither is quieting a single session
-from chat.
+The notification engine in this repository also supports other agents.
+OpenCode and Cursor CLI get their own tabs of switches when set up. A Sessions
+page and, for some agents, a chat tool set how loud a single session is. Quiet,
+from chat and from the app's Sessions page, is supported only with the default
+control root.
 
 macOS builds and Windows builds are checked in CI. The app has not yet been
 tested on a physical Windows machine.

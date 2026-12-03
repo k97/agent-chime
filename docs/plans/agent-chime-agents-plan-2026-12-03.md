@@ -62,7 +62,7 @@ isolated() {
 | 1 | A Cursor switch edits the shared file while the Cursor engine reads another one, so nothing changes, or other agents change | Task 4, `TestCursorEditsTheRecordedFileOnly` |
 | 2 | OpenCode or Cursor leaks into "All" (Play, Send test, root choice), or the user believes "All" changes reach OpenCode | Task 6, `TestObserverNeverBecomesAnInstall`; Task 5, `allNotes` assertions |
 | 3 | Switches that do nothing: desktop consent was off at setup, or sound controls the agent ignores are shown | Task 5, `no-consent renders no input` assertions |
-| 4 | A save overwrites newer settings, or claims failure after the engine already wrote | Task 3, `TestOpenCodeStaleRevisionNeverRunsEdit`, `TestOpenCodeEditTimeoutIsUncertain` |
+| 4 | A save overwrites newer settings, or claims failure after the engine already wrote | Task 3, `TestOpenCodeStaleRevisionNeverRunsEdit`, `TestOpenCodeEditErrors` (its "timeout" and "canceled" rows), `TestOpenCodeKilledEditIsUncertain`, `TestOpenCodeReloadFailureAfterEditIsUncertain` |
 | 5 | An older or damaged OpenCode engine shows editable switches that fail on every save | Task 3, `TestOpenCodeOldEngineIsReadOnly` |
 
 Not testable tonight, and probably the largest user-visible risk: `grok` reads Claude Code's and Cursor's hook files, so a user may already get extra or wrongly labelled alerts from Agent Chime inside Grok. Spike S1 line P2 answers it.
@@ -77,7 +77,7 @@ Not testable tonight, and probably the largest user-visible risk: `grok` reads C
 
 **Interfaces**
 - Consumes: `ReadCursorConsent(s installruntime.PolicySnapshot, b portable.Binding) (Consent, error)`, `config.ApplyRawEdits`.
-- Produces: `func (c Consent) Channels() (desktop, webhook bool)`.
+- Produces: `func (c Consent) Channels() (desktop, webhook bool)`. As built, the app reads consent through `internal/observerpolicy` instead, so the final fix wave removed `Channels` and its test: nothing outside the test called it.
 
 **Steps**
 - [ ] Failing test, plus a check of an assumption Tasks 3 and 4 rest on:
@@ -239,8 +239,10 @@ _, err = SaveOpenCode(ctx, src, run, "rev-1", []CueChange{{Field: "sound", On: t
 // bytes of src.Config unchanged (the fake wrote nothing, so neither did the app)
 // TestOpenCodeStaleRevisionNeverRunsEdit: Save(.., "old", ..) -> errors.As *config.Error, Code ConfigConflict; 0 edit calls
 // TestOpenCodeEngineConflict: edit returns stderr "ConfigConflict\n" and exit 1 -> Code ConfigConflict
-// TestOpenCodeEditTimeoutIsUncertain: edit returns context.DeadlineExceeded -> Code ConfigCommitUncertain,
-//   and the message contains "setup-opencode recover"
+// TestOpenCodeEditErrors, row "timeout": edit returns context.DeadlineExceeded -> Code ConfigCommitUncertain,
+//   and the message contains "setup-opencode recover" (built as a table; a killed engine and a
+//   failed reload after a committed edit read the same: TestOpenCodeKilledEditIsUncertain,
+//   TestOpenCodeReloadFailureAfterEditIsUncertain)
 // TestOpenCodeOldEngineIsReadOnly: inspect returns ("", "ConfigInvalid\n", exit 1) -> v.ReadOnly != "", len(v.Events) == 4,
 //   v.Revision == ""; Save errors; 0 edit calls
 // TestOpenCodeRefusesForeignChanges: Field "volume" or "title", Status "api_error", Inherit true -> error; 0 edit calls
@@ -428,8 +430,8 @@ Payloads go to a folder outside the repository and are deleted after redacted fi
 
 | # | Question | Pass |
 |---|---|---|
-| P1 | Which product does "Grok Code" mean: the `grok` terminal agent, the unified 2.x CLI from the former Cursor, or both? Versions recorded | Owner names the target |
-| P2 | With nothing new installed but the Claude plugin and Cursor stop hook, what alerts does one `grok` turn raise? Same on the unified CLI | Count, titles and which route recorded. Any alert here is a bug to schedule |
+| P1 | The target is ruled (decision 2): the unified `grok` 2.x terminal CLI with its own `~/.grok/hooks/*.json`. Is the installed `grok` that CLI? | `grok --version` shows 2.x, recorded |
+| P2 | With nothing new installed but the Claude plugin and Cursor stop hook, what alerts does one turn in the unified `grok` CLI raise? | Count, titles and which route recorded. Any alert here is a bug to schedule |
 | P3 | Does a global `~/.grok/hooks/agent-chime.json` load with no trust prompt? | Yes |
 | P4 | `Stop` capture: exactly one per finished turn, with `sessionId` and an event name; a hook that exits 0 with no output neither blocks nor changes the turn | All true |
 | P5 | `Notification` `permission_prompt` fires for a real permission request | True |
@@ -503,6 +505,11 @@ A fresh worktree needs `npm ci` in `desktop/frontend` before building (network o
 | 5 | 6 | the Task 6 list (including `docs/AGENT_SUPPORT_MATRIX.md`, after Task 7) |
 
 The orchestrator merges after each wave, regenerates the Wails bindings as a merge step (they are not tracked), and runs `isolated go test ./...` in `desktop/` only.
+
+**As built, outside these lists.**
+- Task 2 added the leaf package `internal/observerpolicy` (`cursor.go`, `opencode.go`, `opencode_test.go`) and moved the read-only Cursor and OpenCode registration checks into it from `internal/copilotvscodeinstall/policy.go`, `registration.go` and `internal/opencodeinstall/setup.go`. That keeps the engine's audio and notifier packages out of the desktop build, including on Windows; `desktop.yml` checks the Windows dependency list.
+- Task 4 also changed `desktop/settings/cue.go` and `desktop/settings/opencode.go`.
+- Task 6 also changed Task 5's `desktop/frontend/src/cuerows.ts` (the guide link) and `desktop/frontend/checks/cues.check.ts`, and a follow-up fix made the engine status line in `desktop/frontend/src/setup.ts` count observer agents.
 
 **What one night can finish.** Tasks 1 to 8: both screens, the Ollama text and the spike kits, reviewed, with desktop tests green on this Mac and, after a push, in desktop CI on macOS and Windows. Root suites are not covered. It cannot show that any banner appears, that the installed OpenCode engine accepts the app's edit end to end (tests use a fake engine), that Cursor still works after the rename, or anything about Grok or Antigravity. No new adapter ships tonight.
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -334,5 +335,43 @@ func TestRefreshAfterUserRemovedQuietServer(t *testing.T) {
 	if err != nil || server == nil || *server != *previous.Server || !equalJSON(entryIn(t, refreshed), entryIn(t, installed)) ||
 		!bytes.Contains(refreshed, []byte(`"x-unknown":{"keep":1}`)) {
 		t.Fatalf("refresh %v:\n%s", err, refreshed)
+	}
+}
+
+// An entry the user changed is never overwritten or removed: setup refuses it
+// clearly, and removal still removes our hooks and says the entry was kept.
+func TestUserEditedQuietServerIsLeftAlone(t *testing.T) {
+	ctx, r, settings := installFixture(t)
+	withSettings(t, settings, foreignServers)
+	if err := Apply(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(settings)
+	edited := bytes.Replace(data, []byte(`"mcp-server"`), []byte(`"mcp-server","--edited"`), 1)
+	if bytes.Equal(edited, data) {
+		t.Fatalf("no entry to edit:\n%s", data)
+	}
+	if err := os.WriteFile(settings, edited, 0600); err != nil {
+		t.Fatal(err)
+	}
+	r.Action = Update
+	err := Apply(ctx, r)
+	if err == nil || !strings.Contains(err.Error(), settings) || !strings.Contains(err.Error(), "mcpServers.agent-notify") || errors.Is(err, nativeconfig.ErrNotOwned) {
+		t.Fatalf("edited entry not refused clearly: %v", err)
+	}
+	if after, _ := os.ReadFile(settings); !bytes.Equal(after, edited) {
+		t.Fatal("refusal changed settings")
+	}
+	var notices []string
+	r.Action, r.Notice = Remove, func(s string) { notices = append(notices, s) }
+	if err := Apply(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(settings)
+	if bytes.Contains(after, []byte("agent-notifications-gemini-")) || !bytes.Contains(after, []byte(`"mcp-server","--edited"`)) {
+		t.Fatalf("removal kept our hooks or touched the edited entry:\n%s", after)
+	}
+	if len(notices) != 1 || !strings.Contains(notices[0], settings) || !strings.Contains(notices[0], "mcpServers.agent-notify") {
+		t.Fatalf("notices %q", notices)
 	}
 }

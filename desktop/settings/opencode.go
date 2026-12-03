@@ -70,7 +70,11 @@ func SaveOpenCode(ctx context.Context, src OpenCodeSource, run Engine, revision 
 		}
 		return CueView{}, openCodeError(src.Config, code)
 	}
-	return LoadOpenCode(ctx, src, run)
+	v, err = LoadOpenCode(ctx, src, run)
+	if err != nil { // the edit committed, so this is not a failed save
+		return CueView{}, openCodeError(src.Config, config.ConfigCommitUncertain)
+	}
+	return v, nil
 }
 
 // readOpenCode asks the engine for the revision before it reads the file, so a

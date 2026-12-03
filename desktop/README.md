@@ -3,7 +3,10 @@
 Agent Chime (a working name) is a desktop settings app for the notification
 engine in this repository, covering Claude Code and Codex. It edits the
 engine's notification settings, previews sounds, sends a test notification and
-shows the state of each engine install.
+shows the state of each engine install. OpenCode and Cursor CLI, when set up,
+get their own tabs of switches; they play only the system sound. With only
+those two set up, the All tab still edits sounds, but Play and Send test need
+a Claude Code or Codex engine.
 
 ## Prerequisites
 
@@ -53,6 +56,7 @@ Run from this folder. Build the frontend first: the Go build embeds
 ```bash
 wails3 task common:build:frontend   # npm install, bindings, frontend/dist
 throwaway go test ./...
+(cd frontend && for f in checks/*.check.ts; do node "$f" || exit 1; done)   # Node 23.6+
 wails3 build                        # writes bin/agent-chime (.exe on Windows)
 ```
 
