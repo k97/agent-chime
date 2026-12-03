@@ -180,6 +180,9 @@ func dispatchEarlyCommand() bool {
 	if len(os.Args) > 1 && os.Args[1] == "opencode-event" {
 		os.Exit(runOpenCodeEvent(os.Args[2:], os.Stdin, os.Stdout))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "opencode-quiet" {
+		os.Exit(runOpenCodeQuiet(os.Args[2:], os.Stdin, os.Stdout))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "setup-opencode" {
 		os.Exit(openCodeSetupMain(os.Args[2:]))
 	}

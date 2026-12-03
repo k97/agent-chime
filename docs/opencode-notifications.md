@@ -377,6 +377,39 @@ then repeat the intended action. Recovery does not create channel consent.
 Foreign, symlinked or edited plugin files are preserved and cause setup to stop;
 resolve the reported ownership conflict explicitly rather than deleting blindly.
 
+## Quiet a session from chat
+
+On OpenCode **1.18.33 only**, the plugin gives the chat a `set_session_quiet` tool
+with one argument, `level`: `notify`, `sound_off`, `quiet` or `mute_all`. Ask in
+the chat, for example "Keep quiet for this session." OpenCode then asks you
+before anything changes. The level is stored only if OpenCode raised that
+permission prompt for this exact tool call and the prompt was approved. If you
+reject it, nothing changes. Any other OpenCode version, V2 included, has no
+quiet tool. A subagent (child) session cannot be quieted, and nothing is asked.
+
+To make OpenCode ask, the plugin adds the permission rule
+`"agent_chime_quiet": "ask"` while OpenCode loads its settings. It goes first,
+so your own permission rules still win, and it is never written to your config
+file. If one of your rules allows it (`"agent_chime_quiet": "allow"`,
+`"*": "allow"` or `"permission": "allow"`), OpenCode does not ask, and the tool
+changes nothing. If a rule denies `agent_chime_quiet`, the tool call fails, and
+nothing changes. Answering "always" does not stick: the next call asks again.
+
+Limits:
+
+- If you have chosen an OpenCode auto mode that answers permission prompts by
+  itself (`opencode run --auto`, the terminal UI's auto mode, or the desktop
+  app's auto-accept), the prompt is answered without you and the level is set.
+  The plugin cannot tell an automatic answer from yours. This comes from
+  reading OpenCode's source; no auto mode was run.
+- This tool itself has not been run against OpenCode. A test plugin with the
+  same ask-and-observe logic was checked through OpenCode 1.18.33's server API
+  with a local model. Its tool took no arguments and wrote a stand-in file. The
+  permission request was raised, and the file changed only after approval. The
+  `level` argument, the child-session check, the `opencode-quiet` command and
+  the real session store were not part of that run. Nobody has yet looked at
+  the dialog in the terminal UI or the desktop app.
+
 ## Privacy, duplicate notifications and limits
 
 The shared observer sends content-free facts. The product plugin adds an optional

@@ -16,7 +16,7 @@ test('V2 matches independently admitted host version and revokes on live context
     './display.ts': 'export const createDisplayContext=()=>({});',
     './native-v1.mjs': 'export const createNativeV1=()=>{};',
     './native-v2.mjs': 'export const createNativeV2=()=>({native:{},reset(){}});export const createRPCCheckpoint=()=>({});',
-    './protocol.mjs': 'export const parseJSON=()=>({});',
+    './protocol.mjs': 'export const parseJSON=()=>({});export const quietReceipt=()=>({});',
     'universal-agent-plugins-opencode-events/v1': 'export const createObserver=()=>{};',
     'universal-agent-plugins-opencode-events/v2': `export const createV2Observer=({runtimeEligibility})=>{ ${port}.eligibility=runtimeEligibility; return {start(){${port}.starts++},dispose(){${port}.stops++}};};`,
   };

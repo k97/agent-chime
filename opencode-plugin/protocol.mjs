@@ -74,6 +74,12 @@ export function profileReceipt(output) {
       !(eligible || denied)) invalid();
   return Object.freeze(receipt);
 }
+// The opencode-quiet reply: applied, or rejected with a reason.
+export function quietReceipt(output) {
+  const r = closed(parseJSON(output, 1024), ['status', 'reason'], ['status']);
+  if (!(r.status === 'applied' && r.reason === undefined || r.status === 'rejected' && identity(r.reason, 64))) invalid();
+  return r;
+}
 export function clockReceipt(output) {
   const r = closed(parseJSON(output, 1024), ['protocol', 'boot', 'clockDomain', 'clockKind',
     'monoLoNs', 'monoHiNs', 'wallUnixNs', 'uncertaintyNs']);
