@@ -63,7 +63,7 @@ mkdir -p "$release/ClaudeNotifier.app/Contents/MacOS" "$release/ClaudeNotifier.a
 arch=$(uname -m); [ "$arch" != x86_64 ] || arch=amd64
 entry="claude-notifications-darwin-$arch"
 (cd "$repo"; go build -trimpath -ldflags="-s -w" -o "$release/$entry" ./cmd/claude-notifications)
-id="com.777genius.agent-notifications.e2e.$(basename "$root")"
+id="io.github.k97.agent-chime.notifier.e2e.$(basename "$root")"
 cat > "$root/native.c" <<'C'
 #include <stdio.h>
 #include <string.h>
@@ -86,7 +86,7 @@ cat > "$release/ClaudeNotifier.app/Contents/Info.plist" <<PLIST
 PLIST
 printf '%s\n' '{"SchemaVersion":1,"ProtocolVersion":1,"DecoderFloor":1}' > "$release/ClaudeNotifier.app/Contents/Resources/managed-runtime.json"
 package_app() {
-    codesign --force --sign - --timestamp=none --identifier com.777genius.agent-notifications "$release/ClaudeNotifier.app"
+    codesign --force --sign - --timestamp=none --identifier io.github.k97.agent-chime.notifier "$release/ClaudeNotifier.app"
     local hash
     hash=$(shasum -a 256 "$release/ClaudeNotifier.app/Contents/MacOS/terminal-notifier-modern" | awk '{print $1}')
     printf '{"SchemaVersion":1,"ProtocolVersion":1,"DecoderFloor":1,"ExecutableSHA256":"%s"}\n' "$hash" > "$release/ClaudeNotifier.app.managed-runtime.json"

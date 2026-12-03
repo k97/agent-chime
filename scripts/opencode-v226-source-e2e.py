@@ -274,7 +274,7 @@ def verify_macos_desktop(ids, started_at):
     time.sleep(2)  # Allow macOS unified logging to flush this private test's submissions.
     log = subprocess.run(['/usr/bin/log', 'show', '--start', started_at, '--style', 'syslog',
                           '--predicate', 'process == "usernoted" AND eventMessage CONTAINS '
-                                         '"com.777genius.agent-notifications"'],
+                                         '"io.github.k97.agent-chime.notifier"'],
                          capture_output=True, text=True, timeout=60)
     if log.returncode:
         raise RuntimeError('desktop_presentation_log_unavailable')

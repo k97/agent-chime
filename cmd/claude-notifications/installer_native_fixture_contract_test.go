@@ -183,7 +183,7 @@ func TestInstallerNativeFixtureDarwinIsolation(t *testing.T) {
 
 func verifyInstallerNativeSignature(t *testing.T, bundle string) {
 	t.Helper()
-	if err := runInstallerNativeTool("/usr/bin/codesign", "", "--verify", "--deep", "--strict", "-R", `=identifier "com.777genius.agent-notifications"`, bundle); err != nil {
+	if err := runInstallerNativeTool("/usr/bin/codesign", "", "--verify", "--deep", "--strict", "-R", `=identifier "io.github.k97.agent-chime.notifier"`, bundle); err != nil {
 		t.Fatal(err)
 	}
 }
