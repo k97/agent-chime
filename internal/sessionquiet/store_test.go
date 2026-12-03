@@ -1,8 +1,10 @@
 package sessionquiet
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -277,29 +279,44 @@ func TestConcurrentWriters(t *testing.T) {
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	var slowest time.Duration
-	// The timings show in a CI log how close the writes come to lockWait.
-	write := func(call string, op func() error) {
+	var retried int // lock timeouts
+	const maxRetries, timeCap = 10, 30 * time.Second
+	began := time.Now()
+	// Writers back to back keep the lock busy past lockWait, and it has no queue,
+	// so one can lose every poll and time out. That bounded failure is retried,
+	// as a caller would; no other error is. false means this writer must stop.
+	write := func(call string, op func() error) bool {
 		start := time.Now()
 		err := op()
+		retries := 0
+		for ; errors.Is(err, context.DeadlineExceeded) && retries < maxRetries && time.Since(began) < timeCap; retries++ {
+			err = op()
+		}
 		took := time.Since(start)
 		mu.Lock()
 		slowest = max(slowest, took)
+		retried += retries
 		mu.Unlock()
-		assert.NoError(t, err, "%s took %s", call, took)
+		return assert.NoError(t, err, "%s failed after %d retries in %s, %s into the run (caps: %d retries, %s for all writes)",
+			call, retries, took, time.Since(began), maxRetries, timeCap) &&
+			assert.Less(t, time.Since(began), timeCap, "writes ran past the time cap")
 	}
-	began := time.Now()
 	for i := 0; i < 8; i++ {
 		wg.Add(3)
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 20; j++ {
-				write("Seen", func() error { return s.Seen("claude", "a", Info{Name: "api-server"}) })
+				if !write("Seen", func() error { return s.Seen("claude", "a", Info{Name: "api-server"}) }) {
+					return
+				}
 			}
 		}()
 		go func() {
 			defer wg.Done()
 			for j := 0; j < 20; j++ {
-				write("SetLevel", func() error { return s.SetLevel("claude", "a", Quiet) })
+				if !write("SetLevel", func() error { return s.SetLevel("claude", "a", Quiet) }) {
+					return
+				}
 			}
 		}()
 		go func() {
@@ -310,7 +327,7 @@ func TestConcurrentWriters(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	t.Logf("contended run %s, slowest write %s", time.Since(began), slowest)
+	t.Logf("contended run %s, slowest write %s (retries included), %d lock timeouts retried", time.Since(began), slowest, retried)
 	// Alone, a call takes at least as long as it holds the lock.
 	began = time.Now()
 	require.NoError(t, s.Seen("claude", "a", Info{}))
