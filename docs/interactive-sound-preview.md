@@ -92,10 +92,11 @@ bin/sound-preview --help
 ### Available Sounds
 
 **Built-in sounds** (included in `sounds/` directory):
-- `task-complete.mp3` - Triumphant completion chime
-- `review-complete.mp3` - Gentle notification tone
-- `question.mp3` - Attention-grabbing sound
-- `plan-ready.mp3` - Professional planning tone
+- `task-complete.mp3` - UI SFX "complete" cue
+- `review-complete.mp3` - UI SFX "success" cue
+- `question.mp3` - UI SFX "mention" cue
+- `plan-ready.mp3` - UI SFX "checkpoint" cue
+- `error.mp3` - UI SFX "error" cue
 
 **System sounds** (macOS only):
 - Location: `/System/Library/Sounds/*.aiff`
@@ -113,7 +114,7 @@ If a sound is not found:
 ```
 User: play unknown-sound
 Claude: "❌ Sound 'unknown-sound' not found. Available sounds are:
-  Built-in: task-complete, review-complete, question, plan-ready
+  Built-in: task-complete, review-complete, question, plan-ready, error
   System (macOS): Glass, Hero, Funk, Sosumi, Ping, Purr, Basso, etc.
 Try: 'play Glass' or 'preview task-complete'"
 ```
