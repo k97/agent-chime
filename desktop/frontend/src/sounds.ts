@@ -1,0 +1,236 @@
+import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
+import {State, type Install} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
+import type {Change, View} from "../bindings/github.com/777genius/agent-notifications/desktop/settings/models";
+import type {SoundInfo} from "../bindings/github.com/777genius/agent-notifications/internal/sounds/models";
+import {icon, type IconName} from "./icons";
+import type {Ctx} from "./main";
+
+const events: [string, string, IconName][] = [
+    ["task_complete", "Task complete", "check-circle-linear"],
+    ["review_complete", "Review ready", "eye-linear"],
+    ["question", "Question", "question-circle-linear"],
+    ["permission_request", "Permission request", "shield-keyhole-linear"],
+    ["plan_ready", "Plan ready", "document-text-linear"],
+    ["session_limit_reached", "Session limit", "hourglass-linear"],
+    ["api_error", "API error", "danger-triangle-linear"],
+    ["api_error_overloaded", "API overloaded", "cloud-linear"],
+];
+const agents: Record<string, string> = {"": "All agents", claude: "Claude Code", codex: "Codex"};
+const conflict = "<strong>Settings changed outside the app.</strong> They have been reloaded. Your last change was not saved; make it again if you still want it.";
+
+let agent: string | null = null; // read from storage on the first refresh
+let view: View | null = null, list: SoundInfo[] = [], loadError = "";
+let notice: {html: string; bad?: boolean} | null = null;
+let open = "", playing = "", sent = "";
+let queue = Promise.resolve();
+
+export const esc = (s: string) => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]!);
+const message = (e: unknown) => esc(e instanceof Error ? e.message : String(e));
+// Both root placeholders name the same folder, and Windows defaults use backslashes.
+const same = (s: string) => s.replace("${CLAUDE_PLUGIN_ROOT}", "${AGENT_NOTIFICATIONS_ROOT}").replaceAll("\\", "/");
+const set = (Status: string, Field: string, Value: string | boolean | number): Change => ({Status, Field, Value, Inherit: false});
+// No Value at all: Save never receives a null.
+const inherit = (Status: string, Field: string) => ({Status, Field, Inherit: true}) as Change;
+
+// Loads and saves run one at a time, so each save carries the revision the one before returned.
+function enqueue(ctx: Ctx, job: () => Promise<void>) {
+    queue = queue.then(job).catch(e => { notice = {html: message(e), bad: true}; }).then(() => ctx.render());
+}
+
+async function load(ctx: Ctx) {
+    try {
+        [view, list] = await Promise.all([App.Load(agent!), App.SoundList(agent!).then(l => l ?? [])]);
+        loadError = "";
+        ctx.path = view.Path;
+    } catch (e) {
+        view = null;
+        loadError = message(e);
+    }
+}
+
+function save(ctx: Ctx, changes: Change[], then?: () => void) {
+    enqueue(ctx, async () => {
+        if (!view) return;
+        try {
+            view = await App.Save(agent!, view.Revision, changes);
+            notice = null;
+            then?.();
+            return;
+        } catch (e) {
+            const text = message(e);
+            if (text.includes("ConfigConflict")) notice = {html: conflict};
+            else if (/ConfigCommitUncertain|ConfigRecoveryRequired/.test(text)) notice = {html: `The save may have reached the file, so the settings were reloaded. Check them before changing anything else. ${text}`, bad: true};
+            else return void (notice = {html: text, bad: true});
+        }
+        await load(ctx); // never retried: the file is shown as it is now
+    });
+}
+
+async function play(ctx: Ctx, status: string, sound: string) {
+    playing = status;
+    ctx.render();
+    try {
+        await App.Play(agent!, sound, view!.Volume);
+    } catch (e) {
+        notice = {html: message(e), bad: true};
+    }
+    playing = "";
+    ctx.render();
+}
+
+/** Called when the engines have been (re)checked. */
+export function refresh(ctx: Ctx) {
+    const shown = tabs(ctx.installs);
+    agent ??= ctx.remember("agent") ?? "";
+    if (!shown.includes(agent)) agent = "";
+    enqueue(ctx, () => load(ctx));
+}
+
+// An agent gets a tab once its engine is installed.
+const tabs = (installs: Install[] | null) => ["", ...(installs ?? []).filter(i => i.State !== State.Absent).map(i => i.Agent)];
+// The install an action runs on: the agent's own, or for all agents the first that qualifies.
+const target = (ctx: Ctx, ok: (i: Install) => boolean) => ctx.installs?.find(i => agent ? i.Agent === agent : ok(i));
+
+// "Only <agent> · Use default" under a control the agent tab overrides; attrs say what to inherit.
+function only(over: boolean | undefined, attrs: string) {
+    return agent && over ? `<span class="note">Only ${agents[agent]} · <button class="linkbtn" ${attrs}>Use default</button></span>` : "";
+}
+const toggle = (checked: boolean, act: string, label: string) =>
+    `<input type="checkbox" switch class="toggle" ${checked ? "checked" : ""} data-act="${act}" ${label}>`;
+const box = (html: string, bad = false) => `<p class="notice">${icon(bad ? "danger-triangle-linear" : "info-circle-linear")}<span>${html}</span></p>`;
+
+const groupNames: Record<string, string> = {builtin: "Included", system: "System"};
+type Event = NonNullable<View["Events"]>[number];
+
+function options(ev: Event) {
+    const current = same(ev.Sound), groups: Record<string, string> = {};
+    let known = false;
+    for (const s of list) {
+        const group = groupNames[s.source] ?? "Other";
+        const selected = !ev.SoundMissing && same(s.path) === current;
+        known ||= selected;
+        groups[group] = (groups[group] ?? "") + `<option value="${esc(s.path)}" ${selected ? "selected" : ""}>${esc(s.name)}</option>`;
+    }
+    const mine = known || ev.SoundMissing ? "" : `<optgroup label="Your files"><option value="${esc(ev.Sound)}" selected>${esc(ev.Sound.split(/[\\/]/).pop() || "None")}</option></optgroup>`;
+    return (ev.SoundMissing ? `<option value="" selected>File missing</option>` : "")
+        + Object.entries(groups).map(([g, o]) => `<optgroup label="${g}">${o}</optgroup>`).join("")
+        + mine + `<option value="__file">Choose file…</option>`;
+}
+
+function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTest: boolean) {
+    const status = ev.Status, isOpen = open === status;
+    return `<li data-key="${status}" class="${playing === status ? "playing" : ""}"><div class="row ${ev.Enabled ? "" : "off-row"}">
+        ${icon(glyph)}
+        <span><span class="name">${label}</span>${only(ev.Overridden, `data-act="default"`)}
+          ${ev.SoundMissing ? `<span class="note bad" translate="no">File missing: ${esc(ev.Sound)}</span>` : ""}</span>
+        <select data-act="sound" aria-label="Sound for ${label}">${options(ev)}</select>
+        <button class="iconbtn play" data-act="play" aria-label="Play ${label} sound" ${canPlay && !ev.SoundMissing ? "" : "disabled"}>${icon("play-bold")}</button>
+        <button class="iconbtn" data-act="more" aria-label="Title and test for ${label}" aria-expanded="${isOpen}">${icon("menu-dots-bold")}</button>
+        ${toggle(ev.Enabled, "enabled", `aria-label="${label} notifications"`)}
+      </div>
+      <div class="extra" ${isOpen ? "" : "hidden"}><input type="text" data-act="title" aria-label="Title for ${label}" value="${esc(ev.Title)}">
+        <button class="btn" data-act="test" ${canTest ? "" : "disabled"}>Send test</button>${sent === status ? `<span class="small subtle" role="status">Test sent</span>` : ""}</div></li>`;
+}
+
+// Why Play or Send test is off, if either is.
+function limitText(canPlay: boolean, canTest: boolean): string {
+    if (!canPlay) return "No engine found. You can edit sounds; Play and Send test need an engine (see Setup).";
+    if (canTest) return "";
+    if (agent) return `${agents[agent]} runs the original release. You can edit and play sounds. Send test needs the Agent Chime build.`;
+    return "No engine has the Agent Chime build. You can edit and play sounds. Send test needs it.";
+}
+
+export function render(ctx: Ctx): string {
+    const shown = tabs(ctx.installs);
+    const seg = ctx.installs ? `<fieldset class="seg"><legend>Agent</legend>${shown.map(a =>
+        `<label><input type="radio" name="agent" value="${a}" ${a === agent ? "checked" : ""}>${agents[a]}</label>`).join("")}</fieldset>` : "";
+    const head = `<div class="head"><h1>Sounds</h1>${seg}</div>`;
+    if (!ctx.installs) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;
+    if (loadError) return head + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
+    if (!view) return head + `<p class="subtle" role="status">Loading settings…</p>`;
+
+    const player = target(ctx, i => i.State !== State.Absent);
+    const canPlay = !!player && player.State !== State.Absent;
+    const canTest = target(ctx, i => i.State === State.Ready)?.State === State.Ready;
+    const limit = limitText(canPlay, canTest);
+    const o = view.DesktopOverridden ?? {};
+    const volume = view.SoundEnabled ? Math.round(view.Volume * 100) : 0;
+    const volumeText = view.SoundEnabled ? `${volume}%` : "Sound off";
+    const byStatus = new Map((view.Events ?? []).map(e => [e.Status, e]));
+    return head + `<div aria-live="polite">${notice ? box(notice.html, notice.bad) : ""}${limit ? box(limit) : ""}</div>
+      <div class="master">
+        <div class="mc"><span class="ctl"><label for="m-enabled">Notifications</label>${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
+        <div class="mc"><span class="ctl"><label for="m-sound">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`)}</span>${toggle(view.SoundEnabled, "sound-master", `id="m-sound"`)}</div>
+        <div class="mc volume">${icon("volume-loud-linear")}<span class="ctl"><label for="vol">Volume</label>${only(o.volume, `data-act="inherit" data-field="volume"`)}</span>
+          <input type="range" id="vol" data-act="volume" min="0" max="100" value="${volume}" aria-valuetext="${volumeText}">
+          <output for="vol">${volumeText}</output></div>
+      </div>
+      <div class="cols small subtle" aria-hidden="true"><span>Event</span><span>Sound</span><span>On</span></div>
+      <ul class="rows">${events.filter(([s]) => byStatus.has(s)).map(([s, label, glyph]) => row(byStatus.get(s)!, label, glyph, canPlay, canTest)).join("")}</ul>
+      <button class="link" data-act="os">${icon("square-top-down-linear")}Open system notification settings</button>
+      ${navigator.userAgent.includes("Mac") ? `<p class="small subtle">Focus settings apply automatically.</p>` : ""}`;
+}
+
+export function click(ctx: Ctx, b: HTMLButtonElement) {
+    const status = b.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
+    const ev = view?.Events?.find(e => e.Status === status);
+    switch (b.dataset.act) {
+        case "play":
+            if (ev) void play(ctx, status, ev.Sound);
+            break;
+        case "more":
+            open = open === status ? "" : status;
+            sent = "";
+            ctx.render();
+            break;
+        case "default":
+            save(ctx, ["sound", "title", "enabled"].map(f => inherit(status, f)));
+            break;
+        case "inherit":
+            save(ctx, [inherit("", b.dataset.field!)]);
+            break;
+        case "test":
+            sent = "";
+            App.SendTest(agent!, status).then(() => { sent = status; }, e => { notice = {html: message(e), bad: true}; }).finally(() => ctx.render());
+            break;
+        case "reload":
+            enqueue(ctx, () => load(ctx));
+            break;
+        case "os":
+            App.OpenOSSettings().catch(e => { notice = {html: message(e), bad: true}; ctx.render(); });
+            break;
+    }
+}
+
+export async function change(ctx: Ctx, t: HTMLInputElement) {
+    const status = t.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
+    const ev = view?.Events?.find(e => e.Status === status);
+    if (t.name === "agent") {
+        agent = t.value;
+        ctx.remember("agent", agent);
+        open = "";
+        notice = null;
+        return enqueue(ctx, () => load(ctx));
+    }
+    switch (t.dataset.act) {
+        case "enabled":
+            return save(ctx, [set(status, "enabled", t.checked)]);
+        case "notify":
+            return save(ctx, [set("", "enabled", t.checked)]);
+        case "sound-master":
+            return save(ctx, [set("", "sound", t.checked)]);
+        case "volume":
+            return save(ctx, [set("", "volume", Number(t.value) / 100)]);
+        case "title":
+            if (!ev || !t.value.trim() || t.value === ev.Title) return ctx.render(); // a blank title is not saved
+            return save(ctx, [set(status, "title", t.value)]);
+        case "sound": {
+            let sound = t.value;
+            if (sound === "__file") {
+                sound = await App.ChooseSoundFile().catch(e => { notice = {html: message(e), bad: true}; return ""; });
+                if (!sound) return ctx.render(); // cancelled: the menu shows the stored sound again
+            }
+            if (sound) save(ctx, [set(status, "sound", sound)], () => void play(ctx, status, sound));
+        }
+    }
+}

@@ -5,6 +5,7 @@ import (
 	"log"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 // The Go build embeds the built frontend, so build it before compiling.
@@ -12,18 +13,21 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-// App holds the methods bound to the frontend.
-type App struct{}
-
-// Ping proves the frontend can call into Go.
-func (a *App) Ping() string { return "pong" }
+// background matches the page so the window never flashes black or white.
+func background(dark bool) application.RGBA {
+	if dark {
+		return application.NewRGB(0x1e, 0x1e, 0x1f)
+	}
+	return application.NewRGB(0xff, 0xff, 0xff)
+}
 
 func main() {
+	bound := &App{}
 	app := application.New(application.Options{
 		Name:        "Agent Chime",
 		Description: "Settings for agent notifications",
 		Services: []application.Service{
-			application.NewService(&App{}),
+			application.NewService(bound),
 		},
 		Assets: application.AssetOptions{
 			Handler: application.AssetFileServerFS(assets),
@@ -33,12 +37,21 @@ func main() {
 		},
 	})
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
-		Title:  "Agent Chime",
-		Width:  1000,
-		Height: 618,
-		URL:    "/",
+	bound.app = app
+
+	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Title:            "Agent Chime",
+		Width:            1000,
+		Height:           680,
+		MinWidth:         560,
+		MinHeight:        480,
+		URL:              "/",
+		BackgroundColour: background(false),
 	})
+	// The theme is known only once the app runs.
+	setBackground := func(*application.ApplicationEvent) { window.SetBackgroundColour(background(app.Env.IsDarkMode())) }
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, setBackground)
+	app.Event.OnApplicationEvent(events.Common.ThemeChanged, setBackground)
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
