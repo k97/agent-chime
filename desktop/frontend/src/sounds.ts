@@ -24,7 +24,9 @@ let agent: string | null = null; // read from storage on the first refresh
 let view: View | null = null, list: SoundInfo[] = [], loadError = "";
 let notice: {html: string; bad?: boolean} | null = null;
 let open = "", playing = "", sent = "";
-let draft: {status: string; value: string} | null = null; // a title being typed, not yet committed
+// A title being typed, not yet committed, in the scope it was typed in. A restored one came
+// back from the last run: only Enter saves it, and Discard drops it.
+let draft: {status: string; value: string; scope: string; restored?: boolean} | null = null;
 let queue = Promise.resolve();
 let jobs = 0; // saves queued or running
 // A volume not saved yet, shown instead of the stored one so the slider never jumps back.
@@ -60,6 +62,10 @@ async function load(ctx: Ctx) {
         loadError = "";
         ctx.path = view.Path;
         if (!restored) restore(ctx);
+        if (draft && !draft.restored && draft.scope !== view.Agent) { // typed in the old rows while this tab loaded
+            setDraft(ctx, null);
+            notice = {html: "A title you were typing was not saved because the tab changed. Type it again if you still want it.", bad: true};
+        }
     } catch (e) {
         view = null;
         loadError = message(e);
@@ -69,9 +75,9 @@ async function load(ctx: Ctx) {
 // Marks storage while a change is unsaved, so the next start can say if the window closed first.
 const mark = (ctx: Ctx) => ctx.remember("unsaved", jobs || volume ? "1" : "");
 
-function setDraft(ctx: Ctx, d: typeof draft, scope = "") {
+function setDraft(ctx: Ctx, d: typeof draft) {
     draft = d;
-    ctx.remember("draft", d ? JSON.stringify({...d, scope}) : ""); // kept for the next start
+    ctx.remember("draft", d ? JSON.stringify(d) : ""); // kept for the next start
 }
 
 // Wails closes the window without waiting for the page, so on the first load after a start:
@@ -81,16 +87,16 @@ function restore(ctx: Ctx) {
     const lost = ctx.remember("unsaved") === "1", texts: string[] = [];
     if (lost) texts.push("Changes made just before the window closed may not have been saved. Check the settings below.");
     ctx.remember("unsaved", "");
-    let d: {status: string; value: string; scope: string} | null = null;
+    let d: typeof draft = null;
     try { d = JSON.parse(ctx.remember("draft") || "null"); } catch { /* not ours */ }
     setDraft(ctx, null);
     if (d) {
         const ev = d.scope === agent ? view?.Events?.find(e => e.Status === d.status) : undefined;
         if (!ev) texts.push("A title you were typing when the window closed was not saved.");
         else if (d.value.trim() && d.value !== ev.Title) {
-            setDraft(ctx, {status: d.status, value: d.value}, d.scope);
+            setDraft(ctx, {status: d.status, value: d.value, scope: d.scope, restored: true});
             open = d.status;
-            texts.push("A title you were typing was not saved. It is back in its field: press Enter to save it.");
+            texts.push("A title you were typing was not saved. It is back in its field: press Enter in the field to save it, or Discard.");
         }
     }
     if (texts.length) notice = {html: texts.join(" "), bad: lost};
@@ -123,7 +129,7 @@ function save(ctx: Ctx, scope: string, changes: Change[], made = screen, after?:
             volumeSave.cancel();
             volume = null;
             notice = text.includes("ConfigConflict") ? {html: conflict(!loadError)}
-                : {html: `The save may have reached the file, so the settings were reloaded. Check them before changing anything else. ${dropped} ${text}`, bad: true};
+                : {html: `The save may have reached the file, ${loadError ? "and the settings could not be reloaded" : "so the settings were reloaded"}. Check them before changing anything else. ${dropped} ${text}`, bad: true};
         } finally {
             jobs--;
             after?.(saved); // after view is updated, so anything it draws shows the saved settings
@@ -185,6 +191,7 @@ function options(ev: Event) {
 
 function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTest: boolean) {
     const status = ev.Status, isOpen = open === status;
+    const typed = draft?.status === status && draft.scope === view!.Agent ? draft : null;
     // Dimmed when it cannot notify: its own switch or the desktop master switch is off.
     return `<li data-key="${status}" class="${playing === status ? "playing" : ""}"><div class="row ${ev.Enabled && view!.DesktopEnabled ? "" : "off-row"}">
         ${icon(glyph)}
@@ -195,7 +202,8 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
         <button class="iconbtn" data-act="more" aria-label="Title and test for ${label}" aria-expanded="${isOpen}">${icon("menu-dots-bold")}</button>
         ${toggle(ev.Enabled, "enabled", `aria-label="${label} notifications"`)}
       </div>
-      <div class="extra" ${isOpen ? "" : "hidden"}><input type="text" data-act="title" aria-label="Title for ${label}" value="${esc(draft?.status === status ? draft.value : ev.Title)}">
+      <div class="extra" ${isOpen ? "" : "hidden"}><input type="text" data-act="title" aria-label="Title for ${label}" value="${esc(typed ? typed.value : ev.Title)}">
+        ${typed?.restored ? `<span class="note">Not saved · <button class="linkbtn" data-act="discard">Discard</button></span>` : ""}
         <button class="btn" data-act="test" ${canTest ? "" : "disabled"}>Send test</button>${sent === status ? `<span class="small subtle" role="status">Test sent</span>` : ""}</div></li>`;
 }
 
@@ -269,26 +277,30 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
         case "reload":
             enqueue(ctx, () => load(ctx));
             break;
+        case "discard":
+            setDraft(ctx, null);
+            ctx.render();
+            break;
         case "os":
             App.OpenOSSettings().catch(e => { notice = {html: message(e), bad: true}; ctx.render(); });
             break;
     }
 }
 
-/** type is the DOM event: "change", or "input" and "focusout", which only the title uses. */
+/** type is the DOM event: "change", or "input", "focusout" and "keydown" (Enter only), which only the title uses. */
 export async function change(ctx: Ctx, t: HTMLInputElement, type: string) {
     const scope = shownScope();
     const status = t.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
     const ev = view?.Events?.find(e => e.Status === status);
     if (type !== "change" && t.dataset.act !== "title") return;
-    if (type === "input") return setDraft(ctx, {status, value: t.value}, scope);
-    if (type === "change") notice = null; // a notice stays until the user's next action
+    if (type === "input") return setDraft(ctx, {status, value: t.value, scope});
+    if (type === "change" || type === "keydown") notice = null; // a notice stays until the user's next action
     if (t.name === "agent") {
         volumeSave.flush(); // a volume burst belongs to the tab it was made on
         agent = t.value;
         ctx.remember("agent", agent);
         open = "";
-        setDraft(ctx, null);
+        if (draft && !draft.restored) setDraft(ctx, null); // a restored one waits for its own tab
         return enqueue(ctx, () => load(ctx));
     }
     switch (t.dataset.act) {
@@ -307,12 +319,14 @@ export async function change(ctx: Ctx, t: HTMLInputElement, type: string) {
             }));
         }
         case "title": {
-            // Committed by change or, after a re-render replaced the field, by focusout.
-            if (draft?.status !== status) return;
+            // Committed by change, Enter or, after a re-render replaced the field, by focusout;
+            // a restored draft only by Enter. Always into the scope it was typed in.
+            if (draft?.status !== status || draft.scope !== scope) return;
+            if (draft.restored && type !== "keydown") return; // only Enter saves a restored draft
             const title = draft.value;
             setDraft(ctx, null);
             if (!ev || !title.trim() || title === ev.Title) return ctx.render(); // a blank title is not saved
-            return save(ctx, scope, [set(status, "title", title)]);
+            return save(ctx, scope, [set(status, "title", title)]); // the draft's scope, checked above
         }
         case "sound": {
             let sound = t.value;

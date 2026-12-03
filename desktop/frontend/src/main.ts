@@ -122,8 +122,10 @@ main.addEventListener("click", e => {
     const b = (e.target as Element).closest("button");
     if (b && !b.disabled) views[current].click(ctx, b);
 });
-for (const type of ["change", "input", "focusout"]) main.addEventListener(type, e => {
-    if (!replacing) views[current].change(ctx, e.target as HTMLInputElement, type);
+// Enter saves a title even when change does not fire (its value has not changed since focus).
+const enter = (e: Event) => e instanceof KeyboardEvent && e.key === "Enter" && !e.isComposing;
+for (const type of ["change", "input", "focusout", "keydown"]) main.addEventListener(type, e => {
+    if (!replacing && (type !== "keydown" || enter(e))) views[current].change(ctx, e.target as HTMLInputElement, type);
 });
 
 // Best effort only: Wails closes the window without waiting for the page (see sounds.restore).
