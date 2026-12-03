@@ -13,6 +13,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/errorhandler"
 	"github.com/777genius/agent-notifications/internal/hooks"
 	"github.com/777genius/agent-notifications/internal/logging"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 )
 
 // Native hook schemas independently configure a 30-second timeout for each
@@ -223,6 +224,13 @@ func getPluginRootForProduct(product string) string {
 }
 
 func handleHook(hookEvent string) {
+	// The quiet hooks answer before any logger, handler or source exists, so they
+	// skip dedup, cooldowns and the disabled-notifications exits, and always exit 0.
+	if hookEvent == sessionQuietPre || hookEvent == sessionQuietPost {
+		runSessionQuietHook(hookEvent, os.Stdin, os.Stdout, sessionquiet.Open())
+		return
+	}
+
 	// Add panic recovery for this function
 	defer errorhandler.HandlePanic()
 
