@@ -14,6 +14,7 @@ import (
 	"github.com/777genius/agent-notifications/desktop/internal/observertest"
 	"github.com/777genius/agent-notifications/internal/agentnotify/portable"
 	"github.com/777genius/agent-notifications/internal/installruntime"
+	"github.com/777genius/agent-notifications/internal/testenv"
 )
 
 // observed returns the only observer under root.
@@ -131,18 +132,7 @@ func TestCursorProfilesCollapseOnlyWhenTheyAgree(t *testing.T) {
 	for name, otherFile := range map[string]bool{"same file": false, "another file": true} {
 		t.Run(name, func(t *testing.T) {
 			root, config := observertest.Cursor(t, true)
-			ledger, _, err := installruntime.ReadOwnership(root)
-			if err != nil {
-				t.Fatal(err)
-			}
-			var second portable.Binding
-			for key, c := range ledger.Consumers {
-				if strings.HasPrefix(key, "portable:") {
-					if err := json.Unmarshal([]byte(c.Registration), &second); err != nil {
-						t.Fatal(err)
-					}
-				}
-			}
+			second := recordedBinding(t, root)
 			second.BindingID = "second-binding"
 			if otherFile {
 				second.GlobalConfig = filepath.Join(filepath.Dir(config), "other.json")
@@ -218,5 +208,121 @@ func TestObserversIgnoreASessionsOnlyControlRoot(t *testing.T) {
 	got, err := Observers(t.Context(), "linux", "amd64", root)
 	if err != nil || got == nil || len(got) != 0 {
 		t.Fatalf("sessions-only control root: %#v, %v", got, err)
+	}
+}
+
+// recordedBinding returns the only portable binding in the ledger under root.
+func recordedBinding(t *testing.T, root string) (b portable.Binding) {
+	t.Helper()
+	ledger, _, err := installruntime.ReadOwnership(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, c := range ledger.Consumers {
+		if strings.HasPrefix(key, "portable:") {
+			if err := json.Unmarshal([]byte(c.Registration), &b); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return b
+}
+
+func TestObserversListsPiFromBinding(t *testing.T) {
+	root, config := observertest.Pi(t, true)
+	write(t, config, []byte(`{"schemaVersion":2}`))
+	o := observed(t, root)
+	binding := recordedBinding(t, root)
+	if o.Agent != "pi" || o.State != ObserverManaged || o.Reason != "" || o.ControlRoot != root ||
+		o.Config != config || o.RuntimeRoot != binding.RuntimeRoot || o.Binary != "" {
+		t.Fatalf("observer = %+v", o)
+	}
+	second := binding
+	second.BindingID, second.GlobalConfig = "second-binding", config+".other"
+	observertest.PiProfile(t, second, true)
+	want := "More than one Pi profile is set up with different settings. Change them through Pi setup."
+	if o = observed(t, root); o.State != ObserverDamaged || o.Reason != want || o.Config != "" || o.RuntimeRoot != "" {
+		t.Fatalf("two files: %+v", o)
+	}
+
+	root, _ = observertest.Pi(t, false)
+	want = "Desktop notifications weren't allowed when Pi was set up. Run its setup again with desktop allowed."
+	if o = observed(t, root); o.State != ObserverNoConsent || o.Reason != want {
+		t.Fatalf("without consent: %+v", o)
+	}
+	write(t, filepath.Join(root, "transaction.json"), []byte(`{}`)) // an unfinished setup
+	want = "Pi is registered but its installation doesn't check out. Run its setup again."
+	if o = observed(t, root); o.State != ObserverDamaged || o.Reason != want {
+		t.Fatalf("recovery: %+v", o)
+	}
+}
+
+func TestPiSymlinkedConfigIsDamaged(t *testing.T) {
+	for name, plant := range map[string]func(string) error{
+		"symlink": func(config string) error {
+			return errors.Join(os.WriteFile(config+".real", []byte(`{}`), 0o600), os.Symlink(config+".real", config))
+		},
+		"dangling symlink": func(config string) error { return os.Symlink(config+".gone", config) },
+		"directory":        func(config string) error { return os.Mkdir(config, 0o700) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, config := observertest.Pi(t, true)
+			if err := plant(config); err != nil {
+				t.Fatal(err)
+			}
+			want := "Pi is registered but its installation doesn't check out. Run its setup again."
+			if o := observed(t, root); o.Agent != "pi" || o.State != ObserverDamaged || o.Reason != want {
+				t.Fatalf("observer = %+v", o)
+			}
+		})
+	}
+}
+
+func TestPiMissingFileKeepsObserverManaged(t *testing.T) {
+	root, config := observertest.Pi(t, true)
+	if o := observed(t, root); o.Agent != "pi" || o.State != ObserverManaged || o.Config != config {
+		t.Fatalf("observer = %+v", o)
+	}
+	if _, err := os.Lstat(config); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("discovery touched the settings file: %v", err)
+	}
+}
+
+func TestObserversListsQoderFromConsumer(t *testing.T) {
+	root, runtimeRoot := observertest.Qoder(t, true, "/engine", "binding")
+	o := observed(t, root)
+	if o.Agent != "qoder" || o.State != ObserverManaged || o.Reason != "" || o.ControlRoot != root ||
+		o.RuntimeRoot != runtimeRoot || o.Config != "" || o.Binary != "" {
+		t.Fatalf("observer = %+v", o)
+	}
+	write(t, filepath.Join(root, "transaction.json"), []byte(`{}`))
+	damaged := "Qoder is registered but its installation doesn't check out. Run its setup again."
+	if o = observed(t, root); o.State != ObserverDamaged || o.Reason != damaged {
+		t.Fatalf("recovery: %+v", o)
+	}
+	root, _ = observertest.Qoder(t, true, "/engine")
+	if o = observed(t, root); o.State != ObserverDamaged || o.Reason != damaged {
+		t.Fatalf("one command: %+v", o)
+	}
+	root, _ = observertest.Qoder(t, false, "/engine", "binding")
+	want := "Desktop notifications weren't allowed when Qoder was set up. Run its setup again with desktop allowed."
+	if o = observed(t, root); o.State != ObserverNoConsent || o.Reason != want {
+		t.Fatalf("without consent: %+v", o)
+	}
+}
+
+// An agent's own folder never counts: only the ledger says what is set up.
+func TestNoPiOrQoderWithoutLedger(t *testing.T) {
+	home := t.TempDir()
+	testenv.Set(t, home)
+	if err := errors.Join(os.Mkdir(filepath.Join(home, ".pi"), 0o700), os.Mkdir(filepath.Join(home, ".qoder"), 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	control := filepath.Join(t.TempDir(), "control")
+	if err := installruntime.EnsurePrivateDirectory(control); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Observers(t.Context(), "linux", "amd64", control); err != nil || len(got) != 0 {
+		t.Fatalf("Observers = %+v, %v", got, err)
 	}
 }

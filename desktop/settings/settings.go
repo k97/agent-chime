@@ -42,12 +42,19 @@ type Change struct {
 	Inherit bool // remove the agent override
 }
 
-// Plan section 2. Only the M1 agents are listed: Pi and Cursor read another
-// file and OpenCode its own, so the shared file is the wrong place for them.
+// The events each agent's engine honours. Pi reads the file recorded at its
+// setup (LoadIn); the others here read the shared one. Cursor and OpenCode have
+// switches only (CueView).
 var agentEvents = map[string][]string{
 	"claude": {"task_complete", "review_complete", "question", "plan_ready", "session_limit_reached", "api_error", "api_error_overloaded", "permission_request"},
 	"codex":  {"task_complete", "question", "permission_request", "session_limit_reached", "api_error", "api_error_overloaded"},
+	"pi":     {"task_complete", "question", "api_error"},
+	"qoder":  {"task_complete", "question", "permission_request", "plan_ready", "agent_error", "api_error_overloaded"},
 }
+
+// qoderCues are the only sounds the Qoder package ships
+// (internal/qoderpackage/build.go:166-172).
+var qoderCues = []string{"task-complete.mp3", "review-complete.mp3", "question.mp3", "plan-ready.mp3", "error.mp3"}
 
 var desktopFields = []string{"enabled", "sound", "volume"}
 
@@ -100,12 +107,42 @@ func Peek(root, agent string) (_ View, err error) {
 // the event's own leaves that keep it off (statuses.<x>.enabled and
 // statuses.<x>.desktop.enabled); switching it off sets statuses.<x>.enabled;
 // Inherit removes both.
-func Save(root, agent, revision string, changes []Change) (_ View, err error) {
+func Save(root, agent, revision string, changes []Change) (View, error) {
+	return saveWith(config.SnapshotEnv(), root, agent, revision, "save for all agents or ", changes)
+}
+
+// LoadIn is Load for an agent whose engine reads file, which need not be the
+// shared one. It never creates it.
+func LoadIn(file, root, agent string) (_ View, err error) {
 	defer func() { err = readable(err) }()
 	if err := checkAgent(agent); err != nil {
 		return View{}, err
 	}
-	env := config.SnapshotEnv()
+	v, _, _, err := read(fileEnv(file), root, agent)
+	return v, missingPiFile(err)
+}
+
+// SaveIn is Save for the file LoadIn reads.
+func SaveIn(file, root, agent, revision string, changes []Change) (View, error) {
+	v, err := saveWith(fileEnv(file), root, agent, revision, "", changes)
+	return v, missingPiFile(err)
+}
+
+// missingPiFile says in plain words that Pi's file is absent: Pi then runs on
+// its defaults, and config.ApplyEdits never creates a file.
+func missingPiFile(err error) error {
+	var ce *config.Error
+	if errors.As(err, &ce) && ce.Code == config.ConfigMissing {
+		return fmt.Errorf("Pi has no settings file yet, so it uses the defaults. This app only changes an existing file: %s.", ce.Path)
+	}
+	return err
+}
+
+func saveWith(env config.EnvSnapshot, root, agent, revision, otherwise string, changes []Change) (_ View, err error) {
+	defer func() { err = readable(err) }()
+	if err := checkAgent(agent); err != nil {
+		return View{}, err
+	}
 	v, d, cfg, err := read(env, root, agent)
 	if err != nil {
 		return View{}, err
@@ -168,7 +205,7 @@ func Save(root, agent, revision string, changes []Change) (_ View, err error) {
 		}
 		edits.Set[pointer] = c.Value
 	}
-	if err := apply(env, root, v.Path, d, edits, agent != "", "save for all agents or "); err != nil {
+	if err := apply(env, root, v.Path, d, edits, agent != "", otherwise); err != nil {
 		return View{}, err
 	}
 	v, _, _, err = read(env, root, agent)
@@ -296,7 +333,7 @@ func read(env config.EnvSnapshot, root, agent string) (View, config.Document, *c
 		if ok {
 			_ = json.Unmarshal(b, &e.Sound) // raw, so placeholders stay unexpanded
 		}
-		e.SoundMissing = soundMissing(root, e.Sound)
+		e.SoundMissing = soundMissing(root, e.Sound) || agent == "qoder" && notQoderCue(e.Sound)
 		v.Events = append(v.Events, e)
 	}
 	return v, d, cfg, nil
@@ -379,6 +416,18 @@ func soundMissing(root, sound string) bool {
 	}
 	_, err := os.Stat(path)
 	return errors.Is(err, os.ErrNotExist)
+}
+
+// notQoderCue reports a bundled sound that the Qoder package lacks.
+func notQoderCue(sound string) bool {
+	sound = filepath.ToSlash(sound) // engine defaults use the host separator
+	for _, root := range []string{config.AssetRootPlaceholder, config.LegacyAssetRootPlaceholder} {
+		if rest, ok := strings.CutPrefix(sound, "${"+root+"}/"); ok {
+			name, ok := strings.CutPrefix(rest, "sounds/")
+			return !ok || !slices.Contains(qoderCues, name)
+		}
+	}
+	return false
 }
 
 // emptyWebhookField names an enabled webhook's explicitly empty preset or

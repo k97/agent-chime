@@ -1,13 +1,18 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/777genius/agent-notifications/desktop/engine"
+	"github.com/777genius/agent-notifications/desktop/internal/observertest"
+	"github.com/777genius/agent-notifications/desktop/settings"
 	"github.com/777genius/agent-notifications/internal/logging"
+	"github.com/777genius/agent-notifications/internal/sounds"
 	"github.com/777genius/agent-notifications/internal/testenv"
 )
 
@@ -54,5 +59,101 @@ func TestSendTestRefusals(t *testing.T) {
 		if err := a.SendTest(tc.agent, "question"); err == nil || err.Error() != tc.want {
 			t.Errorf("%s: err = %v", name, err)
 		}
+	}
+}
+
+func TestSoundListQoderHasNoPacks(t *testing.T) {
+	testenv.Set(t, t.TempDir())
+	control, _ := observertest.Qoder(t, true, "/engine", "binding")
+	root := t.TempDir()
+	for _, name := range []string{"question.mp3", "packs/x/pop.mp3"} {
+		writeSound(t, root, name)
+	}
+	app := &App{controlRoot: control, installs: []engine.Install{{Agent: "claude", Root: root, State: engine.Absent}}}
+	bundled := func(agent string) (found []string) {
+		list, err := app.SoundList(agent)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, s := range list {
+			if rest, ok := strings.CutPrefix(s.Path, "${AGENT_NOTIFICATIONS_ROOT}/sounds/"); ok {
+				found = append(found, rest)
+			}
+		}
+		return found
+	}
+	if got := bundled("claude"); !slices.Equal(got, []string{"question.mp3", "packs/x/pop.mp3"}) {
+		t.Fatalf("claude: %v", got)
+	}
+	if got := bundled("qoder"); !slices.Equal(got, []string{"question.mp3"}) {
+		t.Fatalf("qoder: %v", got)
+	}
+	// Qoder reads the shared file, validated against the first engine found.
+	v, err := app.Load("qoder")
+	if err != nil || v.Agent != "qoder" {
+		t.Fatalf("Load = %+v, %v", v, err)
+	}
+	if _, err = app.Save("qoder", v.Revision, []settings.Change{{Status: "question", Field: "title", Value: []byte(`"q"`)}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.Play("qoder", "x", 1); err != errNoEngine { // any engine plays; here there is none
+		t.Fatalf("Play = %v", err)
+	}
+}
+
+func TestPiReadsItsOwnFileAndRuntime(t *testing.T) {
+	testenv.Set(t, t.TempDir())
+	control, config := observertest.Pi(t, true)
+	if err := os.WriteFile(config, []byte(`{"schemaVersion":2}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app := &App{controlRoot: control, installs: []engine.Install{}}
+	found, err := app.Observers()
+	if err != nil || len(found) != 1 {
+		t.Fatal(found, err)
+	}
+	writeSound(t, found[0].RuntimeRoot, "pi-only.mp3")
+	v, err := app.Load("pi")
+	if err != nil || v.Path != config {
+		t.Fatalf("Load = %+v, %v", v, err)
+	}
+	if v, err = app.Save("pi", v.Revision, []settings.Change{{Field: "enabled", Value: []byte("false")}}); err != nil || v.DesktopEnabled {
+		t.Fatalf("Save = %+v, %v", v, err)
+	}
+	list, err := app.SoundList("pi")
+	if err != nil || !slices.ContainsFunc(list, func(s sounds.SoundInfo) bool { return s.Path == "${AGENT_NOTIFICATIONS_ROOT}/sounds/pi-only.mp3" }) {
+		t.Fatalf("SoundList = %v, %v", list, err)
+	}
+	if err := app.Play("pi", "x", 1); err != errNoEngine {
+		t.Fatalf("Play = %v", err)
+	}
+}
+
+func TestLoadUnmanagedPiReturnsReason(t *testing.T) {
+	testenv.Set(t, t.TempDir())
+	control, config := observertest.Pi(t, false)
+	app := &App{controlRoot: control, installs: []engine.Install{}}
+	const reason = "Desktop notifications weren't allowed when Pi was set up. Run its setup again with desktop allowed."
+	_, loadErr := app.Load("pi")
+	_, saveErr := app.Save("pi", "any", nil)
+	_, listErr := app.SoundList("pi")
+	for _, err := range []error{loadErr, saveErr, listErr} {
+		if err == nil || err.Error() != reason {
+			t.Errorf("err = %v", err)
+		}
+	}
+	if _, err := os.Lstat(config); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("settings file: %v", err)
+	}
+	if _, err := app.Load("qoder"); err == nil || !strings.Contains(err.Error(), "unsupported agent") {
+		t.Errorf("unregistered qoder: %v", err)
+	}
+}
+
+func writeSound(t *testing.T, root, name string) {
+	t.Helper()
+	path := filepath.Join(root, "sounds", filepath.FromSlash(name))
+	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("x"), 0o600)); err != nil {
+		t.Fatal(err)
 	}
 }

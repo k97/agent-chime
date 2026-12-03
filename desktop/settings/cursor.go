@@ -14,14 +14,14 @@ type CursorSource struct{ Config, RuntimeRoot string }
 
 // LoadCursor returns the switches Cursor follows. A missing file is an error.
 func LoadCursor(src CursorSource) (CueView, error) {
-	v, _, _, err := readCursor(cursorEnv(src), src)
+	v, _, _, err := readCursor(fileEnv(src.Config), src)
 	return v, readable(err)
 }
 
 // SaveCursor applies changes to the file read at revision, as Save does.
 func SaveCursor(src CursorSource, revision string, changes []CueChange) (_ CueView, err error) {
 	defer func() { err = readable(err) }()
-	env := cursorEnv(src)
+	env := fileEnv(src.Config)
 	v, d, cfg, err := readCursor(env, src)
 	if err != nil {
 		return CueView{}, err
@@ -44,11 +44,11 @@ func SaveCursor(src CursorSource, revision string, changes []CueChange) (_ CueVi
 	return v, err
 }
 
-// cursorEnv selects the recorded file. It is set even when empty, which is
+// fileEnv selects the recorded file. It is set even when empty, which is
 // refused, so that a missing path never falls back to the shared file.
-func cursorEnv(src CursorSource) config.EnvSnapshot {
+func fileEnv(file string) config.EnvSnapshot {
 	env := config.SnapshotEnv()
-	env.Vars[config.OverrideEnv] = src.Config
+	env.Vars[config.OverrideEnv] = file
 	return env
 }
 
