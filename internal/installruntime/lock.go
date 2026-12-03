@@ -31,6 +31,11 @@ func LockExisting(ctx context.Context, path string) (func(), error) {
 	return lock(ctx, path, false)
 }
 
+// LockSharedExisting is LockExisting in shared mode: holders exclude writers, not each other.
+func LockSharedExisting(ctx context.Context, path string) (func(), error) {
+	return lockMode(ctx, path, false, true)
+}
+
 func lock(ctx context.Context, path string, create bool) (func(), error) {
 	return lockMode(ctx, path, create, false)
 }

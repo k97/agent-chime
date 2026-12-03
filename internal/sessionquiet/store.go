@@ -2,6 +2,7 @@ package sessionquiet
 
 import (
 	"cmp"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -33,6 +34,9 @@ const (
 	seenSuffix  = ".seen.json"  // written by delivery paths
 	levelSuffix = ".level.json" // written by chat and the app
 	defaultName = "default.json"
+	lockName    = ".lock" // outside filePattern, so never listed or pruned
+
+	lockWait, readWait = time.Second, 150 * time.Millisecond // bounded: a hook must never hang
 )
 
 // ErrNoSession means there is no session a level could safely be stored under.
@@ -138,6 +142,53 @@ func (s *Store) check() error {
 	return installruntime.CheckPrivateControlRoot(s.dir())
 }
 
+func (s *Store) ensureDirs() error {
+	for _, dir := range []string{s.root, s.dir()} {
+		if err := installruntime.EnsurePrivateDirectory(dir); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// withLock runs one read-modify-write under the store's exclusive lock. Inside
+// fn call load and save only: a second lock would wait on this one.
+func (s *Store) withLock(fn func() error) error {
+	// Before Lock, which would otherwise create sessions/ without the private setup.
+	if err := s.ensureDirs(); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), lockWait)
+	defer cancel()
+	release, err := installruntime.Lock(ctx, filepath.Join(s.dir(), lockName))
+	if err != nil {
+		return err
+	}
+	defer release()
+	return fn()
+}
+
+// readLocked runs one read under the shared lock. Readers need it too: on
+// Windows an open file cannot be replaced.
+func (s *Store) readLocked(fn func() error) error {
+	ctx, cancel := context.WithTimeout(context.Background(), readWait)
+	defer cancel()
+	release, err := installruntime.LockSharedExisting(ctx, filepath.Join(s.dir(), lockName))
+	if errors.Is(err, fs.ErrNotExist) {
+		return fn() // no locked write yet; reading must create nothing
+	}
+	if err != nil {
+		return err
+	}
+	defer release()
+	return fn()
+}
+
+// read is load under the shared lock.
+func (s *Store) read(name string, doc document) error {
+	return s.readLocked(func() error { return s.load(name, doc) })
+}
+
 // load returns fs.ErrNotExist only for an absent file; any other failure means
 // the answer is unknown.
 func (s *Store) load(name string, doc document) error {
@@ -159,10 +210,8 @@ func (s *Store) save(name string, doc document) error {
 	if err != nil {
 		return err
 	}
-	for _, dir := range []string{s.root, s.dir()} {
-		if err := installruntime.EnsurePrivateDirectory(dir); err != nil {
-			return err
-		}
+	if err := s.ensureDirs(); err != nil {
+		return err
 	}
 	return writeFile(s.dir(), name, data)
 }
@@ -186,11 +235,11 @@ func (s *Store) Level(provider, sessionID string) Level {
 
 func (s *Store) effective(key string) Level {
 	var chosen levelFile
-	if err := s.load(key+levelSuffix, &chosen); !errors.Is(err, fs.ErrNotExist) {
+	if err := s.read(key+levelSuffix, &chosen); !errors.Is(err, fs.ErrNotExist) {
 		return orNotify(chosen.Level, err)
 	}
 	var seen seenFile
-	if err := s.load(key+seenSuffix, &seen); !errors.Is(err, fs.ErrNotExist) {
+	if err := s.read(key+seenSuffix, &seen); !errors.Is(err, fs.ErrNotExist) {
 		return orNotify(seen.Start, err)
 	}
 	return s.DefaultLevel()
@@ -201,8 +250,12 @@ func (s *Store) DefaultLevel() Level {
 	if s == nil {
 		return Notify
 	}
+	return s.defaultLevel(s.read)
+}
+
+func (s *Store) defaultLevel(get func(string, document) error) Level {
 	var f defaultFile
-	err := s.load(defaultName, &f)
+	err := get(defaultName, &f)
 	return orNotify(f.Level, err)
 }
 
@@ -214,7 +267,7 @@ func (s *Store) SetDefaultLevel(l Level) error {
 	if _, err := ParseLevel(string(l)); err != nil {
 		return err
 	}
-	return s.save(defaultName, &defaultFile{V: version, Level: l})
+	return s.withLock(func() error { return s.save(defaultName, &defaultFile{V: version, Level: l}) })
 }
 
 // Seen records that a session produced an event.
@@ -226,16 +279,18 @@ func (s *Store) Seen(provider, sessionID string, info Info) error {
 	if err != nil {
 		return err
 	}
-	var prior seenFile
-	err = s.load(key+seenSuffix, &prior)
-	if errors.Is(err, fs.ErrNotExist) {
-		prior.Start = s.DefaultLevel()
-	} else if err != nil {
-		return err // overwriting would lose the captured start level
-	}
-	// An event without a name or branch keeps the one already known.
-	return s.save(key+seenSuffix, &seenFile{V: version, Provider: provider, Name: cmp.Or(clean(info.Name), prior.Name),
-		Branch: cmp.Or(clean(info.Branch), prior.Branch), LastSeen: s.Now().UTC(), Start: prior.Start})
+	return s.withLock(func() error {
+		var prior seenFile
+		err := s.load(key+seenSuffix, &prior)
+		if errors.Is(err, fs.ErrNotExist) {
+			prior.Start = s.defaultLevel(s.load)
+		} else if err != nil {
+			return err // overwriting would lose the captured start level
+		}
+		// An event without a name or branch keeps the one already known.
+		return s.save(key+seenSuffix, &seenFile{V: version, Provider: provider, Name: cmp.Or(clean(info.Name), prior.Name),
+			Branch: cmp.Or(clean(info.Branch), prior.Branch), LastSeen: s.Now().UTC(), Start: prior.Start})
+	})
 }
 
 // Observe lists the session that produced event and returns what its level
@@ -275,7 +330,7 @@ func (s *Store) SetLevelByKey(key string, l Level) error {
 	if !keyPattern.MatchString(key) {
 		return ErrNoSession
 	}
-	session, err := s.session(key)
+	session, err := s.session(key, s.read)
 	if session.Provider == "" {
 		return cmp.Or(err, ErrNoSession)
 	}
@@ -286,22 +341,24 @@ func (s *Store) setLevel(key, provider string, l Level) error {
 	if _, err := ParseLevel(string(l)); err != nil {
 		return err
 	}
-	return s.save(key+levelSuffix, &levelFile{V: version, Provider: provider, Level: l, Updated: s.Now().UTC()})
+	return s.withLock(func() error {
+		return s.save(key+levelSuffix, &levelFile{V: version, Provider: provider, Level: l, Updated: s.Now().UTC()})
+	})
 }
 
 // session merges the two files of a key, without the effective level. Provider
 // stays empty if neither is usable; err reports a file that exists but is not.
-func (s *Store) session(key string) (Session, error) {
+func (s *Store) session(key string, get func(string, document) error) (Session, error) {
 	out := Session{Key: key}
 	var failed error
 	var chosen levelFile
-	if err := s.load(key+levelSuffix, &chosen); err == nil {
+	if err := get(key+levelSuffix, &chosen); err == nil {
 		out.Provider, out.LastSeen = chosen.Provider, chosen.Updated
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		failed = err
 	}
 	var seen seenFile
-	if err := s.load(key+seenSuffix, &seen); err == nil {
+	if err := get(key+seenSuffix, &seen); err == nil {
 		out.Provider, out.Name, out.Branch = seen.Provider, clean(seen.Name), clean(seen.Branch)
 		if seen.LastSeen.After(out.LastSeen) {
 			out.LastSeen = seen.LastSeen
@@ -333,7 +390,7 @@ func (s *Store) scan() ([]Session, error) {
 	cutoff := s.Now().Add(-Retention)
 	var live []Session
 	for key := range keys {
-		session, err := s.session(key)
+		session, err := s.session(key, s.read)
 		switch {
 		case session.Provider == "": // nothing usable to list or to date
 		case !session.LastSeen.Before(cutoff):
@@ -341,8 +398,16 @@ func (s *Store) scan() ([]Session, error) {
 		case err == nil:
 			// shortcut: expiry skips sessions with an unusable file, whose age is
 			// unknown; add an mtime fallback if such files ever pile up.
-			_ = removeFile(s.dir(), key+levelSuffix)
-			_ = removeFile(s.dir(), key+seenSuffix)
+			// A failed lock only postpones the prune.
+			_ = s.withLock(func() error {
+				// A writer may have revived the session since it was read.
+				again, err := s.session(key, s.load)
+				if err == nil && again.Provider != "" && again.LastSeen.Before(cutoff) {
+					_ = removeFile(s.dir(), key+levelSuffix)
+					_ = removeFile(s.dir(), key+seenSuffix)
+				}
+				return nil
+			})
 		}
 	}
 	return live, nil
