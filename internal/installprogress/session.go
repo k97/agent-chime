@@ -237,7 +237,7 @@ func (v *sessionView) paint() error {
 		return v.plainCurrent()
 	}
 	budget := v.height - 1
-	status := []string{"Agent Notifications"}
+	status := []string{"Agent Chime"}
 	card := v.width >= 50 && mandatory+2 <= budget
 	if card {
 		// Border and padding also consume terminal columns. Recompute narrow
@@ -258,7 +258,7 @@ func (v *sessionView) paint() error {
 		}
 	}
 	if card {
-		status[0] = "╭─ Agent Notifications " + strings.Repeat("─", v.width-utf8.RuneCountInString("╭─ Agent Notifications ")-2) + "╮"
+		status[0] = "╭─ Agent Chime " + strings.Repeat("─", v.width-utf8.RuneCountInString("╭─ Agent Chime ")-2) + "╮"
 	}
 	for _, line := range current {
 		if card {
@@ -639,9 +639,4 @@ func RunSession(ctx context.Context, path string, options Options) (err error) {
 			}
 		}
 	}
-}
-
-// Promotion is trusted static presentation. It never observes installer output.
-func Promotion(out io.Writer) error {
-	return writeText(out, "\n----------------------------------------\nBoost your productivity\n  Check out Agent Teams AI, a desktop app for AI agent teams\n  with Claude, Codex and more, from the creator of this plugin:\n  https://github.com/777genius/agent-teams-ai\n----------------------------------------\n")
 }

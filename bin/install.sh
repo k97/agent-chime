@@ -2034,11 +2034,11 @@ create_claude_notifications_app() {
 
     # Check if icon exists
     if [ ! -f "$ICON_SRC" ]; then
-        echo -e "${YELLOW}⚠ Agent Notifications icon not found at ${ICON_SRC}${NC}"
+        echo -e "${YELLOW}⚠ Agent Chime icon not found at ${ICON_SRC}${NC}"
         return 1
     fi
 
-    echo -e "${BLUE}🎨 Creating Agent Notifications icon app...${NC}"
+    echo -e "${BLUE}🎨 Creating Agent Chime icon app...${NC}"
 
     guard_install_paths "$APP_DIR" \
         "$APP_DIR/Contents/Info.plist" "$APP_DIR/Contents/MacOS/claude-notify" \
@@ -2090,7 +2090,7 @@ create_claude_notifications_app() {
     <key>CFBundleIdentifier</key>
     <string>com.claude.notifications</string>
     <key>CFBundleName</key>
-    <string>Agent Notifications</string>
+    <string>Agent Chime</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>
@@ -2112,7 +2112,7 @@ EXEC_EOF
     # Register with Launch Services
     /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP_DIR" 2>/dev/null || true
 
-    echo -e "${GREEN}✓${NC} Agent Notifications icon app created"
+    echo -e "${GREEN}✓${NC} Agent Chime icon app created"
     return 0
 }
 
@@ -2427,7 +2427,7 @@ install_linux_notification_desktop_entry() {
     guard_install_paths "$desktop_file" "$tmp_file"
     cat > "$tmp_file" << EOF
 [Desktop Entry]
-Name=Agent Notifications
+Name=Agent Chime
 Type=Application
 Icon=${icon}
 Exec=/usr/bin/true
@@ -2598,16 +2598,10 @@ stage_and_promote_runtime() (
 )
 
 # Main installation flow
-print_install_promotion() {
-    if [ "${INSTALL_DEFER_PROMOTION:-0}" != 1 ]; then
-        printf '\n----------------------------------------\nBoost your productivity\n  Check out Agent Teams AI, a desktop app for AI agent teams\n  with Claude, Codex and more, from the creator of this plugin:\n  https://github.com/777genius/agent-teams-ai\n----------------------------------------\n'
-    fi
-}
-
 main() {
     echo ""
     echo -e "${BOLD}========================================${NC}"
-    echo -e "${BOLD} Agent Notifications - Binary Setup${NC}"
+    echo -e "${BOLD} Agent Chime - Binary Setup${NC}"
     echo -e "${BOLD}========================================${NC}"
     echo ""
 
@@ -2654,7 +2648,7 @@ main() {
                 echo "A verified release is required to relocate the versioned Claude cache; existing ownership retained." >&2
                 return 1
             fi
-            if [ -f "$BINARY_PATH" ]; then print_install_promotion; return 0; fi
+            if [ -f "$BINARY_PATH" ]; then return 0; fi
             return 1
         fi
     fi
@@ -2688,7 +2682,6 @@ main() {
         echo -e "${GREEN}✓ Setup complete${NC}"
         echo ""
         release_lock
-        print_install_promotion
         return 0
     fi
 
@@ -2729,7 +2722,6 @@ main() {
         echo -e "${YELLOW}Restore network access for full installation.${NC}"
         echo ""
         release_lock
-        print_install_promotion
         return 0
     fi
 
@@ -2779,7 +2771,7 @@ main() {
         else
             echo -e "${GREEN}✓${NC} terminal-notifier installed (click-to-focus)"
         fi
-        echo -e "${GREEN}✓${NC} Agent Notifications icon configured"
+        echo -e "${GREEN}✓${NC} Agent Chime icon configured"
     fi
     if [ "$PLATFORM" = "linux" ]; then
         if [ "$GNOME_EXT_INSTALLED" = true ]; then
@@ -2791,7 +2783,6 @@ main() {
     echo -e "${GREEN}✓${NC} Binary installed. Restart your agent and verify notification delivery."
     echo ""
     release_lock
-    print_install_promotion
 }
 
 # Run main function

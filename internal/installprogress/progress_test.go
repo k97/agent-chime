@@ -173,7 +173,7 @@ func TestFragmentedEventWaitsForNewlineAndCancellationRestoresCursor(t *testing.
 	go func() {
 		done <- Run(ctx, path, Options{Output: out, Rich: true, Transient: true, Interval: time.Millisecond})
 	}()
-	waitFrame(t, out, "Agent Notifications")
+	waitFrame(t, out, "Agent Chime")
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0600)
 	if err != nil {
 		t.Fatal(err)

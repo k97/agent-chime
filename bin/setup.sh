@@ -258,7 +258,7 @@ main() {
         fi
     fi
     command -v curl >/dev/null 2>&1 || {
-        echo "curl is required to install Agent Notifications." >&2
+        echo "curl is required to install Agent Chime." >&2
         exit 1
     }
     repo=777genius/agent-notifications
@@ -444,8 +444,6 @@ main() {
     if [ "$presentation" -eq 1 ]; then
         if [ -s "$BOOTSTRAP_PROMOTION_FILE" ] && [ -f "$BOOTSTRAP_PROMOTION_FILE" ] && [ ! -L "$BOOTSTRAP_PROMOTION_FILE" ]; then
             cat "$BOOTSTRAP_PROMOTION_FILE"
-        elif [ -s "${summary:-}" ]; then
-            printf '\n----------------------------------------\nBoost your productivity\n  Check out Agent Teams AI, a desktop app for AI agent teams\n  with Claude, Codex and more, from the creator of this plugin:\n  https://github.com/777genius/agent-teams-ai\n----------------------------------------\n'
         fi
     fi
 }

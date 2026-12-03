@@ -4,7 +4,7 @@
 set -e
 
 echo "=========================================="
-echo " Agent Notifications Plugin - Setup"
+echo " Agent Chime Plugin - Setup"
 echo "=========================================="
 echo ""
 
