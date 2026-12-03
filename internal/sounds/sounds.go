@@ -31,11 +31,11 @@ type DiscoverOptions struct {
 // descriptions maps sound names to human-readable descriptions.
 var descriptions = map[string]string{
 	// Built-in sounds
-	"task-complete":   "Triumphant completion chime",
-	"review-complete": "Gentle notification tone",
-	"question":        "Attention-grabbing sound",
-	"plan-ready":      "Professional planning tone",
-	"error":           "Error alert sound",
+	"task-complete":   `UI SFX "complete" cue`,
+	"review-complete": `UI SFX "success" cue`,
+	"question":        `UI SFX "mention" cue`,
+	"plan-ready":      `UI SFX "checkpoint" cue`,
+	"error":           `UI SFX "error" cue`,
 	// macOS system sounds
 	"Glass":     "Crisp, clean chime",
 	"Hero":      "Triumphant fanfare",
