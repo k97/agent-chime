@@ -1,0 +1,182 @@
+// Package engine finds the installed notification engine of each agent and runs it.
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/777genius/agent-notifications/internal/sounds"
+)
+
+// State says what is installed for an agent.
+type State string
+
+const (
+	Ready    State = "ready"    // an engine that answers the Agent Chime probe
+	Original State = "original" // an engine without it, such as the original release
+	Absent   State = "absent"   // no engine binary found
+)
+
+const (
+	pluginName = "claude-notifications-go"
+	probeReply = "agent-chime-engine 1"
+	runTimeout = 10 * time.Second
+)
+
+// Install is the engine of one agent. Root and Binary are empty when no
+// absolute install location is known.
+type Install struct {
+	Agent, Root, Binary string
+	State               State
+	goos                string
+}
+
+// Runner runs an engine binary and returns its combined output and the process
+// error unchanged. env entries are added to the process environment.
+type Runner func(ctx context.Context, bin string, env []string, args ...string) (string, error)
+
+// ExecRunner is the real Runner. It never goes through a shell.
+func ExecRunner(ctx context.Context, bin string, env []string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Env = append(os.Environ(), env...) // exec keeps the last value of a repeated key
+	cmd.WaitDelay = time.Second            // a grandchild holding the pipes must not outlast ctx
+	out, err := cmd.CombinedOutput()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // reported only when the engine itself exited successfully
+	}
+	return string(out), err
+}
+
+// Discover reports the claude and codex installs, in that order.
+func Discover(goos, home string, getenv func(string) string, run Runner) []Install {
+	codexHome := getenv("CODEX_HOME")
+	if codexHome == "" {
+		codexHome = filepath.Join(home, ".codex")
+	}
+	return []Install{
+		locate("claude", goos, claudeRoot(home, getenv), run),
+		locate("codex", goos, filepath.Join(codexHome, pluginName), run),
+	}
+}
+
+// claudeRoot returns "" when Claude Code's registry does not name an install.
+func claudeRoot(home string, getenv func(string) string) string {
+	if root := getenv("AGENT_CHIME_CLAUDE_ROOT"); root != "" {
+		return root
+	}
+	dir := getenv("CLAUDE_CONFIG_DIR")
+	if dir == "" {
+		dir = filepath.Join(home, ".claude")
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "plugins", "installed_plugins.json"))
+	if err != nil {
+		return ""
+	}
+	var registry struct {
+		Plugins map[string][]struct{ Scope, InstallPath string }
+	}
+	if json.Unmarshal(data, &registry) != nil {
+		return ""
+	}
+	entries := registry.Plugins[pluginName+"@"+pluginName]
+	if len(entries) == 0 {
+		return ""
+	}
+	for _, entry := range entries {
+		if entry.Scope == "user" {
+			return entry.InstallPath
+		}
+	}
+	return entries[0].InstallPath
+}
+
+func locate(agent, goos, root string, run Runner) Install {
+	i := Install{Agent: agent, State: Absent, goos: goos}
+	// A relative root would run a binary found from the working directory.
+	if !filepath.IsAbs(root) {
+		return i
+	}
+	name := "claude-notifications"
+	if goos == "windows" {
+		name += "-windows-amd64.exe"
+	}
+	i.Root, i.Binary = root, filepath.Join(root, "bin", name)
+	if info, err := os.Stat(i.Binary); err != nil || info.IsDir() {
+		return i
+	}
+	i.State = Original
+	if out, err := i.invoke(context.Background(), run, "test-notification", "--probe"); err == nil && strings.TrimSpace(out) == probeReply {
+		i.State = Ready
+	}
+	return i
+}
+
+// invoke runs the engine with its plugin root and a time limit.
+func (i Install) invoke(ctx context.Context, run Runner, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, runTimeout)
+	defer cancel()
+	out, err := run(ctx, i.Binary, []string{"CLAUDE_PLUGIN_ROOT=" + i.Root, "AGENT_NOTIFICATIONS_ROOT=" + i.Root}, args...)
+	if err != nil && ctx.Err() != nil {
+		err = fmt.Errorf("engine did not finish: %w: %w", ctx.Err(), err)
+	}
+	return out, err
+}
+
+// Play plays a sound, given as stored in the settings, through the engine.
+func (i Install) Play(ctx context.Context, run Runner, sound string, volume float64) error {
+	if i.State == Absent {
+		return fmt.Errorf("cannot play: the %s engine is %s", i.Agent, i.State)
+	}
+	path := filepath.Clean(strings.NewReplacer("${CLAUDE_PLUGIN_ROOT}", i.Root, "${AGENT_NOTIFICATIONS_ROOT}", i.Root).Replace(sound))
+	if out, err := i.invoke(ctx, run, "play-sound", path, "--volume", fmt.Sprintf("%.2f", volume)); err != nil {
+		return fmt.Errorf("play sound: %w: %s", err, strings.TrimSpace(out))
+	}
+	return nil
+}
+
+// SendTest sends a test notification for a status. It needs a ready engine.
+func (i Install) SendTest(ctx context.Context, run Runner, status string) error {
+	if i.State != Ready {
+		return fmt.Errorf("cannot send a test notification: the %s engine is %s", i.Agent, i.State)
+	}
+	if i.goos == "darwin" {
+		notifier := filepath.Join(i.Root, "bin", "ClaudeNotifier.app")
+		if _, err := os.Stat(notifier); err != nil {
+			return fmt.Errorf("cannot send a test notification: notifier unavailable: %w", err)
+		}
+	}
+	out, err := i.invoke(ctx, run, "test-notification", "--agent", i.Agent, "--status", status)
+	if err == nil {
+		return nil
+	}
+	var exit interface{ ExitCode() int }
+	if errors.As(err, &exit) && exit.ExitCode() == 3 {
+		return errors.New("desktop notifications are off")
+	}
+	return fmt.Errorf("send test notification: %w: %s", err, strings.TrimSpace(out))
+}
+
+// Sounds lists the sounds bundled in root and the system sounds. Bundled paths
+// use the root placeholder, so a stored choice survives an engine update.
+func Sounds(root string) []sounds.SoundInfo {
+	// Without root/sounds, sounds.Discover would fall back to other bundles.
+	info, err := os.Stat(filepath.Join(root, "sounds"))
+	found := sounds.Discover(sounds.DiscoverOptions{
+		PluginRoot:     root,
+		IncludeBuiltIn: root != "" && err == nil && info.IsDir(),
+		IncludeSystem:  true,
+	})
+	for n, s := range found {
+		if s.Source == "builtin" {
+			found[n].Path = "${AGENT_NOTIFICATIONS_ROOT}/sounds/" + filepath.Base(s.Path)
+		}
+	}
+	return found
+}
