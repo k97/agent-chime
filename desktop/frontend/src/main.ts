@@ -106,3 +106,5 @@ for (const type of ["change", "input", "focusout"]) main.addEventListener(type, 
 
 render();
 check(); // the window is drawn first: probing the engines can take seconds
+
+if (import.meta.env.VITE_AGENTATION === "1") void import("./agentation");
