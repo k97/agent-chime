@@ -1,5 +1,9 @@
+import {Browser, Clipboard} from "@wailsio/runtime";
+import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
 import {State, type Install} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
 import {icon} from "./icons";
+import {box, esc} from "./sounds";
+import {repo, version} from "./about";
 import type {Ctx} from "./main";
 
 const names: Record<string, string> = {claude: "Claude Code", codex: "Codex"};
@@ -9,9 +13,22 @@ const states: Record<string, [build: string, text: string, label: string, ok: bo
     [State.Original]: ["Older engine", "This engine predates Send test. Sounds can be edited and played. Send test needs the Agent Chime build.", "Limited", false],
     [State.Absent]: ["Not installed", "Sounds can be edited. Play and Send test need the engine.", "Not found", false],
 };
+const mac = navigator.userAgent.includes("Mac");
+let failure = "", copied = false, copyReset = 0;
+let busy = ""; // the action that is collecting diagnostics
 
-/** Whether Setup shows the install as Ready; the sidebar counts with it too. */
-export const ready = (i: Install) => (states[i.State] ?? states[State.Absent])[3];
+/** Whether Preferences shows the install as Ready. */
+const ready = (i: Install) => (states[i.State] ?? states[State.Absent])[3];
+
+/** The engines in one line, for the sidebar and the banner: icon, words and whether all is well. */
+export function engine(installs: Install[] | null): {html: string; ok: boolean} {
+    if (!installs) return {html: `${icon("refresh-linear")}Checking engines…`, ok: true};
+    const present = installs.filter(i => i.State !== State.Absent);
+    const good = present.filter(ready).length; // the same words as the rows: ready or limited
+    if (!present.length) return {html: `${icon("danger-triangle-linear")}No engine found`, ok: false};
+    if (good === present.length) return {html: `${icon("check-circle-bold")}Engine: ready`, ok: true};
+    return {html: `${icon("danger-triangle-linear")}Engine: ${good ? `${good} ready, ${present.length - good} limited` : "limited"}`, ok: false};
+}
 
 function agent(i: Install) {
     const [build, text, label, ok] = states[i.State] ?? states[State.Absent];
@@ -19,15 +36,74 @@ function agent(i: Install) {
       <span class="state ${ok ? "ok" : "limited"}">${icon(ok ? "check-circle-bold" : "danger-triangle-linear")}${label}</span></div>`;
 }
 
+// aria-disabled, not disabled: a disabled button would drop keyboard focus while it works.
+const setting = (title: string, text: string, act: string, button: string, off = false) =>
+    `<div class="frow"><span><span class="name">${title}</span>${text ? `<span class="small subtle">${text}</span>` : ""}</span>
+      <button class="btn" data-act="${act}" ${off ? `aria-disabled="true"` : ""}>${button}</button></div>`;
+
 export function render(ctx: Ctx): string {
-    return `<div class="head"><h1>Setup</h1><button class="btn cta" data-act="check" ${ctx.checking ? "disabled" : ""}>${icon("refresh-linear")}${ctx.checking ? "Checking…" : "Check again"}</button></div>
-      <div class="table" aria-busy="${ctx.checking}">${ctx.installs ? ctx.installs.map(agent).join("") : `<p class="subtle" role="status">Looking for installed engines…</p>`}</div>
-      <p class="small subtle" style="margin-top:16px">Pi, Qoder, OpenCode, Gemini CLI and Cursor CLI are planned for a later release.</p>
-      <p class="small subtle" style="margin-top:8px">Icons: Solar by 480 Design, CC BY 4.0</p>`;
+    const {html, ok} = engine(ctx.installs);
+    let copyLabel = copied ? "Copied" : "Copy";
+    if (busy === "copy") copyLabel = "Copying…";
+    return `<div class="head"><h1>Preferences</h1><button class="btn cta" data-act="check" ${ctx.checking ? "disabled" : ""}>${icon("refresh-linear")}${ctx.checking ? "Checking…" : "Check again"}</button></div>
+      <div aria-live="polite">${failure ? box(failure, true) : ""}</div>
+      <div class="banner ${ok ? "" : "warn"}" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong>
+        ${ctx.path ? `<span class="small subtle">Settings file: <span translate="no">${esc(ctx.path)}</span></span>` : ""}</div>
+      <h2>Agents</h2>
+      <div class="group" aria-busy="${ctx.checking}">${ctx.installs ? ctx.installs.map(agent).join("") : `<p class="frow subtle" role="status">Looking for installed engines…</p>`}</div>
+      <h2>System</h2>
+      <div class="group">${setting("System notification settings", mac ? "Focus settings apply automatically." : "", "os", `${icon("square-top-down-linear")}Open`)}</div>
+      <h2>Support</h2>
+      <div class="group">
+        ${setting("Copy diagnostics", "System, engine and settings details, with recent engine errors", "copy", copyLabel, !!busy)}
+        ${setting("Report a bug", "Copies diagnostics, then opens a GitHub issue to paste them into", "bug", busy === "bug" ? "Copying…" : "Report…", !!busy)}
+        ${setting("Request a feature", "Suggest a new feature or improvement", "feature", "Request…")}
+      </div>`;
+}
+
+const issue = (query: Record<string, string>) => Browser.OpenURL(`${repo}/issues/new?${new URLSearchParams(query)}`);
+
+// Go collects the text off the UI thread, so the rest of the app stays usable. It goes to the
+// clipboard, never into a link: it is long, and the user should read it before it is public.
+async function collect(ctx: Ctx, act: "copy" | "bug", failed: (e: unknown) => void) {
+    if (busy) return;
+    busy = act;
+    copied = false;
+    ctx.render();
+    let ok = false;
+    try {
+        await Clipboard.SetText(await App.Diagnostics(navigator.userAgent));
+        ok = true;
+        if (act === "copy") {
+            copied = true;
+            clearTimeout(copyReset);
+            copyReset = setTimeout(() => { copied = false; ctx.render(); }, 2000);
+        }
+    } catch (e) {
+        failed(e);
+    }
+    busy = "";
+    ctx.render();
+    if (act !== "bug") return;
+    // The query keys are the field ids in .github/ISSUE_TEMPLATE/bug_report.yml.
+    const paste: Record<string, string> = ok ? {diagnostics: "Replace this line by pasting: the diagnostics are on your clipboard."} : {};
+    await issue({template: "bug_report.yml", "app-version": version, ...paste}).catch(failed);
 }
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
-    if (b.dataset.act === "check") ctx.check();
+    failure = "";
+    const failed = (e: unknown) => { failure = esc(e instanceof Error ? e.message : String(e)); ctx.render(); };
+    switch (b.dataset.act) {
+        case "check":
+            return ctx.check();
+        case "os":
+            return void App.OpenOSSettings().catch(failed);
+        case "copy":
+        case "bug":
+            return void collect(ctx, b.dataset.act, failed);
+        case "feature":
+            return void issue({template: "feature_request.yml"}).catch(failed);
+    }
 }
 
 export function change() {}

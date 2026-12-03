@@ -22,9 +22,10 @@ type App struct {
 	app      *application.App
 	mu       sync.Mutex
 	installs []engine.Install // nil until the first Installs call returns
+	updates  bool             // set before the app runs: this build can update itself
 }
 
-var errNoEngine = errors.New("no engine found: see Setup")
+var errNoEngine = errors.New("no engine found: see Preferences")
 
 // Installs looks for the engines again. Probing can take about 20 s, so the
 // frontend never waits on it before drawing the window.
@@ -107,7 +108,7 @@ func (a *App) SendTest(agent, status string) error {
 		}
 		return i.SendTest(context.Background(), engine.ExecRunner, status)
 	}
-	return errors.New("No engine found. Send test needs the Agent Chime build: see Setup.")
+	return errors.New("No engine found. Send test needs the Agent Chime build: see Preferences.")
 }
 
 // ChooseSoundFile returns "" when the dialog is cancelled.

@@ -1,0 +1,89 @@
+# Builds a signed, notarized macOS app for a chime-v<version> tag and puts it, with the signed
+# update manifest the app reads, on a DRAFT release. Publishing that draft ships the update.
+# shortcut: macOS only; add a windows-amd64 zip once the Windows app has run on a real machine.
+name: desktop release
+
+on:
+  push:
+    tags: ['chime-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Require a matching version and a pinned update key
+        run: |
+          grep -qF "const version = \"${GITHUB_REF_NAME#chime-v}\"" version.go
+          if grep -qF 'const updatePublicKey = ""' update.go; then echo "No update key is pinned in update.go"; exit 1; fi
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Install Wails CLI
+        run: |
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - name: Test
+        run: |
+          wails3 task common:build:frontend
+          go test ./...
+      - name: Build the universal app
+        run: |
+          wails3 task darwin:package:universal RELEASE=true
+          if grep -rilE 'agentation|react-dom' frontend/dist; then exit 1; fi
+      - name: Sign and notarize
+        env:
+          CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
+          CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -hex 16)"
+          security create-keychain -p "$password" "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          base64 --decode <<< "$CERTIFICATE_P12" > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain"
+          codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" bin/agent-chime.app
+          ditto -c -k --keepParent --norsrc bin/agent-chime.app "$RUNNER_TEMP/notarize.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple bin/agent-chime.app
+      - name: Sign the update and draft the release
+        env:
+          UPDATER_PRIVATE_KEY: ${{ secrets.UPDATER_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="${GITHUB_REF_NAME#chime-v}"
+          out="$RUNNER_TEMP/release"
+          mkdir -p "$out"
+          ditto -c -k --keepParent --norsrc bin/agent-chime.app "$out/agent-chime-$version-darwin-universal.zip"
+          (umask 077; printf '%s\n' "$UPDATER_PRIVATE_KEY" > "$RUNNER_TEMP/updater.key")
+          wails3 updater manifest -version "$version" -key "$RUNNER_TEMP/updater.key" \
+            -url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" \
+            -output "$out/manifest.json" "$out"/*.zip
+          sed -n '/BEGIN PUBLIC KEY/,/END PUBLIC KEY/p' update.go | sed 's/^.*`-----BEGIN/-----BEGIN/; s/-----`.*$/-----/' > "$RUNNER_TEMP/updater.pub"
+          wails3 updater verify -manifest "$out/manifest.json" -dir "$out" -publickey "$RUNNER_TEMP/updater.pub"
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Agent Chime $version" --generate-notes "$out"/*
+      - name: Remove signing material
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/updater.key"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true

@@ -1,9 +1,10 @@
 import "./style.css";
 import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
-import {State, type Install} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
+import {type Install} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
 import {icon} from "./icons";
 import * as sounds from "./sounds";
 import * as setup from "./setup";
+import * as about from "./about";
 
 // Shared with the views, which never import this module (only its type).
 export interface Ctx {
@@ -18,7 +19,7 @@ export interface Ctx {
 // WebView2 has no native switch; size its checkboxes instead.
 document.documentElement.classList.toggle("no-switch", !("switch" in HTMLInputElement.prototype));
 
-const views = {sounds, setup};
+const views = {sounds, setup, about};
 type ViewName = keyof typeof views;
 const nav = document.querySelector("nav")!, main = document.querySelector("main")!;
 
@@ -38,7 +39,8 @@ const ctx: Ctx = {
     },
 };
 let replacing = false;
-let current: ViewName = ctx.remember("view") === "setup" ? "setup" : "sounds";
+const last = ctx.remember("view") ?? "";
+let current: ViewName = Object.hasOwn(views, last) ? last as ViewName : "sounds";
 
 // macOS draws the traffic lights over the page (transparent title bar); the strip drags the window.
 const mac = navigator.userAgent.includes("Mac");
@@ -47,26 +49,20 @@ if (mac) document.body.insertAdjacentHTML("afterbegin", `<div class="titlebar" a
 
 nav.id = "nav";
 nav.innerHTML = `<button class="side" data-act="sidebar" aria-label="Sidebar" aria-controls="nav">${icon("panel-left-linear")}</button>
-    ${navItem("sounds", "Sounds", "bell")}${navItem("setup", "Setup", "settings")}
-    <div class="foot small subtle"><span class="status" id="engine-line"></span><span id="path" translate="no"></span></div>`;
+    ${navItem("sounds", "Sounds", "bell")}${navItem("setup", "Preferences", "settings")}${navItem("about", "About", "info-circle")}
+    <div class="foot small subtle"><button class="status" data-act="engine" id="engine-line"></button></div>`;
 
-function navItem(view: ViewName, label: string, glyph: "bell" | "settings") {
+function navItem(view: ViewName, label: string, glyph: "bell" | "settings" | "info-circle") {
     return `<button data-view="${view}" aria-label="${label}">${icon(`${glyph}-linear`, "i off")}${icon(`${glyph}-bold`, "i on")}<span class="label">${label}</span></button>`;
-}
-
-function engineLine(installs: Install[] | null) {
-    if (!installs) return `${icon("refresh-linear")}Checking engines…`;
-    const present = installs.filter(i => i.State !== State.Absent);
-    const ready = present.filter(setup.ready).length; // the same words as Setup: ready or limited
-    if (!present.length) return `${icon("danger-triangle-linear")}No engine found`;
-    if (ready === present.length) return `${icon("check-circle-bold")}Engine: ready`;
-    return `${icon("danger-triangle-linear")}Engine: ${ready ? `${ready} ready, ${present.length - ready} limited` : "limited"}`;
 }
 
 // The sidebar is full (icons and labels) or an icon rail; below 720 px CSS forces the rail.
 function sidebar(rail: boolean) {
     document.body.classList.toggle("rail", rail);
-    nav.querySelector("[data-act=sidebar]")!.setAttribute("aria-expanded", String(!rail));
+    const toggle = nav.querySelector<HTMLElement>("[data-act=sidebar]")!;
+    toggle.setAttribute("aria-expanded", String(!rail));
+    toggle.title = rail ? "Show sidebar" : "Hide sidebar";
+    nav.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.title = rail ? b.ariaLabel! : ""); // icons alone need a tooltip
 }
 sidebar(ctx.remember("sidebar") === "rail");
 
@@ -83,8 +79,7 @@ function render() {
         replacing = false;
     }
     nav.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.dataset.view === current ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-    nav.querySelector("#engine-line")!.innerHTML = engineLine(ctx.installs);
-    nav.querySelector("#path")!.textContent = ctx.path;
+    nav.querySelector("#engine-line")!.innerHTML = setup.engine(ctx.installs).html;
     if (!inMain) return;
     const selector = act ? (key ? `[data-key="${key}"] [data-act="${act}"]` : `[data-act="${act}"]`) : name ? `input[name="${name}"][value="${CSS.escape(value ?? "")}"]` : "";
     const next = selector && main.querySelector<HTMLInputElement>(selector) || main;
@@ -112,11 +107,13 @@ nav.addEventListener("click", e => {
         ctx.remember("sidebar", rail ? "rail" : "full");
         return sidebar(rail);
     }
+    const engine = (e.target as Element).closest("[data-act=engine]");
     const b = (e.target as Element).closest<HTMLElement>("[data-view]");
-    if (!b) return;
-    current = b.dataset.view as ViewName;
+    if (!b && !engine) return;
+    current = engine ? "setup" : b!.dataset.view as ViewName;
     ctx.remember("view", current);
     render();
+    if (engine) main.querySelector<HTMLElement>("#engine-banner")!.focus(); // also scrolls it into view
 });
 main.addEventListener("click", e => {
     const b = (e.target as Element).closest("button");

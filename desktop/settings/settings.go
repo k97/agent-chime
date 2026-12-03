@@ -76,6 +76,16 @@ func Load(root, agent string) (_ View, err error) {
 	return v, err
 }
 
+// Peek is Load without creating the settings file, for diagnostics.
+func Peek(root, agent string) (_ View, err error) {
+	defer func() { err = readable(err) }()
+	if err := checkAgent(agent); err != nil {
+		return View{}, err
+	}
+	v, _, _, err := read(root, agent)
+	return v, err
+}
+
 // Save applies changes to the file read at revision and returns the new view.
 // A stale revision fails with config.ConfigConflict and writes nothing. A null
 // value is refused; Inherit removes the agent's override instead.

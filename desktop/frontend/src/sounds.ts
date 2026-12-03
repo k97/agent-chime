@@ -4,6 +4,7 @@ import type {Change, View} from "../bindings/github.com/777genius/agent-notifica
 import type {SoundInfo} from "../bindings/github.com/777genius/agent-notifications/internal/sounds/models";
 import {icon, type IconName} from "./icons";
 import {debounce} from "./debounce";
+import {packOf} from "./paths";
 import type {Ctx} from "./main";
 
 const events: [string, string, IconName][] = [
@@ -16,7 +17,8 @@ const events: [string, string, IconName][] = [
     ["api_error", "API error", "danger-triangle-linear"],
     ["api_error_overloaded", "API overloaded", "cloud-linear"],
 ];
-const agents: Record<string, string> = {"": "All agents", claude: "Claude Code", codex: "Codex"};
+const agents: Record<string, string> = {"": "All", claude: "Claude Code", codex: "Codex"};
+const agentIcons: Record<string, IconName> = {"": "boxicons-grid-circle", claude: "claude-code-logo", codex: "codex-logo"};
 const dropped = "Changes not saved yet, including a title being typed, were dropped; make them again if you still want them.";
 const conflict = (reloaded: boolean) => `<strong>Settings changed outside the app.</strong> ${reloaded ? "They have been reloaded. " : ""}${dropped}`;
 
@@ -175,37 +177,45 @@ function only(over: boolean | undefined, attrs: string) {
 }
 const toggle = (checked: boolean, act: string, label: string) =>
     `<input type="checkbox" switch class="toggle" ${checked ? "checked" : ""} data-act="${act}" ${label}>`;
-const box = (html: string, bad = false) => `<p class="notice">${icon(bad ? "danger-triangle-linear" : "info-circle-linear")}<span>${html}</span></p>`;
+export const box = (html: string, bad = false) => `<p class="notice">${icon(bad ? "danger-triangle-linear" : "info-circle-linear")}<span>${html}</span></p>`;
 
 const groupNames: Record<string, string> = {builtin: "Included", system: "System"};
+const packNames: Record<string, string> = {"akx-notifications": "Chimes", "kenney-interface-sounds": "Interface", "uisfx-minimal": "Minimal"};
+
 type Event = NonNullable<View["Events"]>[number];
 
 function options(ev: Event) {
     const current = same(ev.Sound), groups: Record<string, string> = {};
     let known = false;
     for (const s of list) {
-        const group = groupNames[s.source] ?? "Other";
+        // A pack sound is listed under its pack's heading, so its name needs no "(pack)" suffix.
+        const pack = packOf(s.path);
+        const group = pack ? packNames[pack] ?? pack : groupNames[s.source] ?? "Other";
+        const name = pack ? s.name.replace(` (${pack})`, "") : s.name;
         const selected = !ev.SoundMissing && same(s.path) === current;
         known ||= selected;
-        groups[group] = (groups[group] ?? "") + `<option value="${esc(s.path)}" ${selected ? "selected" : ""}>${esc(s.name)}</option>`;
+        groups[group] = (groups[group] ?? "") + `<option value="${esc(s.path)}" ${selected ? "selected" : ""}>${esc(name)}</option>`;
     }
     const mine = known || ev.SoundMissing ? "" : `<optgroup label="Your files"><option value="${esc(ev.Sound)}" selected>${esc(ev.Sound.split(/[\\/]/).pop() || "None")}</option></optgroup>`;
     return (ev.SoundMissing ? `<option value="" selected>File missing</option>` : "")
-        + Object.entries(groups).map(([g, o]) => `<optgroup label="${g}">${o}</optgroup>`).join("")
+        + Object.entries(groups).sort(([a], [b]) => Number(a === "System") - Number(b === "System"))
+            .map(([g, o]) => `<optgroup label="${esc(g)}">${o}</optgroup>`).join("")
         + mine + `<option value="__file">Choose file…</option>`;
 }
 
 function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTest: boolean) {
     const status = ev.Status, isOpen = open === status;
     const typed = drafts.get(key(view!.Agent, status));
+    let playTitle = canPlay ? "Play sound" : "Play needs the engine";
+    if (ev.SoundMissing) playTitle = "Sound file is missing";
     // Dimmed when it cannot notify: its own switch or the desktop master switch is off.
     return `<li data-key="${status}" class="${playing === status ? "playing" : ""}"><div class="row ${ev.Enabled && view!.DesktopEnabled ? "" : "off-row"}">
         ${icon(glyph)}
         <span><span class="name">${label}</span>${only(ev.Overridden, `data-act="default"`)}
           ${ev.SoundMissing ? `<span class="note bad" translate="no">File missing: ${esc(ev.Sound)}</span>` : ""}</span>
         <span class="select"><select data-act="sound" aria-label="Sound for ${label}" ${ev.SoundMissing ? `class="missing"` : ""}>${options(ev)}</select>${icon("alt-arrow-down-linear")}</span>
-        <button class="iconbtn play" data-act="play" aria-label="Play ${label} sound" ${canPlay && !ev.SoundMissing ? "" : "disabled"}>${icon("play-bold")}</button>
-        <button class="iconbtn" data-act="more" aria-label="Title and test for ${label}" aria-expanded="${isOpen}">${icon("menu-dots-bold")}</button>
+        <button class="iconbtn play" data-act="play" aria-label="Play ${label} sound" title="${playTitle}" ${canPlay && !ev.SoundMissing ? "" : "disabled"}>${icon("play-linear")}</button>
+        <button class="iconbtn" data-act="more" aria-label="Title and test for ${label}" title="Title and test" aria-expanded="${isOpen}">${icon("menu-dots-bold")}</button>
         ${toggle(ev.Enabled, "enabled", `aria-label="${label} notifications"`)}
       </div>
       <div class="extra" ${isOpen ? "" : "hidden"}><input type="text" data-act="title" aria-label="Title for ${label}" value="${esc(typed ? typed.value : ev.Title)}">
@@ -214,7 +224,7 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
 
 // Why Play or Send test is off, if either is, from the state of the installs in scope.
 function limitText(installs: Install[], canPlay: boolean, canTest: boolean): string {
-    if (!canPlay) return "No engine found. You can edit sounds; Play and Send test need an engine (see Setup).";
+    if (!canPlay) return "No engine found. You can edit sounds; Play and Send test need an engine (see Preferences).";
     if (canTest) return "";
     if (installs.some(i => i.State === State.NoHelper)) return "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.";
     if (agent) return `${agents[agent]} runs an older engine that predates Send test. You can edit and play sounds. Send test needs the Agent Chime build.`;
@@ -224,7 +234,7 @@ function limitText(installs: Install[], canPlay: boolean, canTest: boolean): str
 export function render(ctx: Ctx): string {
     const shown = tabs(ctx.installs);
     const seg = ctx.installs ? `<fieldset class="seg"><legend>Agent</legend>${shown.map(a =>
-        `<label><input type="radio" name="agent" value="${a}" ${a === agent ? "checked" : ""}>${agents[a]}</label>`).join("")}</fieldset>` : "";
+        `<label><input type="radio" name="agent" value="${a}" ${a === agent ? "checked" : ""}>${icon(agentIcons[a])}${agents[a]}</label>`).join("")}</fieldset>` : "";
     const head = `<div class="head"><h1>Sounds</h1>${seg}</div>`;
     if (!ctx.installs) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;
     if (loadError) return head + recoveredBoxes() + (notice ? box(notice.html, notice.bad) : "") + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
@@ -246,10 +256,8 @@ export function render(ctx: Ctx): string {
           <input type="range" id="vol" data-act="volume" min="0" max="100" value="${level}" aria-valuetext="${volumeText}">
           <output for="vol">${volumeText}</output></div>
       </div>
-      <div class="cols small subtle" aria-hidden="true"><span>Event</span><span>Sound</span><span>On</span></div>
-      <ul class="rows">${events.filter(([s]) => byStatus.has(s)).map(([s, label, glyph]) => row(byStatus.get(s)!, label, glyph, canPlay, canTest)).join("")}</ul>
-      <button class="link" data-act="os">${icon("square-top-down-linear")}Open system notification settings</button>
-      ${navigator.userAgent.includes("Mac") ? `<p class="small subtle">Focus settings apply automatically.</p>` : ""}`;
+      <div class="group"><div class="cols small subtle" aria-hidden="true"><span>Event</span><span>Sound</span><span>On</span></div>
+      <ul class="rows">${events.filter(([s]) => byStatus.has(s)).map(([s, label, glyph]) => row(byStatus.get(s)!, label, glyph, canPlay, canTest)).join("")}</ul></div>`;
 }
 
 // The scope of the controls on screen: after a tab switch the old rows stay until the new tab loads.
@@ -292,9 +300,6 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
         case "recovered-discard":
             dropRecovered(ctx, recovered[Number(b.dataset.i)]);
             ctx.render();
-            break;
-        case "os":
-            App.OpenOSSettings().catch(e => { notice = {html: message(e), bad: true}; ctx.render(); });
             break;
     }
 }

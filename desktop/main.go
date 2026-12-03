@@ -60,6 +60,11 @@ func main() {
 	})
 
 	bound.app = app
+	updates, err := initUpdates(app.Updater, release, updatePublicKey)
+	if err != nil {
+		log.Printf("updates are off: %v", err)
+	}
+	bound.updates = updates
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Agent Chime",

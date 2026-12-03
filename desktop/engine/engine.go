@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/777genius/agent-notifications/internal/codexsetup"
 	"github.com/777genius/agent-notifications/internal/sounds"
 )
 
@@ -66,14 +67,52 @@ func ExecRunner(ctx context.Context, bin string, env []string, args ...string) (
 
 // Discover reports the claude and codex installs, in that order.
 func Discover(goos, home string, getenv func(string) string, run Runner) []Install {
-	codexHome := getenv("CODEX_HOME")
-	if codexHome == "" {
-		codexHome = filepath.Join(home, ".codex")
-	}
 	return []Install{
 		locate("claude", goos, claudeRoot(home, getenv), run),
-		locate("codex", goos, filepath.Join(codexHome, pluginName), run),
+		locate("codex", goos, filepath.Join(agentDir("codex", home, getenv), pluginName), run),
 	}
+}
+
+// agentDir is the folder an agent keeps its own configuration in.
+func agentDir(agent, home string, getenv func(string) string) string {
+	variable := map[string]string{"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}[agent]
+	if dir := getenv(variable); dir != "" {
+		return dir
+	}
+	return filepath.Join(home, "."+agent)
+}
+
+// Registration reports whether the agent is set up to call the engine, and says how it knows.
+func Registration(agent, home string, getenv func(string) string) (bool, string) {
+	dir := agentDir(agent, home, getenv)
+	if agent == "codex" {
+		if codexsetup.HasManagedHooks(dir) {
+			return true, "registered in hooks.json"
+		}
+		return false, "no engine hooks in hooks.json"
+	}
+	data, err := os.ReadFile(filepath.Join(dir, "settings.json"))
+	if errors.Is(err, os.ErrNotExist) {
+		data, err = []byte("{}"), nil
+	}
+	var settings struct{ EnabledPlugins map[string]any }
+	if err != nil || json.Unmarshal(data, &settings) != nil {
+		return false, "the user settings could not be read"
+	}
+	switch settings.EnabledPlugins[pluginName+"@"+pluginName] {
+	case true:
+		return true, "plugin enabled in the user settings"
+	case false:
+		return false, "plugin disabled in the user settings"
+	}
+	return false, "plugin not listed in the user settings"
+}
+
+// Version asks the engine for its version line.
+func (i Install) Version(ctx context.Context, run Runner) (string, error) {
+	out, err := i.invoke(ctx, run, "version")
+	line, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
+	return line, err
 }
 
 // claudeRoot returns "" when Claude Code's registry does not name an install.
@@ -81,11 +120,7 @@ func claudeRoot(home string, getenv func(string) string) string {
 	if root := getenv("AGENT_CHIME_CLAUDE_ROOT"); root != "" {
 		return root
 	}
-	dir := getenv("CLAUDE_CONFIG_DIR")
-	if dir == "" {
-		dir = filepath.Join(home, ".claude")
-	}
-	data, err := os.ReadFile(filepath.Join(dir, "plugins", "installed_plugins.json"))
+	data, err := os.ReadFile(filepath.Join(agentDir("claude", home, getenv), "plugins", "installed_plugins.json"))
 	if err != nil {
 		return ""
 	}

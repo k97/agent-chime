@@ -68,3 +68,22 @@ GPL-3.0-or-later; see [`LICENSE`](../LICENSE).
 
 Icons: Solar by 480 Design, CC BY 4.0. Details in
 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).
+
+## Releases and updates
+
+Release builds update themselves with the Wails updater: **About > Check for updates**
+reads `manifest.json` from the latest GitHub release and installs a file only if it is
+signed with the key pinned in `update.go`. Development builds never update themselves.
+
+Set up once:
+
+1. Make a signing key outside the repository and back it up:
+   `wails3 updater genkey -out ~/.agent-chime-release/updater.key`
+2. Paste the contents of `updater.key.pub` into `updatePublicKey` in `update.go`.
+3. Add these repository secrets: `UPDATER_PRIVATE_KEY` (the contents of `updater.key`),
+   `MACOS_CERTIFICATE_P12` (base64), `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGN_IDENTITY`
+   (a Developer ID Application identity), `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`.
+
+To ship: set the version in `version.go`, `build/config.yml`, `build/darwin/Info.plist`
+and `frontend/src/about.ts` (a test keeps them equal), then push a `chime-v<version>`
+tag. The workflow builds a draft release; publishing it ships the update.
