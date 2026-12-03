@@ -74,21 +74,27 @@ fi
 
 cd "$PROJECT_DIR"
 
+# Output layout varies by SwiftPM version and newer ones share one folder across
+# architectures: ask for the path, and copy each binary out before the next build.
 echo "Building for arm64..."
 swift build -c release --arch arm64 2>&1
-ARM64_BINARY="${BUILD_DIR}/arm64-apple-macosx/release/${BINARY_NAME}"
-if [ ! -f "$ARM64_BINARY" ]; then
-    echo "Error: arm64 binary not found at ${ARM64_BINARY}"
+ARM64_BUILT="$(swift build -c release --arch arm64 --show-bin-path)/${BINARY_NAME}"
+if [ ! -f "$ARM64_BUILT" ]; then
+    echo "Error: arm64 binary not found at ${ARM64_BUILT}"
     exit 1
 fi
+ARM64_BINARY="${BUILD_DIR}/${BINARY_NAME}-arm64"
+cp "$ARM64_BUILT" "$ARM64_BINARY"
 
 echo "Building for x86_64..."
 swift build -c release --arch x86_64 2>&1
-X86_BINARY="${BUILD_DIR}/x86_64-apple-macosx/release/${BINARY_NAME}"
-if [ ! -f "$X86_BINARY" ]; then
-    echo "Error: x86_64 binary not found at ${X86_BINARY}"
+X86_BUILT="$(swift build -c release --arch x86_64 --show-bin-path)/${BINARY_NAME}"
+if [ ! -f "$X86_BUILT" ]; then
+    echo "Error: x86_64 binary not found at ${X86_BUILT}"
     exit 1
 fi
+X86_BINARY="${BUILD_DIR}/${BINARY_NAME}-x86_64"
+cp "$X86_BUILT" "$X86_BINARY"
 
 BINARY="${BUILD_DIR}/${BINARY_NAME}-universal"
 lipo -create \
