@@ -86,6 +86,7 @@ func registerPublishedNative(t *testing.T, tool, bundle, id string) {
 }
 
 func TestNativePublishedGenerationRemainsRegisteredAfterUpdate(t *testing.T) {
+	requireNativeLaunchOptIn(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	t.Cleanup(cancel)
 	_, r := request(t)

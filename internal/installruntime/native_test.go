@@ -503,6 +503,9 @@ func TestAttestedNativeProbeBindsFinalExecutable(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("inert POSIX helper fixture")
 	}
+	if runtime.GOOS == "darwin" {
+		requireNativeLaunchOptIn(t) // The probe runs the script inside the .app fixture.
+	}
 	source := nativeFixture(t)
 	executable := filepath.Join(source, "Contents", "MacOS", "terminal-notifier-modern")
 	capabilities := `{"schemaVersion":1,"protocolVersions":[1],"actionKinds":["none","desktop_thread_v1"],"receiptSupport":true,"backend":"macos.usernotifications","explicitFeatureEnabledByDefault":false}`

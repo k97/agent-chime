@@ -89,6 +89,15 @@ func compileInstallerNative() ([]byte, error) {
 	return image, nil
 }
 
+// requireNativeLaunchOptIn skips tests that open, execute or register an app bundle:
+// each can leave entries in this machine's real LaunchServices database.
+func requireNativeLaunchOptIn(t *testing.T) {
+	t.Helper()
+	if os.Getenv("AGENT_CHIME_NATIVE_LAUNCH_TESTS") != "1" {
+		t.Skip("opens, executes or registers an app bundle; set AGENT_CHIME_NATIVE_LAUNCH_TESTS=1")
+	}
+}
+
 // installerNativeFixture creates only a private, inert capability fake. It is
 // not notification qualification: no app launch, permission probe, or sender
 // execution occurs. Every refresh copies cached unsigned bytes before signing.
@@ -97,6 +106,8 @@ func installerNativeFixture(t *testing.T, stage string) {
 	if runtime.GOOS != "darwin" {
 		return
 	}
+	// Installing this fixture runs its binary, which can register the bundle.
+	requireNativeLaunchOptIn(t)
 	caps, err := nativeprotocol.DecodeCapabilities([]byte(installerNativeCapabilities))
 	if err != nil || !caps.Supports(1, "none") {
 		t.Fatal("invalid inert native fixture capabilities")

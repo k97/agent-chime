@@ -37,6 +37,9 @@ import (
 )
 
 func TestAgentNotifyIsolatedInstallFlowE2E(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		requireNativeLaunchOptIn(t) // Linux builds no app bundle.
+	}
 	proveConfigurePrimaryOrder(t, "claude")
 	proveConfigurePrimaryOrder(t, "codex")
 	proveConfigureSecondClientFailure(t)
@@ -883,6 +886,7 @@ func TestInertNativeFlowAppCapabilities(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("inert native fixture is Darwin-only")
 	}
+	requireNativeLaunchOptIn(t)
 	app := inertNativeFlowApp(t)
 	out, err := exec.Command(filepath.Join(app, "Contents", "MacOS", "terminal-notifier-modern"), "--capabilities-json").CombinedOutput()
 	if err != nil || !bytes.Contains(out, []byte(`"actionKinds"`)) {
