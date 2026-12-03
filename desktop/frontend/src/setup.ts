@@ -6,7 +6,7 @@ import {box, esc} from "./sounds";
 import {repo, version} from "./about";
 import type {Ctx} from "./main";
 
-const names: Record<string, string> = {claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI"};
+const names: Record<string, string> = {claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", pi: "Pi", qoder: "Qoder"};
 const states: Record<string, [build: string, text: string, label: string, ok: boolean]> = {
     [State.Ready]: ["Agent Chime build", "Play and Send test work.", "Ready", true],
     [State.NoHelper]: ["Agent Chime build", "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.", "Limited", false],
@@ -44,7 +44,8 @@ function agent(i: Install) {
 
 function observer(o: Observer) {
     const ok = managed(o);
-    return row(o.Agent, `<span class="subtle">${ok ? "Plays only your system's default sound." : esc(o.Reason)}</span>`, ok ? "Ready" : "Limited", ok);
+    const about = o.Agent === "pi" || o.Agent === "qoder" ? "Uses the sounds, volume and titles on its Sounds tab." : "Plays only your system's default sound.";
+    return row(o.Agent, `<span class="subtle">${ok ? about : esc(o.Reason)}</span>`, ok ? "Ready" : "Limited", ok);
 }
 
 // aria-disabled, not disabled: a disabled button would drop keyboard focus while it works.

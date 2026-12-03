@@ -8,6 +8,9 @@ let refuse = ""; // the error the next SaveCues returns
 const view = (Agent: string, Revision: string) => ({Agent, Path: `/c/${Agent}.json`, Revision, DesktopEnabled: true, SystemSound: false,
     DesktopOverridden: false, SoundOverridden: false, ReadOnly: "", Events: [{Status: "question", Enabled: true, Overridden: false}]});
 const shared = {Agent: "", Path: "/c/config.json", Revision: "s", DesktopEnabled: true, SoundEnabled: true, Volume: 1, DesktopOverridden: {}, Events: []};
+const event = (Status: string) => ({Status, Title: "t", Sound: "/s.mp3", Enabled: true, Overridden: false, SoundMissing: false});
+// The sound tabs of observers: their own events, and Pi its own file.
+const own: Record<string, object> = {pi: {Path: "/pi/config.json", Events: [event("task_complete")]}, qoder: {Events: [event("agent_error")]}};
 Object.assign(globalThis, {
     HTMLElement: class {},
     Browser: {OpenURL: async (url: string) => void calls.push(["OpenURL", url])},
@@ -20,7 +23,7 @@ Object.assign(globalThis, {
             if (error) throw new Error(error);
             return views[a] = view(a, revision + "+");
         },
-        Load: async (a: string) => (calls.push(["Load", a]), {...shared, Agent: a}),
+        Load: async (a: string) => (calls.push(["Load", a]), {...shared, Agent: a, ...own[a]}),
         SoundList: async (a: string) => (calls.push(["SoundList", a]), []),
     },
 });
@@ -171,4 +174,55 @@ for (const state of ["managed", "no-consent"]) {
     assert.doesNotMatch(html, /No engine found/, state);
     assert.match(html, /Play and Send test need the Claude Code or Codex engine/, state);
 }
+// Pi and Qoder are observers with sound tabs of their own.
+Object.assign(ctx, {installs: [{Agent: "claude", State: "ready"}], observers: [seen("pi"), seen("qoder")], path: ""});
+pick("");
+await settle();
+calls.length = 0;
+pick("pi");
+await settle();
+html = sounds.render(ctx);
+assert.deepEqual(calls, [["Load", "pi"], ["SoundList", "pi"]], 'pi tab loads with Load("pi")');
+assert.deepEqual([...html.matchAll(/name="agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "pi", "qoder"]);
+assert.doesNotMatch(html, /undefined/);
+assert.equal(ctx.path, "/c/config.json", "Preferences keeps naming the shared settings file");
+assert.match(html, /data-key="task_complete"/);
+assert.doesNotMatch(html, /Send test|data-act="test"|older engine/, "pi tab has no Send test");
+assert.match(html, /aria-label="Title for Task complete" title="Title for Task complete"/);
+assert.match(html, /data-act="title"/);
+
+pick("qoder");
+await settle();
+html = sounds.render(ctx);
+assert.match(html, /data-key="agent_error"(?:(?!<\/li>).)*>Agent error</s, "qoder tab shows agent_error row");
+assert.doesNotMatch(html, /data-act="test"/);
+
+// Any engine plays for them, even one that cannot send a test; with none, the usual reason shows.
+for (const [state, disabled] of [["original", false], ["absent", true]] as const) {
+    ctx.installs = [{Agent: "codex", State: state}];
+    html = sounds.render(ctx);
+    assert.equal(/data-act="play"[^>]* disabled/.test(html), disabled, state);
+    assert.equal(html.includes("Play and Send test need the Claude Code or Codex engine"), disabled, state);
+    assert.doesNotMatch(html, /older engine|notification helper/, state);
+}
+
+ctx.installs = [{Agent: "claude", State: "ready"}];
+ctx.observers = [seen("pi"), {...seen("qoder", "no-consent"), Reason: "off <at> setup"}];
+sounds.refresh(ctx);
+await settle();
+assert.match(sounds.render(ctx), /^<div class="head"><h1>Sounds<\/h1><fieldset(?:(?!<\/fieldset>).)*<\/fieldset><\/div><p class="notice"><svg(?:(?!<\/svg>).)*<\/svg><span>off &lt;at&gt; setup<\/span><\/p>$/s,
+    "unmanaged qoder shows only its reason");
+
+pick("");
+await settle();
+html = sounds.render(ctx);
+assert.match(html, /Pi uses another settings file, so changes here don't reach it\./, "All tab notes Pi's other file");
+assert.match(html, /Qoder plays only the five built-in sounds, so a sound pack chosen here stays silent in Qoder\./, "All tab notes Qoder plays no packs");
+ctx.observers = [{...seen("pi"), SharedFile: true}];
+assert.match(sounds.render(ctx), /Pi follows these settings unless its own tab overrides them\./);
+
+ctx.observers = [seen("pi"), seen("qoder")];
+html = setup.render(ctx);
+for (const name of ["Pi", "Qoder"]) assert.match(html, new RegExp(`<strong>${name}</strong>(?:(?!class="agent").)*Uses the sounds, volume and titles on its Sounds tab\\.`, "s"), "Preferences names Pi and Qoder");
+assert.doesNotMatch(html, /default sound/, 'Preferences does not say "default sound" for them');
 console.log("cue tabs ok");

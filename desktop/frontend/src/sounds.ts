@@ -1,5 +1,5 @@
 import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
-import {State, type Install} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
+import {ObserverState, State, type Install} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
 import type {Change, View} from "../bindings/github.com/777genius/agent-notifications/desktop/settings/models";
 import type {SoundInfo} from "../bindings/github.com/777genius/agent-notifications/internal/sounds/models";
 import {icon, type IconName} from "./icons";
@@ -18,13 +18,16 @@ const events: [string, string, IconName][] = [
     ["permission_request", "Permission request", "shield-keyhole-linear"],
     ["plan_ready", "Plan ready", "document-text-linear"],
     ["session_limit_reached", "Session limit", "hourglass-linear"],
+    ["agent_error", "Agent error", "danger-triangle-linear"],
     ["api_error", "API error", "danger-triangle-linear"],
     ["api_error_overloaded", "API overloaded", "cloud-linear"],
 ];
-const agents: Record<string, string> = {"": "All", claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI"};
-const agentIcons: Record<string, IconName> = {"": "boxicons-grid-circle", claude: "claude-code-logo", codex: "codex-logo", opencode: "opencode-logo", cursor: "cursor-logo"};
+const agents: Record<string, string> = {"": "All", claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", pi: "Pi", qoder: "Qoder"};
+const agentIcons: Record<string, IconName> = {"": "boxicons-grid-circle", claude: "claude-code-logo", codex: "codex-logo", opencode: "opencode-logo", cursor: "cursor-logo", pi: "pi-logo", qoder: "qoder-logo"};
 // Agents that only report events: their tabs are drawn and saved by cues.ts.
 const observed = (a: string | null) => a === "opencode" || a === "cursor";
+// Observers with a sounds tab: they have no engine, so any engine plays for them and none sends their test.
+const engineless = (a: string | null) => a === "pi" || a === "qoder";
 
 let agent: string | null = null; // read from storage on the first refresh
 let view: View | null = null, list: SoundInfo[] = [], loadError = "";
@@ -67,7 +70,7 @@ async function load(ctx: Ctx) {
     try {
         [view, list] = await Promise.all([App.Load(scope), App.SoundList(scope).then(l => l ?? [])]);
         loadError = "";
-        ctx.path = view.Path;
+        if (scope !== "pi") ctx.path = view.Path; // Preferences names the shared file, not Pi's own
     } catch (e) {
         view = null;
         loadError = message(e);
@@ -109,7 +112,8 @@ function choose(a: string) {
     agent = a;
 }
 
-const observer = (ctx: Ctx) => ctx.observers?.find(o => o.Agent === agent);
+const listed = (ctx: Ctx) => ctx.observers?.find(o => o.Agent === agent);
+const observer = (ctx: Ctx) => observed(agent) ? listed(ctx) : undefined; // the tabs cues.ts draws
 
 function showTab(ctx: Ctx, a: string) {
     volumeSave.flush(); // a volume burst belongs to the tab it was made on
@@ -185,7 +189,7 @@ export function refresh(ctx: Ctx) {
 const tabs = (ctx: Ctx): string[] => ["", ...(ctx.installs ?? []).filter(i => i.State !== State.Absent).map(i => i.Agent),
     ...(ctx.observers ?? []).map(o => o.Agent)];
 // The installs the controls act on: the agent's own, or for all agents every one.
-const scoped = (ctx: Ctx) => (ctx.installs ?? []).filter(i => !agent || i.Agent === agent);
+const scoped = (ctx: Ctx) => (ctx.installs ?? []).filter(i => !agent || engineless(agent) || i.Agent === agent);
 
 // "Only <agent> · Use default" under a control the agent tab overrides; attrs say what to inherit.
 function only(over: boolean | undefined, attrs: string) {
@@ -223,6 +227,7 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
     const typed = drafts.get(key(view!.Agent, status));
     let playTitle = canPlay ? "Play sound" : "Play needs the engine";
     if (ev.SoundMissing) playTitle = "Sound file is missing";
+    const tests = !engineless(agent), more = `${tests ? "Title and test" : "Title"} for ${label}`;
     // Dimmed when it cannot notify: its own switch or the desktop master switch is off.
     return `<li data-key="${status}" class="${playing === status ? "playing" : ""}"><div class="row ${ev.Enabled && view!.DesktopEnabled ? "" : "off-row"}">
         ${icon(glyph)}
@@ -230,11 +235,11 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
           ${ev.SoundMissing ? `<span class="note bad" translate="no">File missing: ${esc(ev.Sound)}</span>` : ""}</span>
         <span class="select"><select data-act="sound" aria-label="Sound for ${label}" ${ev.SoundMissing ? `class="missing"` : ""}>${options(ev)}</select>${icon("alt-arrow-down-linear")}</span>
         <button class="iconbtn play" data-act="play" aria-label="Play ${label} sound" title="${playTitle}" ${canPlay && !ev.SoundMissing ? "" : "disabled"}>${icon("play-linear")}</button>
-        <button class="iconbtn" data-act="more" aria-label="Title and test for ${label}" title="Title and test" aria-expanded="${isOpen}">${icon("menu-dots-bold")}</button>
+        <button class="iconbtn" data-act="more" aria-label="${more}" title="${tests ? "Title and test" : more}" aria-expanded="${isOpen}">${icon("menu-dots-bold")}</button>
         ${toggle(ev.Enabled, "enabled", `aria-label="${label} notifications"`)}
       </div>
       <div class="extra" ${isOpen ? "" : "hidden"}><input type="text" data-act="title" aria-label="Title for ${label}" value="${esc(typed ? typed.value : ev.Title)}">
-        <button class="btn" data-act="test" ${canTest ? "" : "disabled"}>Send test</button>${sent === status ? `<span class="small subtle" role="status">Test sent</span>` : ""}</div></li>`;
+        ${tests ? `<button class="btn" data-act="test" ${canTest ? "" : "disabled"}>Send test</button>` : ""}${sent === status ? `<span class="small subtle" role="status">Test sent</span>` : ""}</div></li>`;
 }
 
 // Why Play or Send test is off, if either is, from the state of the installs in scope.
@@ -267,6 +272,8 @@ export function render(ctx: Ctx): string {
     if (!ctx.installs) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;
     const seen = observer(ctx);
     if (seen) return head + (notice ? box(notice.html, notice.bad) : "") + cues.render(seen);
+    const found = listed(ctx); // by now only a Pi or Qoder tab can still match an observer
+    if (found && found.State !== ObserverState.ObserverManaged) return head + box(esc(found.Reason));
     const loading = head + `<p class="subtle" role="status">Loading settings…</p>`;
     if (behind) return loading;
     if (loadError) return head + recoveredBoxes() + (notice ? box(notice.html, notice.bad) : "") + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
@@ -274,7 +281,7 @@ export function render(ctx: Ctx): string {
 
     const installs = scoped(ctx);
     const canPlay = installs.some(i => i.State !== State.Absent), canTest = installs.some(i => i.State === State.Ready);
-    const limit = limitText(installs, canPlay, canTest, !!ctx.observers?.length);
+    const limit = limitText(installs, canPlay, canTest || engineless(agent), !!ctx.observers?.length); // an absent Send test is no limit
     const o = view.DesktopOverridden ?? {};
     const pending = volume?.scope === shownScope() ? volume.value : null;
     const level = Math.round((pending ?? (view.SoundEnabled ? view.Volume : 0)) * 100);

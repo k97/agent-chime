@@ -50,6 +50,9 @@ export function cueHTML(view: CueView | null, seen: Seen): string {
 export function allNotes(observers: Seen[]): string[] {
     return observers.flatMap(o => {
         if (o.Agent === "opencode") return ["OpenCode keeps its own settings file, so changes here don't reach it."];
+        if (o.Agent === "pi") return [o.SharedFile ? "Pi follows these settings unless its own tab overrides them."
+            : "Pi uses another settings file, so changes here don't reach it."];
+        if (o.Agent === "qoder") return ["Qoder plays only the five built-in sounds, so a sound pack chosen here stays silent in Qoder."];
         if (o.Agent !== "cursor") return [];
         return [o.SharedFile ? "Cursor CLI follows these switches unless its own tab overrides them. It ignores sound files, volume and titles."
             : "Cursor CLI uses another settings file, so changes here don't reach it."];
