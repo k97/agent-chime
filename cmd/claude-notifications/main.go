@@ -229,7 +229,7 @@ func printUsage() {
 	fmt.Println("  agent-notifications handle-hook <HookName>")
 	fmt.Println("  agent-notifications daemon")
 	fmt.Println("  agent-notifications notify [--context-file PATH] [--help]")
-	fmt.Println("  agent-notifications mcp-server --integration codex|claude|gemini [--help]")
+	fmt.Println("  agent-notifications mcp-server --integration codex|claude|gemini|qoder [--help]")
 	fmt.Println("  agent-notifications windows-hooks [--exe <path>]")
 	fmt.Println("  agent-notifications version")
 	fmt.Println("  agent-notifications config <path|inspect|init|edit|preflight-update>")
