@@ -112,9 +112,15 @@ page.change(ctx, radio("mute_all"), "change");
 await settle();
 assert.ok(checked("mute_all") && !html.includes("Could not confirm"));
 
-// A poll started before a save must not draw over it afterwards.
+// A poll started before a save must not draw over it afterwards, even if its reply is slow.
+const real = (globalThis as any).fakeApp.Sessions;
+let release: any;
+(globalThis as any).fakeApp.Sessions = async () => { const old = answer(); await new Promise(r => release = r); return old; };
 page.refresh(ctx);
 page.change(ctx, radio("notify"), "change");
+await settle();
+(globalThis as any).fakeApp.Sessions = real;
+release();
 await settle();
 assert.ok(checked("notify"));
 
