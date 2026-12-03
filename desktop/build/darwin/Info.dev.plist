@@ -24,7 +24,7 @@
         <key>NSHighResolutionCapable</key>
             <string>true</string>
         <key>NSHumanReadableCopyright</key>
-            <string>GPL-3.0-or-later</string>
+            <string>Copyright (C) 2025 777genius and Agent Chime contributors. GPL-3.0-or-later.</string>
         <key>NSAppTransportSecurity</key>
         <dict>
             <key>NSAllowsLocalNetworking</key>

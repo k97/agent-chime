@@ -12,8 +12,8 @@ priority: "extra"
 maintainer: ${GIT_COMMITTER_NAME} <${GIT_COMMITTER_EMAIL}>
 description: "Settings for agent notifications"
 vendor: "k97"
-homepage: "https://wails.io"
-license: "MIT"
+homepage: "https://github.com/k97/agent-chime"
+license: "GPL-3.0-or-later"
 release: "1"
 
 contents:

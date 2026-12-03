@@ -37,6 +37,9 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: '24'
+      # Older npm 11 releases rewrite the lockfile, which the check below rejects.
+      - name: Pin npm
+        run: npm install -g npm@11.17.0
       - name: Install Wails CLI
         run: |
           go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
@@ -44,6 +47,8 @@ jobs:
       # The Go build embeds frontend/dist, and the frontend imports generated bindings.
       - name: Build frontend
         run: wails3 task common:build:frontend
+      - name: Require committed module and lock files
+        run: git diff --exit-code -- go.mod go.sum frontend/package-lock.json
       - name: Test
         run: go test ./...
       - name: Build app
