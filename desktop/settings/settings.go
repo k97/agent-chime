@@ -72,7 +72,7 @@ func Load(root, agent string) (_ View, err error) {
 	if _, err := config.EnsureInitialized(context.Background(), config.InitRequest{Env: config.SnapshotEnv(), Assets: config.ValidationAssets(root), Legacy: legacy}); err != nil {
 		return View{}, err
 	}
-	v, _, _, err := read(root, agent)
+	v, _, _, err := read(config.SnapshotEnv(), root, agent)
 	return v, err
 }
 
@@ -82,7 +82,7 @@ func Peek(root, agent string) (_ View, err error) {
 	if err := checkAgent(agent); err != nil {
 		return View{}, err
 	}
-	v, _, _, err := read(root, agent)
+	v, _, _, err := read(config.SnapshotEnv(), root, agent)
 	return v, err
 }
 
@@ -105,7 +105,8 @@ func Save(root, agent, revision string, changes []Change) (_ View, err error) {
 	if err := checkAgent(agent); err != nil {
 		return View{}, err
 	}
-	v, d, cfg, err := read(root, agent)
+	env := config.SnapshotEnv()
+	v, d, cfg, err := read(env, root, agent)
 	if err != nil {
 		return View{}, err
 	}
@@ -167,9 +168,19 @@ func Save(root, agent, revision string, changes []Change) (_ View, err error) {
 		}
 		edits.Set[pointer] = c.Value
 	}
+	if err := apply(env, root, v.Path, d, edits, agent != ""); err != nil {
+		return View{}, err
+	}
+	v, _, _, err = read(env, root, agent)
+	return v, err
+}
+
+// apply writes edits to d, the file at path as read from env. profile says the
+// edits are an agent's, so setting one upgrades a schema 1 file.
+func apply(env config.EnvSnapshot, root, path string, d config.Document, edits config.Edits, profile bool) error {
 	raw := json.RawMessage(d.Bytes())
 	upgrade := config.Edits{Set: map[string]json.RawMessage{}, AllowAgents: true}
-	if agent != "" && d.SchemaVersion() == 1 && len(edits.Set) > 0 {
+	if profile && d.SchemaVersion() == 1 && len(edits.Set) > 0 {
 		upgrade.Set["/schemaVersion"] = json.RawMessage("2")
 		// Schema 1 reads a stored volume 0 as full volume; schema 2 as silence.
 		var volume float64
@@ -179,18 +190,14 @@ func Save(root, agent, revision string, changes []Change) (_ View, err error) {
 		maps.Copy(edits.Set, upgrade.Set)
 	}
 	// Ten backups, because Windows writes two per save.
-	_, err = applyEdits(context.Background(), config.EditRequest{Env: config.SnapshotEnv(), Assets: config.ValidationAssets(root), ExpectRevision: revision, Edits: edits, KeepBackups: 10})
+	_, err := applyEdits(context.Background(), config.EditRequest{Env: env, Assets: config.ValidationAssets(root), ExpectRevision: d.Revision(), Edits: edits, KeepBackups: 10})
 	var ce *config.Error
 	if errors.As(err, &ce) && ce.Code == config.ConfigInvalid {
 		if reason := refusal(root, d, upgrade); reason != "" {
-			return View{}, &shownError{reason: reason, path: v.Path, err: err}
+			return &shownError{reason: reason, path: path, err: err}
 		}
 	}
-	if err != nil {
-		return View{}, err
-	}
-	v, _, _, err = read(root, agent)
-	return v, err
+	return err
 }
 
 // refusal explains a ConfigInvalid save that the stored file causes, rather
@@ -253,9 +260,9 @@ func checkAgent(agent string) error {
 	return nil
 }
 
-func read(root, agent string) (View, config.Document, *config.Config, error) {
+func read(env config.EnvSnapshot, root, agent string) (View, config.Document, *config.Config, error) {
 	_, legacy := config.ConsumerContext(root)
-	d, _, s, err := config.ReadDocumentSelection(config.ReadRequest{Env: config.SnapshotEnv(), Assets: config.ValidationAssets(root), Legacy: legacy, ReadSnapshot: config.ReadFileSnapshot})
+	d, _, s, err := config.ReadDocumentSelection(config.ReadRequest{Env: env, Assets: config.ValidationAssets(root), Legacy: legacy, ReadSnapshot: config.ReadFileSnapshot})
 	if err != nil {
 		return View{}, d, nil, err
 	}
@@ -328,7 +335,7 @@ func members(raw json.RawMessage, key string) []json.RawMessage {
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
 		return nil
 	}
-	fold := slices.Contains([]string{"agents", "notifications", "desktop", "webhook", "statuses", "enabled", "sound", "volume", "preset", "format"}, key)
+	fold := slices.Contains([]string{"agents", "notifications", "desktop", "webhook", "statuses", "enabled", "sound", "systemSound", "volume", "preset", "format"}, key)
 	var out []json.RawMessage
 	for dec.More() {
 		t, err := dec.Token()
