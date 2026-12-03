@@ -174,7 +174,7 @@ Run these slash commands in the Claude chat, not in your system terminal:
 
 ```text
 # 1) Add marketplace
-/plugin marketplace add 777genius/agent-notifications
+/plugin marketplace add k97/agent-chime
 # 2) Install plugin
 /plugin install claude-notifications-go@claude-notifications-go
 # 3) Restart Claude
