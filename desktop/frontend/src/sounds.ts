@@ -4,6 +4,7 @@ import type {Change, View} from "../bindings/github.com/777genius/agent-notifica
 import type {SoundInfo} from "../bindings/github.com/777genius/agent-notifications/internal/sounds/models";
 import {icon, type IconName} from "./icons";
 import {debounce} from "./debounce";
+import {esc} from "./esc";
 import {packOf} from "./paths";
 import type {Ctx} from "./main";
 
@@ -42,7 +43,7 @@ export const flush = () => volumeSave.flush();
 // the user made them without seeing the outside edit.
 let screen = 0;
 
-export const esc = (s: string) => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]!);
+export {esc};
 const message = (e: unknown) => esc(e instanceof Error ? e.message : String(e));
 // Both root placeholders name the same folder, and Windows defaults use backslashes.
 // Windows paths ignore case; elsewhere case is significant.

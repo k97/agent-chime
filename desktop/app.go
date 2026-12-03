@@ -11,6 +11,7 @@ import (
 
 	"github.com/777genius/agent-notifications/desktop/engine"
 	"github.com/777genius/agent-notifications/desktop/settings"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/sounds"
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -21,8 +22,9 @@ import (
 type App struct {
 	app      *application.App
 	mu       sync.Mutex
-	installs []engine.Install // nil until the first Installs call returns
-	updates  bool             // set before the app runs: this build can update itself
+	installs []engine.Install    // nil until the first Installs call returns
+	updates  bool                // set before the app runs: this build can update itself
+	sessions *sessionquiet.Store // nil means the user's own, see store
 }
 
 var errNoEngine = errors.New("no engine found: see Preferences")

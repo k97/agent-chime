@@ -1,0 +1,140 @@
+// Run: node checks/sessions.check.ts (Node 23.6+ strips the types). Outside tsconfig: no @types/node.
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+
+// sessions.ts runs here with a fake App: the generated bindings and sounds.ts need the web view.
+const data = (js: string) => ({url: `data:text/javascript,${encodeURIComponent(js)}`, shortCircuit: true});
+registerHooks({
+    resolve(specifier, context, next) {
+        if (specifier.endsWith("/agent-notifications/desktop")) return data("export const App = globalThis.fakeApp;");
+        if (specifier === "./sounds") return data("export const box = html => `<p class=\"notice\">${html}</p>`;");
+        return next(specifier.startsWith(".") && !specifier.endsWith(".ts") ? `${specifier}.ts` : specifier, context);
+    },
+});
+const {ago, title, rowHTML} = await import("../src/sessionrows.ts");
+
+assert.equal(ago(0, 59_000), "now");
+assert.equal(ago(0, 60_000), "1 min ago");
+assert.equal(ago(0, 12 * 60_000), "12 min ago");
+assert.equal(ago(0, 3_600_000), "1 h ago");
+assert.equal(ago(0, 24 * 3_600_000), "1 d ago");
+assert.equal(ago(0, 3 * 86_400_000 + 1), "3 d ago");
+assert.equal(ago(5_000, 0), "now"); // a clock that moved back
+
+const row = {key: "abcdef0123", agent: "Claude", name: "<img src=x onerror=1>", branch: "", level: "quiet", lastSeen: 0};
+assert.ok(!rowHTML(row, 0).includes("<img"));
+assert.match(rowHTML(row, 0), /value="quiet"[^>]*checked/);
+assert.equal(rowHTML(row, 0).match(/checked/g)!.length, 1);
+assert.equal(title({...row, name: ""}), "Session abcdef");
+assert.equal(title({...row, name: "api-server", branch: "main"}), "api-server · main");
+assert.equal(title({...row, name: "api-server"}), "api-server");
+const hostile = rowHTML({key: `"><b k`, agent: "<b a", name: "n", branch: `"><b br`, level: "quiet", lastSeen: 0}, 0);
+assert.ok(!hostile.includes("<b") && !hostile.includes(`""`) && hostile.includes(`data-key="&quot;&gt;&lt;b k"`), hostile);
+const named = rowHTML({...row, name: "web", branch: "fix/login"}, 12 * 60_000);
+assert.ok(named.includes('<fieldset class="seg"><legend>Level for web · fix/login</legend>'));
+assert.equal(named.match(/name="level-abcdef0123"/g)!.length, 4);
+for (const text of ["Claude", "12 min ago", "Notify", "Sound off", "Quiet", "Mute all"]) assert.ok(named.includes(text), text);
+
+// The page, over a fake App that keeps levels as the store would.
+let stored = {default: "notify", sessions: [{...row, name: "web", level: "notify", lastSeen: Date.now()}]};
+let refuse = "", broken = "", reads = 0;
+const answer = () => structuredClone(stored);
+Object.assign(globalThis, {
+    document: {querySelectorAll: () => []},
+    fakeApp: {
+        async Sessions() { reads++; if (broken) throw new Error(broken); return answer(); },
+        async SetSessionLevel(key: string, level: string) {
+            if (refuse) throw new Error(refuse);
+            stored.sessions.find(s => s.key === key)!.level = level;
+            return answer();
+        },
+        async SetDefaultLevel(level: string) {
+            if (refuse) throw new Error(refuse);
+            stored.default = level;
+            return answer();
+        },
+    },
+});
+const page = await import("../src/sessions.ts");
+let html = "", draws = 0;
+const ctx = {render() { draws++; html = page.render(ctx); }} as any;
+const settle = () => new Promise(done => setTimeout(done, 10));
+const radio = (value: string) => ({name: "level-abcdef0123", value, dataset: {}, closest: () => ({dataset: {key: "abcdef0123"}})}) as any;
+const select = (value: string) => ({value, dataset: {act: "default-level"}, closest: () => null}) as any;
+const checked = (value: string) => new RegExp(`value="${value}" checked`).test(html);
+
+ctx.render();
+assert.match(html, /Loading sessions…/);
+page.refresh(ctx);
+await settle();
+assert.ok(checked("notify") && html.includes("web"));
+assert.ok(html.includes("<h1>Sessions</h1>") && html.includes("New sessions start as"));
+assert.match(html, /<select data-act="default-level">/);
+assert.ok(html.includes("Quiet stops “done” and “review” alerts. Questions, permission requests and errors still come through."));
+
+// Unchanged data is not drawn again, so focus and an open select survive.
+let before = draws;
+page.refresh(ctx);
+await settle();
+assert.equal(draws, before);
+stored.sessions[0].level = "quiet"; // set from chat
+page.refresh(ctx);
+await settle();
+assert.equal(draws, before + 1);
+assert.ok(checked("quiet"));
+
+// A refused save shows the error and redraws the true value, although the data did not change.
+refuse = "<disk> full";
+before = reads;
+html = ""; // the radio on screen now shows a choice that was never saved
+page.change(ctx, radio("mute_all"), "change");
+await settle();
+assert.ok(checked("quiet") && !checked("mute_all"), html);
+assert.ok(html.includes("Could not confirm") && html.includes("&lt;disk&gt; full") && reads > before);
+page.refresh(ctx); // the error outlives the next poll
+await settle();
+assert.ok(page.render(ctx).includes("Could not confirm"));
+html = "";
+page.change(ctx, select("mute_all"), "change");
+await settle();
+assert.match(html, /<option value="notify" selected>/);
+assert.ok(html.includes("Could not confirm"));
+
+// A save that works clears the error; "input" events from the same controls save nothing.
+refuse = "";
+page.change(ctx, select("sound_off"), "input");
+await settle();
+assert.equal(stored.default, "notify");
+page.change(ctx, select("sound_off"), "change");
+await settle();
+assert.match(html, /<option value="sound_off" selected>/);
+page.change(ctx, radio("mute_all"), "change");
+await settle();
+assert.ok(checked("mute_all") && !html.includes("Could not confirm"));
+
+// A poll started before a save must not draw over it afterwards, even if its reply is slow.
+const real = (globalThis as any).fakeApp.Sessions;
+let release: any;
+(globalThis as any).fakeApp.Sessions = async () => { const old = answer(); await new Promise(r => release = r); return old; };
+page.refresh(ctx);
+page.change(ctx, radio("notify"), "change");
+await settle();
+(globalThis as any).fakeApp.Sessions = real;
+release();
+await settle();
+assert.ok(checked("notify"));
+
+// A failed read shows no levels as if they were current, and offers a retry.
+broken = "no access";
+page.refresh(ctx);
+await settle();
+assert.ok(html.includes("no access") && html.includes('data-act="reload"') && !html.includes('type="radio"'));
+broken = "";
+page.click(ctx, {dataset: {act: "reload"}} as any);
+await settle();
+assert.ok(html.includes('type="radio"') && !html.includes("no access"));
+
+stored = {default: "notify", sessions: []};
+page.refresh(ctx);
+await settle();
+assert.ok(html.includes("No sessions yet. A session appears after its first alert, or once you set its level from chat."));

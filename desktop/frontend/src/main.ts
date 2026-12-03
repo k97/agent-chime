@@ -4,6 +4,7 @@ import {App} from "../bindings/github.com/777genius/agent-notifications/desktop"
 import {type Install} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
 import {icon} from "./icons";
 import * as sounds from "./sounds";
+import * as sessions from "./sessions";
 import * as setup from "./setup";
 import * as about from "./about";
 
@@ -20,7 +21,7 @@ export interface Ctx {
 // WebView2 has no native switch; size its checkboxes instead.
 document.documentElement.classList.toggle("no-switch", !("switch" in HTMLInputElement.prototype));
 
-const views = {sounds, setup, about};
+const views = {sounds, sessions, setup, about};
 type ViewName = keyof typeof views;
 const nav = document.querySelector("nav")!, main = document.querySelector("main")!;
 
@@ -94,10 +95,10 @@ function rescueDrag(bar: Element) {
 
 nav.id = "nav";
 nav.innerHTML = `<button class="side" data-act="sidebar" aria-label="Sidebar" aria-controls="nav">${icon("panel-left-linear")}</button>
-    ${navItem("sounds", "Sounds", "bell")}${navItem("setup", "Preferences", "settings")}${navItem("about", "About", "info-circle")}
+    ${navItem("sounds", "Sounds", "bell")}${navItem("sessions", "Sessions", "chat-round-line")}${navItem("setup", "Preferences", "settings")}${navItem("about", "About", "info-circle")}
     <div class="foot small subtle"><button class="status" data-act="engine" id="engine-line"></button></div>`;
 
-function navItem(view: ViewName, label: string, glyph: "bell" | "settings" | "info-circle") {
+function navItem(view: ViewName, label: string, glyph: "bell" | "chat-round-line" | "settings" | "info-circle") {
     return `<button data-view="${view}" aria-label="${label}">${icon(`${glyph}-linear`, "i off")}${icon(`${glyph}-bold`, "i on")}<span class="label">${label}</span></button>`;
 }
 
@@ -158,6 +159,7 @@ nav.addEventListener("click", e => {
     current = engine ? "setup" : b!.dataset.view as ViewName;
     ctx.remember("view", current);
     render();
+    reloadSessions();
     if (engine) main.querySelector<HTMLElement>("#engine-banner")!.focus(); // also scrolls it into view
 });
 main.addEventListener("click", e => {
@@ -175,7 +177,15 @@ for (const type of ["change", "input", "focusout", "keydown"]) main.addEventList
 addEventListener("pagehide", sounds.flush);
 document.addEventListener("visibilitychange", () => document.hidden && sounds.flush());
 
+// Sessions change behind the app's back: read them again on open, on focus and every 5 s while shown.
+function reloadSessions() {
+    if (current === "sessions") sessions.refresh(ctx);
+}
+addEventListener("focus", reloadSessions);
+setInterval(() => document.hidden || reloadSessions(), 5000);
+
 render();
+reloadSessions();
 check(); // the window is drawn first: probing the engines can take seconds
 
 if (import.meta.env.VITE_AGENTATION === "1") void import("./agentation");
