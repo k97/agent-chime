@@ -22,7 +22,8 @@ async function fixture(t, reply, session = "native-session") {
   const descriptor = { schema_version: 1, bootstrap_version: 1, active_path: join(root, "active"), package_root: join(root, "active"), data_root: join(root, "data"), canonical_tree_digest: "sha256:" + "2".repeat(64) };
   const revision = { projection_digest: "sha256:" + "1".repeat(64), canonical_digest: descriptor.canonical_tree_digest, bootstrap_version: 1, binding_id: "binding", runtime_root: join(root, "runtime"), primary_sha256: primaryHash };
   const locator = "agent-notify-" + "a".repeat(64) + ".json";
-  writeFileSync(join(root, "data/pi-runtime.json"), JSON.stringify({ schema_version: 1, locator, executable, primary_sha256: primaryHash, loaded_revision: revision }));
+  const publish = loaded => writeFileSync(join(root, "data/pi-runtime.json"), JSON.stringify({ schema_version: 1, locator, executable, primary_sha256: primaryHash, loaded_revision: loaded }));
+  publish(revision);
   writeFileSync(join(root, "data", locator), JSON.stringify({ version: 1, integration: "pi", bindingID: "binding", dataRoot: descriptor.data_root, runtimeRoot: revision.runtime_root, primary: "bin/" + executable.split(/[\\/]/).at(-1) }));
   const invoked = join(root, "invoked.json");
   writeFileSync(join(root, "project/pi-quiet"), `import { writeFileSync } from 'node:fs';
@@ -34,7 +35,7 @@ async function fixture(t, reply, session = "native-session") {
   extension.default({ on() {}, registerTool(tool) { tools.push(tool); } }, descriptor);
   const context = { mode: "tui", cwd: join(root, "project"), sessionManager: { getSessionId: () => session } };
   const run = level => tools[0].execute("call", { level }, undefined, undefined, context);
-  return { extension, descriptor, tools, run, selector: join(descriptor.data_root, locator), invocation: () => JSON.parse(readFileSync(invoked, "utf8")), invoked };
+  return { extension, descriptor, revision, publish, tools, run, selector: join(descriptor.data_root, locator), invocation: () => JSON.parse(readFileSync(invoked, "utf8")), invoked };
 }
 
 test("registers set_session_quiet with the shared levels and description", async t => {
@@ -61,7 +62,7 @@ test("execution spawns the installed engine with the native session", async t =>
   assert.match(result.content[0].text, /applied.*quiet/iu);
   const { frame, argv, parent } = f.invocation();
   assert.deepEqual(argv, ["--binding", f.selector]);
-  assert.deepEqual(frame, { piPid: process.pid, sessionId: "native-session", level: "quiet" });
+  assert.deepEqual(frame, { piPid: process.pid, sessionId: "native-session", level: "quiet", loaded_revision: f.revision });
   assert.equal(parent, process.pid);
 });
 
@@ -70,6 +71,13 @@ test("a rejected or unreadable reply reaches the model as not applied", async t 
     const f = await fixture(t, reply);
     await assert.rejects(f.run("mute_all"), new RegExp(`^Error: Not applied: ${reason}\\.`, "u"));
   }
+});
+
+test("an extension loaded before an update still names the revision it loaded", async t => {
+  const f = await fixture(t, '{"status":"rejected","reason":"authority_denied"}');
+  f.publish({ ...f.revision, projection_digest: "sha256:" + "9".repeat(64) });
+  await assert.rejects(f.run("quiet"), /Not applied: authority_denied\./u);
+  assert.deepEqual(f.invocation().frame.loaded_revision, f.revision);
 });
 
 test("a missing session ID spawns nothing", async t => {

@@ -219,6 +219,6 @@ function setQuiet(runtime: Runtime, ctx: ExtensionContext, level: string, signal
       resolve("unavailable");
     });
     child.stdin?.on("error", () => { /* the callback reports a child that closed early */ });
-    child.stdin?.end(JSON.stringify({ piPid: process.pid, sessionId: session, level }) + "\n");
+    child.stdin?.end(JSON.stringify({ piPid: process.pid, sessionId: session, level, loaded_revision: runtime.loaded_revision }) + "\n");
   });
 }
