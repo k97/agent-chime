@@ -187,6 +187,11 @@ func (s *Service) Notify(ctx context.Context, p Payload, o origin.Context, deadl
 		out.Reason = "disabled"
 		return out
 	}
+	if policy.SessionQuiet {
+		out.Status = "suppressed"
+		out.Reason = "session_quiet"
+		return out
+	}
 	if o.Locality == origin.Remote || o.Interface == origin.Headless {
 		out.Reason = "local_gui_unavailable"
 		return out

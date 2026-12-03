@@ -25,6 +25,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/agentnotify/sharedrpc"
 	"github.com/777genius/agent-notifications/internal/agentnotify/sharedstate"
 	"github.com/777genius/agent-notifications/internal/installruntime"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 )
 
 // This checks startup/status scalability, not native delivery throughput. The
@@ -166,6 +167,43 @@ func TestPortableSharedDaemonLifecycle(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// The bridge applies the level itself, under the binding's control root that
+// hooks and the daemon read.
+func TestPortableSharedBridgeSetsSessionQuiet(t *testing.T) {
+	executable := managedFixtureExecutable(t)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	f := newPortableSharedFixture(t, ctx, executable)
+	c, err := f.startBridge(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := c.close(); err != nil {
+			t.Error(err)
+		}
+	}()
+	if err := c.initialize(); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := c.exchange("tools/call", map[string]any{"name": "set_session_quiet", "arguments": map[string]any{"level": "quiet"}, "_meta": map[string]any{"sessionId": "S"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var result struct {
+		IsError           bool `json:"isError"`
+		StructuredContent struct {
+			Status string `json:"status"`
+		} `json:"structuredContent"`
+	}
+	if json.Unmarshal(raw, &result) != nil || result.IsError || result.StructuredContent.Status != "applied" {
+		t.Fatalf("unexpected quiet result: %s", raw)
+	}
+	if got := sessionquiet.New(f.binding.ControlRoot).Level("codex", "S"); got != sessionquiet.Quiet {
+		t.Fatalf("stored level = %q", got)
 	}
 }
 
@@ -422,14 +460,14 @@ func (c *portableSharedBridge) initialize() error {
 		return err
 	}
 	var listed struct{ Tools []struct{ Name string } }
-	if json.Unmarshal(raw, &listed) != nil || len(listed.Tools) != 2 {
+	if json.Unmarshal(raw, &listed) != nil || len(listed.Tools) != 3 {
 		return fmt.Errorf("unexpected tool listing: %s", raw)
 	}
 	found := map[string]bool{}
 	for _, tool := range listed.Tools {
 		found[tool.Name] = true
 	}
-	if !found["notify"] || !found["notification_status"] {
+	if !found["notify"] || !found["notification_status"] || !found["set_session_quiet"] {
 		return fmt.Errorf("missing notification tools")
 	}
 	return nil

@@ -21,6 +21,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/notification"
 	"github.com/777genius/agent-notifications/internal/notifier"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 )
 
 var errSharedUnavailable = errors.New("shared_service_unavailable")
@@ -35,11 +36,13 @@ func agentPortableBridge(ctx context.Context, data, name string, options notifyr
 	if boot == nil {
 		boot = notifier.SystemBootClock{}
 	}
-	client := sharedrpc.Client{Dial: func(call context.Context) (net.Conn, error) {
+	// Quiet levels are local files: the bridge sets them without the daemon and
+	// reads them to decide what a call tells it.
+	client := sharedrpc.Client{Quiet: sessionquiet.New(discovery.Binding.ControlRoot), Dial: func(call context.Context) (net.Conn, error) {
 		return connectSharedDaemon(call, data, name)
 	}}
 	return agentNotifyExecutePorts(ctx, "mcp-server", []string{"--integration", string(discovery.Binding.Integration)}, options,
-		&agentMCPPorts{Backend: client, Status: client, Clock: notifyruntime.Clock{Boot: boot}})
+		&agentMCPPorts{Backend: client, Status: client, Clock: notifyruntime.Clock{Boot: boot}, Quiet: client.Quiet})
 }
 
 func bindingState(data, name, sha string) (*sharedstate.Store, error) {
