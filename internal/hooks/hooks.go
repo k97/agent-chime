@@ -17,6 +17,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/logging"
 	"github.com/777genius/agent-notifications/internal/notifier"
 	"github.com/777genius/agent-notifications/internal/platform"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/state"
 	"github.com/777genius/agent-notifications/internal/teamstate"
 	"github.com/777genius/agent-notifications/internal/webhook"
@@ -72,6 +73,8 @@ type Handler struct {
 	product       Product
 	source        EventSource
 	terminalFocus notifier.SendOption // request-local verified Qoder action, nil if unqualified
+	// sessions holds per-session quiet levels; nil delivers as configured.
+	sessions *sessionquiet.Store
 	// codexEnricher is the DIP seam for Codex turn classification; nil
 	// selects the built-in payload heuristic. See CodexTurnEnricher.
 	codexEnricher CodexTurnEnricher
@@ -135,6 +138,7 @@ func newHandlerWithConfig(pluginRoot string, cfg *config.Config, product Product
 		teamStateMgr: teamstate.NewManager(""),
 		notifierSvc:  notifier.New(cfg),
 		webhookSvc:   webhook.New(cfg),
+		sessions:     sessionquiet.Open(),
 		pluginRoot:   pluginRoot,
 		product:      product,
 		source:       source,
