@@ -1,6 +1,7 @@
 package audio
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,7 +21,7 @@ func TestSoundPacksDecodeAndAreCredited(t *testing.T) {
 	}
 	cues := 0
 	for _, path := range paths {
-		if filepath.Base(path) == "LICENSE" {
+		if base := filepath.Base(path); base == "LICENSE" || strings.HasPrefix(base, ".") {
 			continue
 		}
 		cues++
@@ -43,5 +44,36 @@ func TestSoundPacksDecodeAndAreCredited(t *testing.T) {
 	}
 	if rows := strings.Count(string(credits), "\n| `"); cues == 0 || rows != cues {
 		t.Errorf("CREDITS.md rows = %d, cue files = %d", rows, cues)
+	}
+}
+
+// The built-in names are stored in user settings; their bytes come from a credited pack.
+func TestBuiltInSoundsAreCreditedPackCopies(t *testing.T) {
+	root := filepath.Join("..", "..", "sounds")
+	credits, err := os.ReadFile(filepath.Join(root, "packs", "CREDITS.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, source := range map[string]string{
+		"task-complete.mp3":   "complete.mp3",
+		"review-complete.mp3": "success.mp3",
+		"question.mp3":        "mention.mp3",
+		"plan-ready.mp3":      "checkpoint.mp3",
+		"error.mp3":           "error.mp3",
+	} {
+		got, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		want, err := os.ReadFile(filepath.Join(root, "packs", "uisfx-minimal", source))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(got, want) {
+			t.Errorf("%s: not a copy of uisfx-minimal/%s", name, source)
+		}
+		if row := "| sounds/" + name + " | `uisfx-minimal/" + source + "` |"; !strings.Contains(string(credits), row) {
+			t.Errorf("%s: no mapping row in CREDITS.md", name)
+		}
 	}
 }
