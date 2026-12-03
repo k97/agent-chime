@@ -117,6 +117,8 @@ func main() {
 		runWindowsHooks(os.Args[2:])
 	case "setup-codex":
 		runSetupCodex(os.Args[2:])
+	case "test-notification":
+		os.Exit(runSample(os.Args[2:], os.Stdout, os.Stderr, sendSample))
 	case "version", "--version", "-v":
 		fmt.Printf("%s v%s\n", invocationName(), version)
 	case "help", "--help", "-h":
@@ -229,6 +231,7 @@ func printUsage() {
 	fmt.Println("  agent-notifications portable-install [--help]")
 	fmt.Println("  agent-notifications portable-remove [--help]")
 	fmt.Println("  agent-notifications setup-codex --plugin-root <bundle>")
+	fmt.Println("  agent-notifications test-notification --probe | --agent claude|codex --status <event>")
 	fmt.Println("  agent-notifications help")
 	fmt.Println()
 	fmt.Println("Commands:")
@@ -251,6 +254,8 @@ func printUsage() {
 	fmt.Println("  setup-products          Select Claude/Codex/OpenCode/Gemini/Qoder through the setup terminal")
 	fmt.Println("  setup-notifications     Direct MCP configure/status and setup-notifications wizard")
 	fmt.Println("  config                  Shared configuration path/inspect/init/edit/preflight-update")
+	fmt.Println("  test-notification       Send one test desktop notification with an agent's settings")
+	fmt.Println("                          Exit 0 sent, 1 failed, 2 usage, 3 desktop notifications off")
 	fmt.Println("  version                 Show version information")
 	fmt.Println("  licenses                Print terminal dependency copyright and license notices")
 	fmt.Println("  help                    Show this help message")
