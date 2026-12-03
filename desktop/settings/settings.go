@@ -56,7 +56,8 @@ func Events(agent string) []string {
 
 // Load creates the settings file when absent (refusing to shadow unimported
 // bundle settings) and returns the view for agent ("" for all agents).
-func Load(root, agent string) (View, error) {
+func Load(root, agent string) (_ View, err error) {
+	defer func() { err = readable(err) }()
 	if err := checkAgent(agent); err != nil {
 		return View{}, err
 	}
@@ -70,7 +71,8 @@ func Load(root, agent string) (View, error) {
 
 // Save applies changes to the file read at revision and returns the new view.
 // A stale revision fails with config.ConfigConflict and writes nothing.
-func Save(root, agent, revision string, changes []Change) (View, error) {
+func Save(root, agent, revision string, changes []Change) (_ View, err error) {
+	defer func() { err = readable(err) }()
 	if err := checkAgent(agent); err != nil {
 		return View{}, err
 	}
@@ -104,12 +106,12 @@ func Save(root, agent, revision string, changes []Change) (View, error) {
 			continue
 		}
 		if c.Status == "" && c.Field == "volume" {
-			var volume float64
-			if err := json.Unmarshal(c.Value, &volume); err != nil {
-				return View{}, fmt.Errorf("volume must be a number: %w", err)
+			var volume *float64 // null must not read as 0%
+			if json.Unmarshal(c.Value, &volume) != nil || volume == nil {
+				return View{}, fmt.Errorf("volume must be a number, got %s", c.Value)
 			}
 			sound := prefix + "/notifications/desktop/sound"
-			if volume == 0 { // D11: 0% turns sound off and keeps the stored volume
+			if *volume == 0 { // D11: 0% turns sound off and keeps the stored volume
 				edits.Set[sound] = json.RawMessage("false")
 				continue
 			}
@@ -141,6 +143,16 @@ func Save(root, agent, revision string, changes []Change) (View, error) {
 	}
 	v, _, err = read(root, agent)
 	return v, err
+}
+
+// readable puts the raw path first: config.Error quotes it with %q, which
+// doubles every backslash in a Windows path. errors.As still reaches it.
+func readable(err error) error {
+	var ce *config.Error
+	if errors.As(err, &ce) && ce.Path != "" {
+		return fmt.Errorf("%s: %w", ce.Path, err)
+	}
+	return err
 }
 
 func checkAgent(agent string) error {

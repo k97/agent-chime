@@ -17,7 +17,9 @@ import (
 // setup isolates the test and returns the canonical settings path.
 func setup(t *testing.T) string {
 	t.Helper()
-	testenv.Set(t, t.TempDir())
+	// A backslash in the home path makes %q-quoted paths differ from the raw path
+	// on every OS, as Windows paths always do.
+	testenv.Set(t, filepath.Join(t.TempDir(), `chime\home`))
 	s, err := config.Resolve(config.SnapshotEnv())
 	if err != nil {
 		t.Fatal(err)
@@ -232,6 +234,7 @@ func TestInvalidFile(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), path) {
 		t.Fatalf("want error naming %s, got %v", path, err)
 	}
+	wantCode(t, err, config.ConfigInvalid)
 	if string(readFile(t, path)) != `{"notifications":` {
 		t.Fatal("file rewritten")
 	}
@@ -277,8 +280,13 @@ func TestVolumeAboveZeroTurnsSoundOn(t *testing.T) {
 	if !v.SoundEnabled || v.Volume != 0.4 {
 		t.Fatalf("view %+v", v)
 	}
-	if _, err := Save("", "", v.Revision, []Change{set("", "volume", `"loud"`)}); err == nil {
-		t.Fatal("non-numeric volume accepted")
+	for _, bad := range []string{`"loud"`, `null`, ``} {
+		if _, err := Save("", "", v.Revision, []Change{set("", "volume", bad)}); err == nil {
+			t.Fatalf("volume %q accepted", bad)
+		}
+	}
+	if after := load(t, "", ""); !after.SoundEnabled || after.Volume != 0.4 {
+		t.Fatalf("refused volume changed settings: %+v", after)
 	}
 }
 
