@@ -42,7 +42,7 @@ enum PreparedNotificationSound {
         hash.update(data: data)
         hash.update(data: Data("pcm16-v1:\(volume == 0 ? 0 : volume.bitPattern)".utf8))
         let digest = hash.finalize().map { String(format: "%02x", $0) }.joined()
-        let outputURL = destinationDirectory.appendingPathComponent("agent-notifications-\(digest).caf")
+        let outputURL = destinationDirectory.appendingPathComponent("agent-chime-\(digest).caf")
         if FileManager.default.fileExists(atPath: outputURL.path) {
             try validateCached(outputURL)
             return outputURL

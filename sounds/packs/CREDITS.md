@@ -1,7 +1,7 @@
 # Sound pack credits
 
-Optional notification cues copied from three open-source projects. The five sounds
-in `sounds/` itself are not covered by this file.
+Optional notification cues copied from three open-source projects, and the sources
+of the five built-in sounds in `sounds/`.
 
 "Suggested use" was chosen from each file's name and length. It is a hint, not a setting.
 "Change" describes what this repository did to the file. Source links are pinned to a commit.
@@ -29,6 +29,19 @@ in `sounds/` itself are not covered by this file.
 | `akx-notifications/Taptap.wav` | permission | Aarni Koskela (akx) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [Taptap.wav](https://github.com/akx/Notifications/blob/db184d33834a94028b6600d155d312ce7b704e8d/WAV/Taptap.wav) | None |
 | `akx-notifications/Glisten.wav` | plan | Aarni Koskela (akx) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [Glisten.wav](https://github.com/akx/Notifications/blob/db184d33834a94028b6600d155d312ce7b704e8d/WAV/Glisten.wav) | None |
 | `akx-notifications/Whistleronic-Down.wav` | error | Aarni Koskela (akx) | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | [Whistleronic-Down.wav](https://github.com/akx/Notifications/blob/db184d33834a94028b6600d155d312ce7b704e8d/WAV/Whistleronic-Down.wav) | None |
+
+## Built-in sounds
+
+Each built-in sound is an unchanged copy of a UI SFX "minimal" cue (CC0 1.0, credited
+above). The built-in file names are kept so that saved settings keep working.
+
+| Built-in file | Copy of |
+| --- | --- |
+| sounds/task-complete.mp3 | `uisfx-minimal/complete.mp3` |
+| sounds/review-complete.mp3 | `uisfx-minimal/success.mp3` |
+| sounds/question.mp3 | `uisfx-minimal/mention.mp3` |
+| sounds/plan-ready.mp3 | `uisfx-minimal/checkpoint.mp3` |
+| sounds/error.mp3 | `uisfx-minimal/error.mp3` |
 
 ## Original sources
 

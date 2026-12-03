@@ -5,7 +5,7 @@
     <key>CFBundleExecutable</key>
     <string>agent-chime</string>
     <key>CFBundleIdentifier</key>
-    <string>io.github.k97.agentchime</string>
+    <string>io.github.k97.agent-chime</string>
     <key>CFBundleName</key>
     <string>Agent Chime</string>
     <key>CFBundleDisplayName</key>

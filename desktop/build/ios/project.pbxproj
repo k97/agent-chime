@@ -180,7 +180,7 @@
 					"$(inherited)",
 					"-ObjC",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "io.github.k97.agentchime";
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.k97.agent-chime";
 				PRODUCT_NAME = "Agent Chime";
 				CODE_SIGNING_ALLOWED = NO;
 				SDKROOT = iphoneos;
@@ -196,7 +196,7 @@
 					"$(inherited)",
 					"-ObjC",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = "io.github.k97.agentchime";
+				PRODUCT_BUNDLE_IDENTIFIER = "io.github.k97.agent-chime";
 				PRODUCT_NAME = "Agent Chime";
 				CODE_SIGNING_ALLOWED = NO;
 				SDKROOT = iphoneos;

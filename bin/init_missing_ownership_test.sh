@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Run the real /init Bash block with an inert bundled installer.
+# curl and wget stubs fail the test if init tries to download.
 # No network, user profile, desktop notification, or MCP registration.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/test-env.sh"
 test_env_enter "$0" "$@"
@@ -22,6 +23,11 @@ fi
 exit 0
 INSTALL
 chmod +x "$sandbox/mock-installer"
+mkdir -p "$sandbox/mock"
+for tool in curl wget; do
+  printf '#!/bin/bash\necho "%s $*" >> "%s"\nexit 97\n' "$tool" "$sandbox/downloads" > "$sandbox/mock/$tool"
+  chmod +x "$sandbox/mock/$tool"
+done
 
 for scenario in missing present creates malformed symlink relative; do
   dir="$sandbox/$scenario"
@@ -51,7 +57,8 @@ RUNTIME
     fi
   fi
   result=0
-  bash "$sandbox/init.sh" > "$dir/log" 2>&1 || result=$?
+  PATH="$sandbox/mock:$PATH" bash "$sandbox/init.sh" > "$dir/log" 2>&1 || result=$?
+  [ ! -e "$sandbox/downloads" ] || { echo "$scenario: init tried to download" >&2; cat "$sandbox/downloads" >&2; exit 1; }
   case "$scenario" in
     missing)
       [ "$result" -ne 0 ] || { echo 'missing ledger reported init success' >&2; exit 1; }
