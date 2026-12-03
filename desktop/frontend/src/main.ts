@@ -2,7 +2,7 @@ import "./style.css";
 import {Window} from "@wailsio/runtime";
 import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
 import {type Install, type Observer} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
-import {icon} from "./icons";
+import {icon, type IconName} from "./icons";
 import * as sounds from "./sounds";
 import * as sessions from "./sessions";
 import * as setup from "./setup";
@@ -99,11 +99,12 @@ function rescueDrag(bar: Element) {
 
 nav.id = "nav";
 nav.innerHTML = `<button class="side" data-act="sidebar" aria-label="Sidebar" aria-controls="nav">${icon("panel-left-linear")}</button>
-    ${navItem("sounds", "Sounds", "bell")}${navItem("sessions", "Sessions", "chat-round-line")}${navItem("setup", "Preferences", "settings")}${navItem("about", "About", "info-circle")}
+    ${navItem("sounds", "Sounds", "bell-linear", "bell-bold")}${navItem("sessions", "Sessions", "session-prompt")}${navItem("setup", "Preferences", "settings-linear", "settings-bold")}${navItem("about", "About", "info-circle-linear", "info-circle-bold")}
     <div class="foot small subtle"><button class="status" data-act="engine" id="engine-line"></button></div>`;
 
-function navItem(view: ViewName, label: string, glyph: "bell" | "chat-round-line" | "settings" | "info-circle") {
-    return `<button data-view="${view}" aria-label="${label}">${icon(`${glyph}-linear`, "i off")}${icon(`${glyph}-bold`, "i on")}<span class="label">${label}</span></button>`;
+// An icon with no bold form is the same selected or not.
+function navItem(view: ViewName, label: string, off: IconName, on = off) {
+    return `<button data-view="${view}" aria-label="${label}">${icon(off, "i off")}${icon(on, "i on")}<span class="label">${label}</span></button>`;
 }
 
 // The sidebar is full (icons and labels) or an icon rail; below 720 px CSS forces the rail.

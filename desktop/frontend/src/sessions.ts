@@ -1,19 +1,22 @@
 import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
 import {esc} from "./esc";
-import {icon} from "./icons";
+import {icon, type IconName} from "./icons";
 import {box} from "./sounds";
+import {mcpHTML} from "./mcpinfo";
 import {ago, levels, rowHTML, type Row} from "./sessionrows";
 import type {Ctx} from "./main";
 
 type View = {default: string; sessions: Row[] | null};
 let view: View | null = null, loadError = "", saveError = "";
+let tab = "active"; // or "mcp"
 let drawn = ""; // what is on screen
 let queue = Promise.resolve(), polling = false; // reads and saves run one at a time, so an old read never lands last
 
 const message = (e: unknown) => esc(e instanceof Error ? e.message : String(e));
 // A step that throws must not stop the steps queued after it.
 const enqueue = (step: () => Promise<void>) => { queue = queue.then(step).catch(console.error); };
-const state = () => JSON.stringify([view, loadError, saveError]);
+// The MCP tab is static, so a poll never redraws it under a reader.
+const state = () => JSON.stringify(tab === "mcp" ? [tab] : [tab, view, loadError, saveError]);
 
 async function load() {
     try {
@@ -65,9 +68,19 @@ function list(rows: Row[]) {
     return `<div class="group"><ul class="rows">${rows.map(r => rowHTML(r, now)).join("")}</ul></div>`;
 }
 
+const tabChoices: [value: string, label: string, glyph: IconName][] = [["active", "Active sessions", "session-prompt"], ["mcp", "MCP server", "mcp-logo"]];
+
+function tabs() {
+    const choices = tabChoices.map(([value, label, glyph]) =>
+        `<label><input type="radio" name="sessions-tab" value="${value}" ${value === tab ? "checked" : ""}>${icon(glyph)}${label}</label>`).join("");
+    return `<fieldset class="seg"><legend>Sessions view</legend>${choices}</fieldset>`;
+}
+
 export function render(_ctx: Ctx): string {
     drawn = state();
-    const head = `<div class="head"><h1>Sessions</h1>${view ? startAs(view.default) : ""}</div>
+    const top = `<div class="head"><h1>Sessions</h1>${tabs()}</div>`;
+    if (tab === "mcp") return top + mcpHTML();
+    const head = `${top}${view ? startAs(view.default) : ""}
       <div aria-live="polite">${saveError ? box(saveError, true) : ""}${loadError ? box(loadError, true) : ""}</div>`;
     if (loadError) return head + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
     if (!view) return head + `<p class="subtle" role="status">Loading sessions…</p>`;
@@ -83,6 +96,10 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
 
 export function change(ctx: Ctx, t: HTMLInputElement, type: string) {
     if (type !== "change") return;
+    if (t.name === "sessions-tab") { // no data-act: render() puts focus back by name and value
+        tab = t.value;
+        return ctx.render();
+    }
     if (t.dataset.act === "default-level") return save(ctx, () => App.SetDefaultLevel(t.value));
     const key = t.closest<HTMLElement>("[data-key]")?.dataset.key;
     if (key) save(ctx, () => App.SetSessionLevel(key, t.value));

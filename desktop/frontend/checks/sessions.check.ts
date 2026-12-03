@@ -140,13 +140,32 @@ assert.ok(checked("notify"));
 broken = "no access";
 page.refresh(ctx);
 await settle();
-assert.ok(html.includes("no access") && html.includes('data-act="reload"') && !html.includes('type="radio"'));
+assert.ok(html.includes("no access") && html.includes('data-act="reload"') && !html.includes('name="level-'));
 broken = "";
 page.click(ctx, {dataset: {act: "reload"}} as any);
 await settle();
-assert.ok(html.includes('type="radio"') && !html.includes("no access"));
+assert.ok(html.includes('name="level-') && !html.includes("no access"));
 
 stored = {default: "notify", sessions: []};
 page.refresh(ctx);
 await settle();
 assert.ok(html.includes("No sessions yet. A session appears after its first alert, or once you set its level from chat."));
+
+// The MCP server tab: chosen by radio, kept across polls, and shown even when sessions cannot be read.
+assert.match(html, /name="sessions-tab" value="active" checked/);
+page.change(ctx, {name: "sessions-tab", value: "mcp", dataset: {}, closest: () => null} as any, "change");
+assert.match(html, /name="sessions-tab" value="mcp" checked/);
+assert.ok(html.includes("<legend>Sessions view</legend>"));
+assert.equal(html.match(/name="sessions-tab"[^>]*><svg /g)!.length, 2); // each tab has its icon; tsc checks the keys
+for (const text of ["<h2>Tools</h2>", "<h2>Quiet levels</h2>", ">set_session_quiet<", ">notify<", ">notification_status<", "Change those on the Sounds page."]) assert.ok(html.includes(text), text);
+for (const label of ["Notify", "Sound off", "Quiet", "Mute all"]) assert.match(html, new RegExp(`<dt>${label}</dt><dd>[A-Z]`));
+assert.ok(!html.includes('data-act="default-level"') && !html.includes("No sessions yet"));
+before = draws;
+broken = "no access";
+page.refresh(ctx);
+await settle();
+assert.equal(draws, before);
+ctx.render();
+assert.ok(html.includes("<h2>Tools</h2>") && !html.includes("no access"));
+page.change(ctx, {name: "sessions-tab", value: "active", dataset: {}, closest: () => null} as any, "change");
+assert.ok(html.includes("no access") && html.includes('name="sessions-tab" value="mcp"'));

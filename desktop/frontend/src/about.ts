@@ -30,8 +30,8 @@ export function render(): string {
       <h2>Credits</h2>
       <div class="group">
         ${line("Engine", `Built on ${link("https://github.com/777genius/agent-notifications", "agent-notifications")} by 777genius. GPL-3.0-or-later.`)}
-        ${line("Icons", `${link("https://icon-sets.iconify.design/solar/", "Solar")} by 480 Design, ${link("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0")}. ${link("https://github.com/box-icons/boxicons-core", "Boxicons")}, MIT.`)}
-        ${line("Agent logos", `${link("https://github.com/lobehub/lobe-icons", "LobeHub icons")}, MIT. Claude Code and Codex are trademarks of their owners.`)}
+        ${line("Icons", `${link("https://icon-sets.iconify.design/solar/", "Solar")} by 480 Design, ${link("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0")}. ${link("https://github.com/box-icons/boxicons-core", "Boxicons")}, MIT. ${link("https://github.com/carbon-design-system/carbon", "Carbon")} by IBM, Apache-2.0.`)}
+        ${line("Agent logos", `${link("https://github.com/lobehub/lobe-icons", "LobeHub icons")}, MIT. ${link("https://commons.wikimedia.org/wiki/File:Model_Context_Protocol_logo.svg", "MCP logo")}, MIT. Names and logos are trademarks of their owners.`)}
         ${line("Sounds", `Chimes by Aarni Koskela, ${link("https://creativecommons.org/licenses/by/3.0/", "CC BY 3.0")}. Interface sounds by Kenney and Minimal sounds by Yuki Capital (UI SFX), CC0 1.0.`)}
       </div>`;
 }

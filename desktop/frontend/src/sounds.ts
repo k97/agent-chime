@@ -22,7 +22,7 @@ const events: [string, string, IconName][] = [
     ["api_error_overloaded", "API overloaded", "cloud-linear"],
 ];
 const agents: Record<string, string> = {"": "All", claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI"};
-const agentIcons: Record<string, IconName> = {"": "boxicons-grid-circle", claude: "claude-code-logo", codex: "codex-logo", opencode: "bell-linear", cursor: "bell-linear"};
+const agentIcons: Record<string, IconName> = {"": "boxicons-grid-circle", claude: "claude-code-logo", codex: "codex-logo", opencode: "opencode-logo", cursor: "cursor-logo"};
 // Agents that only report events: their tabs are drawn and saved by cues.ts.
 const observed = (a: string | null) => a === "opencode" || a === "cursor";
 
