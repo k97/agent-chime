@@ -1,0 +1,11 @@
+{
+  "agent-chime": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "sh '/ABSOLUTE/PATH/TO/capture.sh' '/ABSOLUTE/PATH/TO/captures' antigravity-stop '{}'",
+        "timeout": 10
+      }
+    ]
+  }
+}
