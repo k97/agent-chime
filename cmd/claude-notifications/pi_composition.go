@@ -28,15 +28,11 @@ func resolveInstalledPiConsumer(ctx context.Context, selector string, facts piso
 		Cache:    &observation.RecentCache{Root: gate.Binding.DataRoot, Clock: clock},
 		Sessions: sessionquiet.New(gate.Binding.ControlRoot),
 		Desktop: func(ctx context.Context, request pievent.DesktopRequest) error {
-			opts := []notifier.SendOption{
+			return notifier.New(cfg).SendDesktopContext(ctx, request.Status, request.Body, request.SessionID, request.CWD,
 				notifier.WithInstalledRuntime(assets.RuntimeRoot, assets.NativeHelper),
 				notifier.WithHookPresentation(notifier.HookPresentation{SessionName: "Pi", Folder: filepath.Base(request.CWD), Body: request.Body}),
 				notifier.WithTemplateData(piTemplateData(ctx, cfg, request)),
-			}
-			if request.Silent {
-				opts = append(opts, notifier.WithoutSound())
-			}
-			return notifier.New(cfg).SendDesktopContext(ctx, request.Status, request.Body, request.SessionID, request.CWD, opts...)
+				notifier.WithSessionGate(request.SessionGate))
 		},
 		SendWebhook: func(ctx context.Context, cfg *config.Config, send webhook.SendContext) error {
 			sender := webhook.NewWithContext(ctx, cfg)

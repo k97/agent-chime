@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/777genius/agent-notifications/internal/notification"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 )
 
 // SendOption customises a single desktop notification delivery.
@@ -17,6 +18,7 @@ type sendOptions struct {
 	executionContext          context.Context
 	runtimeRoot, nativeHelper string
 	terminal                  *notification.TerminalTarget
+	sessionGate               func() sessionquiet.Gate
 }
 
 // WithInstalledRuntime supplies paths already verified by the installation
@@ -44,6 +46,13 @@ func WithHookPresentation(content HookPresentation) SendOption {
 // centre and is visible once the user is available again.
 func WithoutSound() SendOption {
 	return func(o *sendOptions) { o.muteSound = true }
+}
+
+// WithSessionGate applies a session's quiet level. SendDesktopContext calls read
+// after its notify delay, so a level chosen while waiting counts. SendDesktop,
+// which has no delay of its own, ignores it.
+func WithSessionGate(read func() sessionquiet.Gate) SendOption {
+	return func(o *sendOptions) { o.sessionGate = read }
 }
 
 // WithoutFocus preserves the banner and sound while suppressing all click

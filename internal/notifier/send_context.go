@@ -12,6 +12,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/commandrun"
 	"github.com/777genius/agent-notifications/internal/config"
 	"github.com/777genius/agent-notifications/internal/notification"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 )
 
 // ErrDesktopSuppressed identifies a deliberate no-effect policy decision.
@@ -45,13 +46,21 @@ func (n *Notifier) SendDesktopContext(ctx context.Context, status analyzer.Statu
 		case <-timer.C:
 		}
 	}
+	// Read after the delay, so a level chosen while waiting applies.
+	var gate sessionquiet.Gate
+	if read := resolveSendOptions(opts).sessionGate; read != nil {
+		gate = read()
+	}
+	if gate.NoDesktop {
+		return ErrDesktopSuppressed
+	}
 	if n.cfg.ShouldNotifyOnlyWhenUnfocused() && terminalHasFocusContext(ctx, sessionID, cwd) {
 		return ErrDesktopSuppressed
 	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	muted := false
+	muted := gate.Silent
 	if mode := n.cfg.GetDoNotDisturbMode(); mode != config.DNDModeOff && desktopDNDContext(ctx) {
 		if mode == config.DNDModeSuppress {
 			return ErrDesktopSuppressed
