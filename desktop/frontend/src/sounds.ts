@@ -48,13 +48,17 @@ async function load(ctx: Ctx) {
     }
 }
 
-function save(ctx: Ctx, changes: Change[], then?: () => void) {
+// scope is the agent tab the user acted on, read when they acted: a queued save
+// must not follow a later tab switch into another scope of the file.
+function save(ctx: Ctx, scope: string, changes: Change[], then?: () => void) {
     enqueue(ctx, async () => {
         if (!view) return;
         try {
-            view = await App.Save(agent!, view.Revision, changes);
+            const saved = await App.Save(scope, view.Revision, changes);
             notice = null;
             then?.();
+            if (scope === agent) view = saved;
+            else await load(ctx); // the tab changed meanwhile: show the current one
             return;
         } catch (e) {
             const text = message(e);
@@ -66,11 +70,11 @@ function save(ctx: Ctx, changes: Change[], then?: () => void) {
     });
 }
 
-async function play(ctx: Ctx, status: string, sound: string) {
+async function play(ctx: Ctx, scope: string, status: string, sound: string) {
     playing = status;
     ctx.render();
     try {
-        await App.Play(agent!, sound, view!.Volume);
+        await App.Play(scope, sound, view!.Volume);
     } catch (e) {
         notice = {html: message(e), bad: true};
     }
@@ -172,11 +176,12 @@ export function render(ctx: Ctx): string {
 }
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
+    const scope = agent!;
     const status = b.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
     const ev = view?.Events?.find(e => e.Status === status);
     switch (b.dataset.act) {
         case "play":
-            if (ev) void play(ctx, status, ev.Sound);
+            if (ev) void play(ctx, scope, status, ev.Sound);
             break;
         case "more":
             open = open === status ? "" : status;
@@ -184,14 +189,14 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
             ctx.render();
             break;
         case "default":
-            save(ctx, ["sound", "title", "enabled"].map(f => inherit(status, f)));
+            save(ctx, scope, ["sound", "title", "enabled"].map(f => inherit(status, f)));
             break;
         case "inherit":
-            save(ctx, [inherit("", b.dataset.field!)]);
+            save(ctx, scope, [inherit("", b.dataset.field!)]);
             break;
         case "test":
             sent = "";
-            App.SendTest(agent!, status).then(() => { sent = status; }, e => { notice = {html: message(e), bad: true}; }).finally(() => ctx.render());
+            App.SendTest(scope, status).then(() => { sent = status; }, e => { notice = {html: message(e), bad: true}; }).finally(() => ctx.render());
             break;
         case "reload":
             enqueue(ctx, () => load(ctx));
@@ -203,6 +208,7 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
 }
 
 export async function change(ctx: Ctx, t: HTMLInputElement) {
+    const scope = agent!;
     const status = t.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
     const ev = view?.Events?.find(e => e.Status === status);
     if (t.name === "agent") {
@@ -214,23 +220,23 @@ export async function change(ctx: Ctx, t: HTMLInputElement) {
     }
     switch (t.dataset.act) {
         case "enabled":
-            return save(ctx, [set(status, "enabled", t.checked)]);
+            return save(ctx, scope, [set(status, "enabled", t.checked)]);
         case "notify":
-            return save(ctx, [set("", "enabled", t.checked)]);
+            return save(ctx, scope, [set("", "enabled", t.checked)]);
         case "sound-master":
-            return save(ctx, [set("", "sound", t.checked)]);
+            return save(ctx, scope, [set("", "sound", t.checked)]);
         case "volume":
-            return save(ctx, [set("", "volume", Number(t.value) / 100)]);
+            return save(ctx, scope, [set("", "volume", Number(t.value) / 100)]);
         case "title":
             if (!ev || !t.value.trim() || t.value === ev.Title) return ctx.render(); // a blank title is not saved
-            return save(ctx, [set(status, "title", t.value)]);
+            return save(ctx, scope, [set(status, "title", t.value)]);
         case "sound": {
             let sound = t.value;
             if (sound === "__file") {
                 sound = await App.ChooseSoundFile().catch(e => { notice = {html: message(e), bad: true}; return ""; });
                 if (!sound) return ctx.render(); // cancelled: the menu shows the stored sound again
             }
-            if (sound) save(ctx, [set(status, "sound", sound)], () => void play(ctx, status, sound));
+            if (sound) save(ctx, scope, [set(status, "sound", sound)], () => void play(ctx, scope, status, sound));
         }
     }
 }
