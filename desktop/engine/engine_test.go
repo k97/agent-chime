@@ -8,7 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 	"time"
 )
@@ -193,8 +192,18 @@ func TestPlay(t *testing.T) {
 	run, _ = fake("failed to play\n", exitError(1))
 	err = Install{Root: root, State: Ready}.Play(context.Background(), run, "x.mp3", 1)
 	var exit exitError
-	if !errors.As(err, &exit) || !strings.Contains(err.Error(), "failed to play") {
+	if !errors.As(err, &exit) || err.Error() != "The sound could not be played. The engine said: failed to play" {
 		t.Fatalf("failure: %v", err)
+	}
+	// No output and a timeout: plain words, the cause still reachable.
+	run, _ = fake("", fmt.Errorf("engine did not finish: %w", context.DeadlineExceeded))
+	err = Install{Root: root, State: Ready}.Play(context.Background(), run, "x.mp3", 1)
+	if !errors.Is(err, context.DeadlineExceeded) || err.Error() != "The sound could not be played. The engine did not answer in time." {
+		t.Fatalf("timeout: %v", err)
+	}
+	run, _ = fake("  \n", exitError(2))
+	if err = (Install{Root: root, State: Ready}).Play(context.Background(), run, "x.mp3", 1); err == nil || err.Error() != "The sound could not be played." {
+		t.Fatalf("no output: %v", err)
 	}
 }
 
@@ -219,7 +228,7 @@ func TestSendTest(t *testing.T) {
 	run, _ = fake("no helper\n", exitError(1))
 	err := ready.SendTest(context.Background(), run, "question")
 	var exit exitError
-	if !errors.As(err, &exit) || !strings.Contains(err.Error(), "no helper") {
+	if !errors.As(err, &exit) || err.Error() != "The test notification could not be sent. The engine said: no helper" {
 		t.Fatalf("exit 1: %v", err)
 	}
 

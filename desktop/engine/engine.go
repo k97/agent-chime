@@ -157,7 +157,7 @@ func (i Install) Play(ctx context.Context, run Runner, sound string, volume floa
 	}
 	path := filepath.Clean(strings.NewReplacer("${CLAUDE_PLUGIN_ROOT}", i.Root, "${AGENT_NOTIFICATIONS_ROOT}", i.Root).Replace(sound))
 	if out, err := i.invoke(ctx, run, "play-sound", path, "--volume", fmt.Sprintf("%.2f", volume)); err != nil {
-		return fmt.Errorf("play sound: %w: %s", err, strings.TrimSpace(out))
+		return failed("The sound could not be played.", out, err)
 	}
 	return nil
 }
@@ -178,7 +178,29 @@ func (i Install) SendTest(ctx context.Context, run Runner, status string) error 
 	if errors.As(err, &exit) && exit.ExitCode() == 3 {
 		return errors.New("desktop notifications are off")
 	}
-	return fmt.Errorf("send test notification: %w: %s", err, strings.TrimSpace(out))
+	return failed("The test notification could not be sent.", out, err)
+}
+
+// plainError shows plain words to the user and keeps the cause for errors.Is and errors.As.
+type plainError struct {
+	msg string
+	err error
+}
+
+func (e plainError) Error() string { return e.msg }
+func (e plainError) Unwrap() error { return e.err }
+
+// failed explains a failed engine run in words: what failed, then why, from the
+// engine's own first line of output when it gave one, never the bare process status.
+func failed(what, out string, err error) error {
+	line, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		what += " The engine did not answer in time."
+	case strings.TrimSpace(line) != "":
+		what += " The engine said: " + strings.TrimSpace(line)
+	}
+	return plainError{what, err}
 }
 
 // Sounds lists the sounds bundled in root and the system sounds. Bundled paths
