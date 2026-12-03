@@ -15,9 +15,9 @@ const collisionBudget = 500 * time.Millisecond
 
 // retryCollision repeats an operation that met another process's open handle: a
 // file cannot be replaced while it is read, nor read while it is being replaced.
-// shortcut: no cache lock, so one file operation gives up after collisionBudget
-// (500ms, which a persistent access denial also costs); take a lock if real
-// contention ever outlasts it.
+// The store's lock orders its own readers and writers; this retry is left for
+// outside holders such as antivirus software. It gives up after collisionBudget
+// (500ms, which a persistent access denial also costs).
 func retryCollision(operation func() error) error {
 	deadline := time.Now().Add(collisionBudget)
 	for delay := time.Millisecond; ; delay = min(2*delay, 8*time.Millisecond) {

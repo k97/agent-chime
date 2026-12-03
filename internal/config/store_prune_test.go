@@ -148,14 +148,12 @@ func TestPruneFailureKeepsSaveAndIsLogged(t *testing.T) {
 	if err := os.Link(first.BackupPath, filepath.Join(filepath.Dir(path), "pinned")); err != nil {
 		t.Skipf("hard links unavailable: %v", err)
 	}
-	logDir, err := os.MkdirTemp("", "chime-log") // left behind: the logger keeps it open
-	if err != nil {
-		t.Fatal(err)
-	}
+	logDir := t.TempDir()
 	if _, err := logging.InitLogger(logDir); err != nil {
 		t.Fatal(err)
 	}
-	latest := edit(1) // fails the test unless the save itself succeeds
+	t.Cleanup(func() { _ = logging.Close() }) // Windows cannot remove an open file
+	latest := edit(1)                         // fails the test unless the save itself succeeds
 	if !exists(t, first.BackupPath) || !exists(t, latest.BackupPath) {
 		t.Fatal("linked or newest backup removed")
 	}

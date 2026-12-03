@@ -144,7 +144,7 @@ func TestStoreIsPrivate(t *testing.T) {
 	require.NoError(t, installruntime.CheckPrivateControlRoot(filepath.Join(root, "sessions")))
 	entries, err := os.ReadDir(filepath.Join(root, "sessions"))
 	require.NoError(t, err)
-	require.Len(t, entries, 3) // no temp files left behind
+	require.Len(t, entries, 4) // three documents and .lock; no temp files left behind
 	for _, e := range entries {
 		info, err := e.Info()
 		require.NoError(t, err)
