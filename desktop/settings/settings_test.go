@@ -362,6 +362,28 @@ func TestUpgradeRefusedByEmptyWebhookField(t *testing.T) {
 	}
 }
 
+// A schema 1 file just under the size limit has no room for "schemaVersion": 2.
+func TestUpgradeRefusedByFileAsItIs(t *testing.T) {
+	path := setup(t)
+	file := func(pad int) string {
+		return "{\n  \"pad\": \"" + strings.Repeat("x", pad) + "\",\n  \"statuses\": {\n    \"question\": {\n      \"title\": \"a\"\n    }\n  }\n}\n"
+	}
+	write(t, path, file(config.MaxDocumentBytes-len(file(0))-10))
+	before := readFile(t, path)
+	change := []Change{set("question", "title", `"b"`)} // same length: only the upgrade grows the file
+	_, err := Save("", "codex", load(t, "", "codex").Revision, change)
+	wantCode(t, err, config.ConfigInvalid)
+	if !strings.HasPrefix(err.Error(), "per-agent settings need settings schema 2, which refuses this file as it is: ") {
+		t.Fatalf("error does not explain the block: %v", err)
+	}
+	wantPathOnce(t, err, path)
+	if !bytes.Equal(before, readFile(t, path)) {
+		t.Fatal("file rewritten")
+	}
+	// The advice holds: the same edit for all agents works.
+	save(t, "", "", change...)
+}
+
 func TestRejectsUnknownChanges(t *testing.T) {
 	setup(t)
 	rev := load(t, "", "codex").Revision
@@ -414,13 +436,13 @@ func wantPathOnce(t *testing.T, err error, path string) {
 	}
 }
 
-func TestSavesKeepFiveBackups(t *testing.T) {
+func TestSavesKeepTenBackups(t *testing.T) {
 	path := setup(t)
-	for i := 0; i < 7; i++ {
+	for i := 0; i < 12; i++ {
 		save(t, "", "", set("question", "title", mustJSON(strings.Repeat("q", i+1))))
 	}
-	if n := len(backups(t, path)); n != 5 {
-		t.Fatalf("%d backups after 7 saves, want 5", n)
+	if n := len(backups(t, path)); n != 10 {
+		t.Fatalf("%d backups after 12 saves, want 10", n)
 	}
 }
 

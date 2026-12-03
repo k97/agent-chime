@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -209,6 +210,35 @@ func TestPlay(t *testing.T) {
 	}
 }
 
+func TestPlayRefusesEmptyPath(t *testing.T) {
+	run, calls := fake("", nil)
+	for _, sound := range []string{"", "  "} {
+		err := Install{Root: t.TempDir(), State: Ready}.Play(context.Background(), run, sound, 1)
+		if err == nil || err.Error() != "No sound is chosen." {
+			t.Fatalf("%q: %v", sound, err)
+		}
+	}
+	if len(*calls) != 0 {
+		t.Fatalf("engine ran: %+v", *calls)
+	}
+}
+
+func TestPlayClampsVolume(t *testing.T) {
+	for volume, want := range map[float64]string{-1: "0.00", 0: "0.00", 1: "1.00", 2: "1.00", math.Inf(1): "1.00", math.Inf(-1): "0.00"} {
+		run, calls := fake("", nil)
+		if err := (Install{Root: t.TempDir(), State: Ready}).Play(context.Background(), run, "x.mp3", volume); err != nil {
+			t.Fatal(err)
+		}
+		if got := (*calls)[0].args[3]; got != want {
+			t.Fatalf("volume %v: sent %s, want %s", volume, got, want)
+		}
+	}
+	run, calls := fake("", nil)
+	if err := (Install{Root: t.TempDir(), State: Ready}).Play(context.Background(), run, "x.mp3", math.NaN()); err != nil || (*calls)[0].args[3] != "0.00" {
+		t.Fatalf("NaN: %v %+v", err, *calls)
+	}
+}
+
 func TestSendTest(t *testing.T) {
 	root := t.TempDir()
 	ready := Install{Agent: "codex", Root: root, Binary: "engine", State: Ready, goos: "linux"}
@@ -236,7 +266,7 @@ func TestSendTest(t *testing.T) {
 
 	for state, want := range map[State]string{
 		NoHelper: "Send test needs the notification helper, which isn't installed yet.",
-		Original: "Send test needs the Agent Chime build. This agent runs the original release.",
+		Original: "Send test needs the Agent Chime build. This agent runs an older engine.",
 		Absent:   "Send test needs the engine, which isn't installed.",
 	} {
 		run, calls := fake("", nil)
@@ -300,6 +330,51 @@ func TestSounds(t *testing.T) {
 			if s.Source == "builtin" {
 				t.Fatalf("root %q lists %s", root, s.Path)
 			}
+		}
+	}
+}
+
+func TestSoundPacks(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{
+		"zz-fixture.mp3",
+		"packs/CREDITS.md",
+		"packs/.hidden/h.wav",
+		"packs/alpha/a.wav",
+		"packs/alpha/B.MP3",
+		"packs/alpha/.DS_Store",
+		"packs/alpha/._a.wav",
+		"packs/alpha/LICENSE",
+		"packs/alpha/README.md",
+		"packs/alpha/notes.markdown",
+		"packs/alpha/sub/deep.wav",
+		"packs/alpha/a$b.wav", // the engine would expand "$" in a stored path
+		"packs/do$h/c.wav",
+		"packs/beta/a.wav",
+	} {
+		write(t, filepath.Join(root, "sounds", filepath.FromSlash(name)), nil)
+	}
+	var found []string
+	for _, s := range Sounds(root) {
+		if s.Source == "builtin" {
+			found = append(found, s.Name+" | "+s.Format+" | "+s.Path)
+		}
+	}
+	const dir = "${AGENT_NOTIFICATIONS_ROOT}/sounds/"
+	want := []string{
+		"zz-fixture | mp3 | " + dir + "zz-fixture.mp3",
+		"B (alpha) | mp3 | " + dir + "packs/alpha/B.MP3",
+		"a (alpha) | wav | " + dir + "packs/alpha/a.wav",
+		"a (beta) | wav | " + dir + "packs/beta/a.wav",
+	}
+	if !slices.Equal(found, want) {
+		t.Fatalf("bundled:\n%s", strings.Join(found, "\n"))
+	}
+	// Without a root nothing is read from the working directory.
+	t.Chdir(root)
+	for _, s := range Sounds("") {
+		if s.Source == "builtin" {
+			t.Fatalf("no root lists %s", s.Path)
 		}
 	}
 }

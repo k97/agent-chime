@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,14 +22,14 @@ type State string
 const (
 	Ready    State = "ready"     // an engine that answers the Agent Chime probe
 	NoHelper State = "no-helper" // a ready engine without bin/ClaudeNotifier.app, which macOS needs to send
-	Original State = "original"  // an engine without the probe, such as the original release
+	Original State = "original"  // an engine without the probe, such as an older one
 	Absent   State = "absent"    // no engine binary found
 )
 
 // cannotSend says, for each state but Ready, why Send test cannot run.
 var cannotSend = map[State]string{
 	NoHelper: "Send test needs the notification helper, which isn't installed yet.",
-	Original: "Send test needs the Agent Chime build. This agent runs the original release.",
+	Original: "Send test needs the Agent Chime build. This agent runs an older engine.",
 	Absent:   "Send test needs the engine, which isn't installed.",
 }
 
@@ -151,11 +152,19 @@ func (i Install) invoke(ctx context.Context, run Runner, args ...string) (string
 }
 
 // Play plays a sound, given as stored in the settings, through the engine.
+// The volume is clamped to 0..1.
 func (i Install) Play(ctx context.Context, run Runner, sound string, volume float64) error {
 	if i.State == Absent {
 		return errors.New("Play needs the engine, which isn't installed.")
 	}
+	if strings.TrimSpace(sound) == "" { // Clean would turn it into "."
+		return errors.New("No sound is chosen.")
+	}
 	path := filepath.Clean(strings.NewReplacer("${CLAUDE_PLUGIN_ROOT}", i.Root, "${AGENT_NOTIFICATIONS_ROOT}", i.Root).Replace(sound))
+	if !(volume >= 0) { // also NaN
+		volume = 0
+	}
+	volume = min(volume, 1)
 	if out, err := i.invoke(ctx, run, "play-sound", path, "--volume", fmt.Sprintf("%.2f", volume)); err != nil {
 		return failed("The sound could not be played.", out, err)
 	}
@@ -202,20 +211,65 @@ func failed(what, out string, err error) error {
 	return plainError{what, err}
 }
 
-// Sounds lists the sounds bundled in root and the system sounds. Bundled paths
-// use the root placeholder, so a stored choice survives an engine update.
+// bundled is the stored form of root/sounds.
+const bundled = "${AGENT_NOTIFICATIONS_ROOT}/sounds/"
+
+// playable lists the sound formats the engine can play.
+var playable = []string{"mp3", "wav", "flac", "ogg", "aiff", "aif"}
+
+// Sounds lists the sounds bundled in root, including its packs, and the system
+// sounds. Bundled paths use the root placeholder, so a stored choice survives an
+// engine update.
 func Sounds(root string) []sounds.SoundInfo {
 	// Without root/sounds, sounds.Discover would fall back to other bundles.
 	info, err := os.Stat(filepath.Join(root, "sounds"))
+	hasBundle := root != "" && err == nil && info.IsDir()
 	found := sounds.Discover(sounds.DiscoverOptions{
 		PluginRoot:     root,
-		IncludeBuiltIn: root != "" && err == nil && info.IsDir(),
+		IncludeBuiltIn: hasBundle,
 		IncludeSystem:  true,
 	})
 	for n, s := range found {
 		if s.Source == "builtin" {
-			found[n].Path = "${AGENT_NOTIFICATIONS_ROOT}/sounds/" + filepath.Base(s.Path)
+			found[n].Path = bundled + filepath.Base(s.Path)
+		}
+	}
+	if hasBundle {
+		found = append(found, packSounds(filepath.Join(root, "sounds", "packs"))...)
+	}
+	return found
+}
+
+// packSounds lists dir/<pack>/<file> as bundled sounds named after their pack.
+// Only files the engine can play count, which leaves out licences and notes.
+// A pack that cannot be read is left out.
+func packSounds(dir string) []sounds.SoundInfo {
+	var found []sounds.SoundInfo
+	packs, _ := os.ReadDir(dir) // sorted by name; absent in older engines
+	for _, pack := range packs {
+		if !pack.IsDir() || !offerable(pack.Name()) {
+			continue
+		}
+		files, _ := os.ReadDir(filepath.Join(dir, pack.Name()))
+		for _, file := range files {
+			name, ext := file.Name(), filepath.Ext(file.Name())
+			format := strings.ToLower(strings.TrimPrefix(ext, "."))
+			if !file.Type().IsRegular() || !offerable(name) || !slices.Contains(playable, format) {
+				continue
+			}
+			found = append(found, sounds.SoundInfo{
+				Name:   strings.TrimSuffix(name, ext) + " (" + pack.Name() + ")",
+				Path:   bundled + "packs/" + pack.Name() + "/" + name,
+				Format: format,
+				Source: "builtin",
+			})
 		}
 	}
 	return found
+}
+
+// offerable rejects hidden names, and names with "$": the engine expands stored
+// paths, so such a path would name a different file.
+func offerable(name string) bool {
+	return !strings.HasPrefix(name, ".") && !strings.Contains(name, "$")
 }

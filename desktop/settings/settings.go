@@ -19,8 +19,12 @@ import (
 )
 
 type Event struct {
-	Status, Title, Sound              string
-	Enabled, Overridden, SoundMissing bool
+	Status, Title, Sound string
+	// Enabled is the row switch: the event's own switches, statuses.<x>.enabled
+	// and statuses.<x>.desktop.enabled, are both on. It leaves out the desktop
+	// master switch, View.DesktopEnabled; while that is off nothing notifies.
+	Enabled                  bool
+	Overridden, SoundMissing bool
 }
 
 type View struct {
@@ -81,9 +85,11 @@ func Load(root, agent string) (_ View, err error) {
 // above 0 also writes sound=true when sound is off. Setting sound never
 // changes the volume.
 //
-// An event's "enabled" is whether it notifies on the desktop. Switching it on
-// sets only the leaves that keep it off (statuses.<x>.enabled and
-// statuses.<x>.desktop.enabled); Inherit removes both.
+// An event's "enabled" is its row switch (see Event.Enabled), not whether it
+// notifies while the desktop master switch is off. Switching it on sets only
+// the event's own leaves that keep it off (statuses.<x>.enabled and
+// statuses.<x>.desktop.enabled); switching it off sets statuses.<x>.enabled;
+// Inherit removes both.
 func Save(root, agent, revision string, changes []Change) (_ View, err error) {
 	defer func() { err = readable(err) }()
 	if err := checkAgent(agent); err != nil {
@@ -162,7 +168,8 @@ func Save(root, agent, revision string, changes []Change) (_ View, err error) {
 		}
 		maps.Copy(edits.Set, upgrade.Set)
 	}
-	_, err = applyEdits(context.Background(), config.EditRequest{Env: config.SnapshotEnv(), Assets: config.ValidationAssets(root), ExpectRevision: revision, Edits: edits, KeepBackups: 5})
+	// Ten backups, because Windows writes two per save.
+	_, err = applyEdits(context.Background(), config.EditRequest{Env: config.SnapshotEnv(), Assets: config.ValidationAssets(root), ExpectRevision: revision, Edits: edits, KeepBackups: 10})
 	var ce *config.Error
 	if errors.As(err, &ce) && ce.Code == config.ConfigInvalid {
 		if reason := refusal(root, d, upgrade); reason != "" {
