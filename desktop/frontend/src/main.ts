@@ -1,8 +1,108 @@
+import "./style.css";
 import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
+import {State, type Install} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
+import {icon} from "./icons";
+import * as sounds from "./sounds";
+import * as setup from "./setup";
 
-const output = document.getElementById("ping")!;
+// Shared with the views, which never import this module (only its type).
+export interface Ctx {
+    installs: Install[] | null; // null until the first check returns
+    checking: boolean;
+    path: string;
+    render(): void;
+    check(): void;
+    remember(key: string, value?: string): string | null;
+}
 
-App.Ping().then(
-    (reply) => { output.textContent = `Ping: ${reply}`; },
-    (error) => { output.textContent = `Ping failed: ${error}`; },
-);
+// WebView2 has no native switch; size its checkboxes instead.
+document.documentElement.classList.toggle("no-switch", !("switch" in HTMLInputElement.prototype));
+
+const views = {sounds, setup};
+type ViewName = keyof typeof views;
+const nav = document.querySelector("nav")!, main = document.querySelector("main")!;
+
+const ctx: Ctx = {
+    installs: null,
+    checking: false,
+    path: "",
+    render,
+    check,
+    remember(key, value) { // remembered between runs; storage can be unavailable
+        try {
+            if (value !== undefined) localStorage.setItem(key, value);
+            return localStorage.getItem(key);
+        } catch {
+            return null;
+        }
+    },
+};
+let replacing = false;
+let current: ViewName = ctx.remember("view") === "setup" ? "setup" : "sounds";
+
+nav.innerHTML = `${navItem("sounds", "Sounds", "bell")}${navItem("setup", "Setup", "settings")}
+    <div class="foot small subtle"><span class="status" id="engine-line"></span><span id="path" translate="no"></span></div>`;
+
+function navItem(view: ViewName, label: string, glyph: "bell" | "settings") {
+    return `<button data-view="${view}" aria-label="${label}">${icon(`${glyph}-linear`, "i off")}${icon(`${glyph}-bold`, "i on")}<span class="label">${label}</span></button>`;
+}
+
+function engineLine(installs: Install[] | null) {
+    if (!installs) return `${icon("refresh-linear")}Checking engines…`;
+    const present = installs.filter(i => i.State !== State.Absent);
+    const ready = present.filter(i => i.State === State.Ready).length;
+    if (!present.length) return `${icon("danger-triangle-linear")}No engine found`;
+    if (ready === present.length) return `${icon("check-circle-bold")}Engine: ready`;
+    return `${icon("danger-triangle-linear")}Engine: ${ready} of ${present.length} ready`;
+}
+
+function render() {
+    // Re-rendering replaces the controls; put focus back on the same one.
+    const f = document.activeElement as HTMLInputElement | null;
+    const inMain = !!f && main.contains(f) && f !== main;
+    const key = f?.closest<HTMLElement>("[data-key]")?.dataset.key, act = f?.dataset.act, name = f?.name, value = f?.value;
+    const caret = f?.type === "text" ? [f.selectionStart, f.selectionEnd] : null;
+    replacing = true; // Chromium fires focusout on the removed field; that is not the user leaving it
+    main.innerHTML = views[current].render(ctx);
+    replacing = false;
+    nav.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.dataset.view === current ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+    nav.querySelector("#engine-line")!.innerHTML = engineLine(ctx.installs);
+    nav.querySelector("#path")!.textContent = ctx.path;
+    if (!inMain) return;
+    const selector = act ? (key ? `[data-key="${key}"] [data-act="${act}"]` : `[data-act="${act}"]`) : name ? `input[name="${name}"][value="${CSS.escape(value ?? "")}"]` : "";
+    const next = selector && main.querySelector<HTMLInputElement>(selector) || main;
+    next.focus();
+    if (caret && next instanceof HTMLInputElement) next.setSelectionRange(caret[0], caret[1]); // keep typing where it was
+}
+
+async function check() {
+    ctx.checking = true;
+    render();
+    try {
+        ctx.installs = (await App.Installs()) ?? [];
+    } catch {
+        ctx.installs ??= [];
+    } finally {
+        ctx.checking = false;
+    }
+    sounds.refresh(ctx);
+    render();
+}
+
+nav.addEventListener("click", e => {
+    const b = (e.target as Element).closest<HTMLElement>("[data-view]");
+    if (!b) return;
+    current = b.dataset.view as ViewName;
+    ctx.remember("view", current);
+    render();
+});
+main.addEventListener("click", e => {
+    const b = (e.target as Element).closest("button");
+    if (b && !b.disabled) views[current].click(ctx, b);
+});
+for (const type of ["change", "input", "focusout"]) main.addEventListener(type, e => {
+    if (!replacing) views[current].change(ctx, e.target as HTMLInputElement, type);
+});
+
+render();
+check(); // the window is drawn first: probing the engines can take seconds

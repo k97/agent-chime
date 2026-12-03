@@ -47,6 +47,7 @@ func ExecRunner(ctx context.Context, bin string, env []string, args ...string) (
 	cmd := exec.CommandContext(ctx, bin, args...)
 	cmd.Env = append(os.Environ(), env...) // exec keeps the last value of a repeated key
 	cmd.WaitDelay = time.Second            // a grandchild holding the pipes must not outlast ctx
+	hideConsole(cmd)
 	out, err := cmd.CombinedOutput()
 	if errors.Is(err, exec.ErrWaitDelay) {
 		err = nil // reported only when the engine itself exited successfully
