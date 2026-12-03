@@ -287,7 +287,7 @@ class RunFailureTests(unittest.TestCase):
             snapshot = {"settings_sha256": "TEST-settings",
                         "ledger": {"Consumers": {D.G5.CONSUMER: {"Commands": [str(paths["candidate"])]}}}}
             settings = {"hooks": {event: [{"hooks": [{"name": name}]}]
-                                   for event, name in D.G5.OWN.items()}}
+                                   for event, name in D.G5.OWNED_HOOKS.items()}}
             patches = (
                 patch.object(D, "source_identity", return_value={}),
                 patch.object(D.G0, "cli_identity", return_value={"version": "0.62.0"}),
