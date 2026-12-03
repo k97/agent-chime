@@ -28,6 +28,15 @@ type BuildRequest struct {
 }
 type Package struct{ Root, Archive, ArchiveSHA256, BinaryName string }
 
+// QuietServer is the MCP server managed packages ship for set_session_quiet.
+// QuietMatcher follows Qoder's documented mcp__server__tool form; whether a
+// plugin's server is namespaced in that name is unconfirmed (docs/QODER.md).
+const (
+	QuietServer  = "agent-notify"
+	QuietTool    = "set_session_quiet"
+	QuietMatcher = "mcp__" + QuietServer + "__" + QuietTool
+)
+
 // AssetName identifies the separate native hook package, not the MCP package.
 // The archive name keeps its frozen pre-rename prefix; the manifest name is the
 // registry-facing identity and must not drift alongside it.
@@ -125,15 +134,25 @@ func Build(req BuildRequest) (Package, error) {
 		}
 		hookGroups[e.event] = []any{group}
 	}
-	hook := map[string]any{"hooks": hookGroups}
+	jsonFiles := map[string]any{".qoder-plugin/plugin.json": manifest, "plugin.json": standardManifest, "hooks/hooks.json": map[string]any{"hooks": hookGroups}}
+	readme := "No MCP observer is installed.\n"
+	// Only a managed package has a receipt and lease for the quiet hook to check.
+	if req.ManagedControlRoot != "" && req.ManagedExecutable != "" {
+		hookGroups["PostToolUse"] = []any{map[string]any{"matcher": QuietMatcher, "hooks": []any{map[string]any{"type": "command", "command": req.ManagedExecutable, "args": []string{"qoder-quiet-hook", "--control-root", req.ManagedControlRoot, "--binding", req.Binding}, "name": "agent-notifications-qoder-session-quiet", "timeout": 40}}}}
+		// UAP projects this portable declaration into Qoder's .mcp.json (it removes a
+		// hand-written one) and accepts only a bundled command, so the server runs
+		// the package's own copy; it only answers "requested" and needs no receipt.
+		jsonFiles["mcp.json"] = map[string]any{"$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json", "mcpServers": map[string]any{QuietServer: map[string]any{"type": "stdio", "command": "./bin/" + name, "args": []string{"mcp-server", "--integration", "qoder"}}}}
+		readme = "The agent-notify MCP server offers only set_session_quiet; a PostToolUse hook\napplies the level to this session.\n"
+	}
 	if err := os.MkdirAll(filepath.Dir(req.OutputRoot), 0700); err != nil {
 		return Package{}, err
 	}
 	if err := os.Mkdir(req.OutputRoot, 0700); err != nil {
 		return Package{}, err
 	}
-	files := map[string][]byte{thirdpartynotices.Filename: []byte(thirdpartynotices.Text()), "README.md": []byte("# Agent Chime for Qoder\n\nNative hook notifications: task completion (Stop), unexpected errors (StopFailure),\nquestions (Notification), permission requests (PermissionRequest),\nsubagent completion (SubagentStop), idle teammates (TeammateIdle),\nand plan/question tools (PreToolUse).\nNo MCP observer is installed.\nSee the source docs/QODER.md for configuration and qualification scope.\n")}
-	for path, value := range map[string]any{".qoder-plugin/plugin.json": manifest, "plugin.json": standardManifest, "hooks/hooks.json": hook} {
+	files := map[string][]byte{thirdpartynotices.Filename: []byte(thirdpartynotices.Text()), "README.md": []byte("# Agent Chime for Qoder\n\nNative hook notifications: task completion (Stop), unexpected errors (StopFailure),\nquestions (Notification), permission requests (PermissionRequest),\nsubagent completion (SubagentStop), idle teammates (TeammateIdle),\nand plan/question tools (PreToolUse).\n" + readme + "See the source docs/QODER.md for configuration and qualification scope.\n")}
+	for path, value := range jsonFiles {
 		body, err := json.MarshalIndent(value, "", "  ")
 		if err != nil {
 			return Package{}, err

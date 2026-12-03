@@ -193,42 +193,74 @@ func TestRejectArchiveCaseAlias(t *testing.T) {
 }
 
 func TestManagedHooksUseExactOwnedRuntimeEntrypoint(t *testing.T) {
-	root := t.TempDir()
-	source := filepath.Join(root, "verified binary")
-	if err := os.WriteFile(source, []byte("TEST final executable"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	control := filepath.Join(root, "shared control")
-	executable := filepath.Join(root, "shared runtime", "claude-notifications-linux-amd64")
-	got, err := Build(BuildRequest{Version: "1.49.6", GOOS: "linux", GOARCH: "amd64", Executable: source, OutputRoot: filepath.Join(root, "native package"), ManagedControlRoot: control, Binding: "TEST-owned-binding", ManagedExecutable: executable})
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(filepath.Join(got.Root, "hooks", "hooks.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc struct {
-		Hooks map[string][]struct {
-			Hooks []struct {
-				Command string
-				Args    []string
+	for _, goos := range []string{"linux", "windows"} {
+		t.Run(goos, func(t *testing.T) {
+			root := t.TempDir()
+			source := filepath.Join(root, "verified binary")
+			if err := os.WriteFile(source, []byte("TEST final executable"), 0700); err != nil {
+				t.Fatal(err)
 			}
-		}
-	}
-	if err = json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	if len(doc.Hooks) != 7 {
-		t.Fatalf("managed event set differs: %s", raw)
-	}
-	for event, groups := range doc.Hooks {
-		if len(groups) != 1 || len(groups[0].Hooks) != 1 {
-			t.Fatalf("ambiguous managed hook: %s", event)
-		}
-		hook := groups[0].Hooks[0]
-		if hook.Command != executable || !reflect.DeepEqual(hook.Args, []string{"qoder-event", event, "--control-root", control, "--binding", "TEST-owned-binding"}) {
-			t.Fatalf("managed hook bypassed exact runtime receipt: %+v", hook)
-		}
+			control := filepath.Join(root, "shared control")
+			executable := filepath.Join(root, "shared runtime", "claude-notifications-"+goos+"-amd64")
+			got, err := Build(BuildRequest{Version: "1.49.6", GOOS: goos, GOARCH: "amd64", Executable: source, OutputRoot: filepath.Join(root, "native package"), ManagedControlRoot: control, Binding: "TEST-owned-binding", ManagedExecutable: executable})
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(filepath.Join(got.Root, "hooks", "hooks.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc struct {
+				Hooks map[string][]struct {
+					Matcher string
+					Hooks   []struct {
+						Command string
+						Args    []string
+					}
+				}
+			}
+			if err = json.Unmarshal(raw, &doc); err != nil {
+				t.Fatal(err)
+			}
+			if len(doc.Hooks) != 8 {
+				t.Fatalf("managed event set differs: %s", raw)
+			}
+			for event, groups := range doc.Hooks {
+				if len(groups) != 1 || len(groups[0].Hooks) != 1 {
+					t.Fatalf("ambiguous managed hook: %s", event)
+				}
+				hook := groups[0].Hooks[0]
+				want := []string{"qoder-event", event, "--control-root", control, "--binding", "TEST-owned-binding"}
+				if event == "PostToolUse" {
+					want = []string{"qoder-quiet-hook", "--control-root", control, "--binding", "TEST-owned-binding"}
+					if groups[0].Matcher != QuietMatcher {
+						t.Fatalf("quiet hook matcher: %q", groups[0].Matcher)
+					}
+				}
+				if hook.Command != executable || !reflect.DeepEqual(hook.Args, want) {
+					t.Fatalf("managed hook bypassed exact runtime receipt: %+v", hook)
+				}
+			}
+			// The portable declaration UAP projects; its command must be bundled.
+			raw, err = os.ReadFile(filepath.Join(got.Root, "mcp.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var mcp struct {
+				Schema     string `json:"$schema"`
+				MCPServers map[string]struct {
+					Type, Command string
+					Args          []string
+				}
+			}
+			if err = json.Unmarshal(raw, &mcp); err != nil {
+				t.Fatal(err)
+			}
+			bundled := map[string]string{"linux": "./bin/claude-notifications", "windows": "./bin/claude-notifications.exe"}[goos]
+			server, ok := mcp.MCPServers[QuietServer]
+			if mcp.Schema != "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json" || len(mcp.MCPServers) != 1 || !ok || server.Type != "stdio" || server.Command != bundled || !reflect.DeepEqual(server.Args, []string{"mcp-server", "--integration", "qoder"}) {
+				t.Fatalf("managed MCP server differs: %s", raw)
+			}
+		})
 	}
 }

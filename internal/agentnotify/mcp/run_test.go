@@ -470,9 +470,14 @@ func TestQuietToolRegistration(t *testing.T) {
 }
 
 // Gemini gives MCP servers no session ID; its AfterTool hook applies the level.
-func TestGeminiQuietIsOnlyRequested(t *testing.T) {
+func TestGeminiQuietIsOnlyRequested(t *testing.T) { requestedOnly(t, "gemini") }
+
+// Qoder's MCP calls carry no session ID either; its PostToolUse hook applies it.
+func TestQoderQuietIsOnlyRequested(t *testing.T) { requestedOnly(t, "qoder") }
+
+func requestedOnly(t *testing.T, kind string) {
 	for _, quiet := range []QuietPort{&quietFake{}, nil} {
-		s, ctx := quietFixture(t, "gemini", quiet, nil)
+		s, ctx := quietFixture(t, kind, quiet, nil)
 		listed, err := s.ListTools(ctx, nil)
 		require.NoError(t, err)
 		require.Len(t, listed.Tools, 1)

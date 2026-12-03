@@ -160,6 +160,11 @@ func TestAgentNotifyFlags(t *testing.T) {
 		}
 	}
 }
+func TestAgentNotifyFlagsQoder(t *testing.T) {
+	if integration, help, valid := agentNotifyFlags("mcp-server", []string{"--integration", "qoder"}); !valid || help || integration != "qoder" {
+		t.Fatalf("qoder integration refused: %q %v %v", integration, help, valid)
+	}
+}
 func TestAgentNotifyStatusMapping(t *testing.T) {
 	for _, intent := range []bool{false, true} {
 		for _, desktop := range []bool{false, true} {

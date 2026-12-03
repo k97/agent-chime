@@ -167,6 +167,10 @@ func dispatchEarlyCommand() bool {
 		runManagedQoderHook(os.Args[2:])
 		return true
 	}
+	if len(os.Args) > 1 && os.Args[1] == "qoder-quiet-hook" {
+		runQoderQuietHook(os.Args[2:], os.Stdin, os.Stdout)
+		return true
+	}
 	if len(os.Args) > 1 && os.Args[1] == "setup-gemini" {
 		os.Exit(geminiSetupMain(os.Args[2:]))
 	}
