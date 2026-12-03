@@ -25,6 +25,9 @@ type Consent struct {
 	recorded                 bool
 }
 
+// Channels reports the recorded desktop and webhook intent; the zero value is off.
+func (c Consent) Channels() (desktop, webhook bool) { return c.desktop, c.webhook }
+
 func policyObject(raw json.RawMessage, absent bool) (map[string]json.RawMessage, error) {
 	if raw == nil && absent {
 		return map[string]json.RawMessage{}, nil
