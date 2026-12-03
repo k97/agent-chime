@@ -21,6 +21,11 @@ guide:
 | OpenCode | `ollama launch opencode` | [OpenCode](opencode-notifications.md) |
 | Pi | `ollama launch pi` | [Pi](pi-notifications.md) |
 
+> **Warning:** the install commands in these guides download the installer and
+> engine binaries from the releases of the original upstream project,
+> [777genius/agent-notifications](https://github.com/777genius/agent-notifications),
+> not from this repository, which has no release yet.
+
 ## Not verified
 
 We have not tested any agent started this way. In particular, we do not know:
