@@ -37,6 +37,7 @@ const ctx: Ctx = {
         }
     },
 };
+let replacing = false;
 let current: ViewName = ctx.remember("view") === "setup" ? "setup" : "sounds";
 
 nav.innerHTML = `${navItem("sounds", "Sounds", "bell")}${navItem("setup", "Setup", "settings")}
@@ -61,7 +62,9 @@ function render() {
     const inMain = !!f && main.contains(f) && f !== main;
     const key = f?.closest<HTMLElement>("[data-key]")?.dataset.key, act = f?.dataset.act, name = f?.name, value = f?.value;
     const caret = f?.type === "text" ? [f.selectionStart, f.selectionEnd] : null;
+    replacing = true; // Chromium fires focusout on the removed field; that is not the user leaving it
     main.innerHTML = views[current].render(ctx);
+    replacing = false;
     nav.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.dataset.view === current ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
     nav.querySelector("#engine-line")!.innerHTML = engineLine(ctx.installs);
     nav.querySelector("#path")!.textContent = ctx.path;
@@ -97,7 +100,9 @@ main.addEventListener("click", e => {
     const b = (e.target as Element).closest("button");
     if (b && !b.disabled) views[current].click(ctx, b);
 });
-for (const type of ["change", "input", "focusout"]) main.addEventListener(type, e => views[current].change(ctx, e.target as HTMLInputElement, type));
+for (const type of ["change", "input", "focusout"]) main.addEventListener(type, e => {
+    if (!replacing) views[current].change(ctx, e.target as HTMLInputElement, type);
+});
 
 render();
 check(); // the window is drawn first: probing the engines can take seconds

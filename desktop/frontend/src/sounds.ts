@@ -66,12 +66,14 @@ function save(ctx: Ctx, scope: string, changes: Change[], then?: () => void) {
             return;
         } catch (e) {
             const text = message(e);
-            if (text.includes("ConfigConflict")) notice = {html: conflict};
-            else if (/ConfigCommitUncertain|ConfigRecoveryRequired/.test(text)) notice = {html: `The save may have reached the file, so the settings were reloaded. Check them before changing anything else. ${text}`, bad: true};
-            else return void (notice = {html: text, bad: true});
+            if (!/ConfigConflict|ConfigCommitUncertain|ConfigRecoveryRequired/.test(text)) return void (notice = {html: text, bad: true});
+            await load(ctx); // never retried: the file is shown as it is now
+            // Only now, with the reloaded settings about to be drawn, does the new screen start:
+            // anything the user did while it loaded was done on the old one.
+            screen++;
+            notice = text.includes("ConfigConflict") ? {html: conflict}
+                : {html: `The save may have reached the file, so the settings were reloaded. Check them before changing anything else. ${text}`, bad: true};
         }
-        screen++;
-        await load(ctx); // never retried: the file is shown as it is now
     });
 }
 
