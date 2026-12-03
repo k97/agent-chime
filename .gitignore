@@ -34,6 +34,7 @@ bin/ClaudeNotifier.app/
 bin/ClaudeNotifier.app.managed-runtime.json
 swift-notifier/.build/
 swift-notifier/ClaudeNotifier.app/
+swift-notifier/ClaudeNotifier.app.managed-runtime.json
 
 # Root binary (should be in bin/ instead)
 /claude-notifications
