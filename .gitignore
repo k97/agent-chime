@@ -31,6 +31,7 @@ bin/ClaudeNotifications.app/
 
 # macOS ClaudeNotifier (built from swift-notifier/ or downloaded by install.sh)
 bin/ClaudeNotifier.app/
+bin/ClaudeNotifier.app.managed-runtime.json
 swift-notifier/.build/
 swift-notifier/ClaudeNotifier.app/
 
@@ -78,6 +79,9 @@ notification-debug.log
 # Build artifacts (temporary directory for builds)
 dist/
 build/
+# Agent Chime: Wails build sources and frontend lockfiles are tracked
+!desktop/build/
+!desktop/frontend/*.lock
 .clinerules/byterover-rules.md
 .kilocode/rules/byterover-rules.md
 .roo/rules/byterover-rules.md
