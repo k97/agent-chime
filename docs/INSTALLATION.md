@@ -81,6 +81,8 @@ The short setup loader handles release lookup and validation internally, then do
 ```
 
 > Windows users: open Git Bash from the Start menu and run this command there. Do not run the `curl ... | bash` command from PowerShell or Windows Terminal if `bash` opens WSL, because that targets Linux paths and binaries instead of Windows.
+>
+> On Windows, close Codex and Claude Code before you run setup, update or remove. A running agent can hold files the installer must replace.
 
 For automation or terminals without a controlling TTY, choose explicitly and preserve download failures in the exit status:
 
