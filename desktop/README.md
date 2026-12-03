@@ -18,9 +18,9 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 
 ## Throwaway profile
 
-Never test or run a development build against your real profile. Define this in
-a bash or zsh shell (Git Bash on Windows); it runs one command with a fresh,
-empty home folder:
+Never test or run a development build against your real profile. On macOS or
+Linux, define this in a bash or zsh shell; it runs one command with a fresh,
+empty home folder. It has not been tried on Windows.
 
 ```bash
 throwaway() {
