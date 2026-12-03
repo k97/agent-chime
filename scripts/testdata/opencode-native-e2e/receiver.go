@@ -54,7 +54,7 @@ func (r *receiver) Notify(app string, replaces uint32, icon, title, body string,
 	defer r.mu.Unlock()
 	r.next++
 	silent, ok := hints["suppress-sound"]
-	valid := app == "agent-notifications" && replaces == 0 && icon == "" && len(actions) == 0 && len(hints) == 1 && ok && silent.Value() == true && expiry > 0 && expiry <= 15000
+	valid := app == "Agent Chime" && replaces == 0 && icon == "" && len(actions) == 0 && len(hints) == 1 && ok && silent.Value() == true && expiry > 0 && expiry <= 15000
 	// Do not persist arbitrary product payloads or user/private identifiers on failure.
 	valid = valid && testDesktopPresentation(title, body)
 	row := map[string]any{"count": r.next, "valid": valid, "silent": ok && silent.Value() == true, "actions": len(actions), "expiry": expiry}

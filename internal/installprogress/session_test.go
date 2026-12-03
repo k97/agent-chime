@@ -50,7 +50,7 @@ func TestSessionStartupFoldsOneFrameAndPlainReplayStaysQuiet(t *testing.T) {
 	if err := RunSession(context.Background(), eventFile(t, content), Options{Output: &out, Rich: true, Width: 80, Height: 24}); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Count(out.String(), "Agent Notifications") != 1 || !strings.Contains(out.String(), "Registration saved · Configuration phase") || !strings.Contains(out.String(), "Timed out") || strings.Contains(out.String(), "Installed") {
+	if strings.Count(out.String(), "Agent Chime") != 1 || !strings.Contains(out.String(), "Registration saved · Configuration phase") || !strings.Contains(out.String(), "Timed out") || strings.Contains(out.String(), "Installed") {
 		t.Fatalf("replayed intermediate frames or invented success: %q", out.String())
 	}
 	out.Reset()

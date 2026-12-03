@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for your interest in contributing to Agent Notifications!
+Thank you for your interest in contributing to Agent Chime!
 
 ## Contributor License Agreement
 
@@ -23,8 +23,8 @@ If the work belongs to your employer, say so in the PR. Do not include someone e
 ### 1. Clone and build
 
 ```bash
-git clone https://github.com/777genius/agent-notifications
-cd agent-notifications
+git clone https://github.com/k97/agent-chime
+cd agent-chime
 make build
 ```
 
@@ -181,4 +181,4 @@ See **[Release Checklist](docs/RELEASE.md)** for the full step-by-step guide.
 
 ## Reporting Issues
 
-Found a bug or have a feature request? [Open an issue](https://github.com/777genius/agent-notifications/issues).
+Found a bug or have a feature request? [Open an issue](https://github.com/k97/agent-chime/issues).

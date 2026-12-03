@@ -279,7 +279,7 @@ func TestSendWithBeeep_WindowsToastFallbackSuccess(t *testing.T) {
 	var called bool
 	withBeeepNotify(t, func(title, message string, icon any) error {
 		called = true
-		if beeep.AppName != "Claude Code Notifications" {
+		if beeep.AppName != "Agent Chime" {
 			t.Fatalf("beeep.AppName during Notify = %q, want fixed Windows app name", beeep.AppName)
 		}
 		return errors.Join(fmt.Errorf("doc.LoadXml(tmpl): error 3222070623"))

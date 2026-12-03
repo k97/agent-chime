@@ -740,7 +740,7 @@ func TestNotificationInitWithoutWizard(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(bundle, "bin", "claude-notifications"), []byte(helper), 0700); err != nil {
 				t.Fatal(err)
 			}
-			script := `curl() { printf '#!/bin/sh\necho installed >> "$HOME/installs"\n' > "$4"; }
+			script := `printf '#!/bin/sh\necho installed >> "$HOME/installs"\n' > "$CLAUDE_PLUGIN_ROOT/bin/install.sh"
 ` + body
 			args := append([]string{"-c", script, "init"}, test.args...)
 			command := exec.Command("bash", args...)
@@ -822,7 +822,7 @@ func TestNotificationInitRuntimeReadinessContract(t *testing.T) {
 				t.Fatal(err)
 			}
 			script := `uname() { echo ` + tc.uname + `; }
-curl() { printf '#!/bin/sh\nexit 0\n' > "$4"; }
+printf '#!/bin/sh\nexit 0\n' > "$CLAUDE_PLUGIN_ROOT/bin/install.sh"
 ` + body
 			command := exec.Command("bash", "-c", script, "init")
 			output, runErr := command.CombinedOutput()
@@ -889,7 +889,7 @@ func TestNotificationInitWizard(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := `uname() { echo Darwin; }
-curl() { printf '#!/bin/sh\necho installed >> "$HOME/installs"\n' > "$4"; }
+printf '#!/bin/sh\necho installed >> "$HOME/installs"\n' > "$CLAUDE_PLUGIN_ROOT/bin/install.sh"
 ` + body
 	command := exec.Command("bash", "-c", script, "init")
 	command.Dir = home
@@ -999,7 +999,7 @@ func TestNotificationInitWizardConfigureFailureStopsWizard(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := `uname() { echo Darwin; }
-curl() { printf '#!/bin/sh\n' > "$4"; }
+printf '#!/bin/sh\n' > "$CLAUDE_PLUGIN_ROOT/bin/install.sh"
 ` + body
 	command := exec.Command("bash", "-c", script, "init")
 	command.Dir = home
@@ -1071,7 +1071,7 @@ func TestNotificationInitOldReleaseSkipsPortableSetup(t *testing.T) {
 				installExit = 37
 			}
 			script := "uname() { echo " + tc.uname + "; }\n" +
-				fmt.Sprintf("curl() { printf '#!/bin/sh\\necho installed >> \"$HOME/installs\"\\nexit %d\\n' > \"$4\"; }\n", installExit) + body
+				fmt.Sprintf("printf '#!/bin/sh\\necho installed >> \"$HOME/installs\"\\nexit %d\\n' > \"$CLAUDE_PLUGIN_ROOT/bin/install.sh\"\n", installExit) + body
 			args := []string{"-c", script, "init"}
 			if tc.explicit {
 				args = append(args, "--agent-notify")
@@ -1148,7 +1148,7 @@ func TestNotificationInitWizardFailureDoesNotInventRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := `uname() { echo Darwin; }
-curl() { printf '#!/bin/sh\necho installed >> "$HOME/installs"\n' > "$4"; }
+printf '#!/bin/sh\necho installed >> "$HOME/installs"\n' > "$CLAUDE_PLUGIN_ROOT/bin/install.sh"
 ` + body
 	command := exec.Command("bash", "-c", script, "init", "--agent-notify", "--navigation", "none", "--allow-unknown-caller", "true", "--allow-caller-asserted", "false")
 	command.Dir = home

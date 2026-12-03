@@ -4053,7 +4053,7 @@ function createRPCCheckpoint(context, ready) {
 var compositionDiagnostic = (enabled, stage) => {
   if (!enabled) return;
   try {
-    console.error("Agent Notifications OpenCode composition: " + stage);
+    console.error("Agent Chime OpenCode composition: " + stage);
   } catch {
   }
 };
@@ -4064,7 +4064,7 @@ var startupWarning = (generation) => {
     reported = true;
     const reason = code === "runtime_unverified" ? "host runtime not qualified" : code === "policy_unavailable" ? "native clock policy unavailable" : "native activation unavailable";
     try {
-      console.error("Agent Notifications OpenCode " + generation + ": notifications disabled (" + reason + "). Update Agent Notifications and see https://github.com/777genius/agent-notifications/blob/main/docs/opencode-notifications.md#compatibility-and-diagnostics.");
+      console.error("Agent Chime OpenCode " + generation + ": notifications disabled (" + reason + "). Update Agent Chime and see https://github.com/k97/agent-chime/blob/main/docs/opencode-notifications.md#compatibility-and-diagnostics.");
     } catch {
     }
   };
@@ -4089,7 +4089,7 @@ async function reportDelivery(delivery, diagnostics = false) {
   }
   if (outcome !== "submitted" && outcome !== "suppressed")
     console.error(
-      "Agent Notifications OpenCode delivery:",
+      "Agent Chime OpenCode delivery:",
       [
         "rejected",
         "unavailable",
@@ -4175,7 +4175,7 @@ async function server(input, options = {}) {
         runtimeEligibility: owned.runtimeEligibility,
         callbackAuthority: "qualified_native_sync",
         clock: delivery.clock,
-        onDiagnostic: (reason) => console.error("Agent Notifications OpenCode observer:", reason),
+        onDiagnostic: (reason) => console.error("Agent Chime OpenCode observer:", reason),
         beforeEmit: async (event, handoff) => {
           compositionDiagnostic(diagnostics, "v1.before_emit");
           const prepared = await delivery.beforeEmit(event, handoff);
@@ -4350,7 +4350,7 @@ async function setup(context) {
         native: view.native,
         checkpoint: createRPCCheckpoint(context, delivery.activate),
         clock: delivery.clock,
-        onDiagnostic: (reason) => console.error("Agent Notifications OpenCode observer:", reason),
+        onDiagnostic: (reason) => console.error("Agent Chime OpenCode observer:", reason),
         beforeEmit: async (event, handoff) => {
           compositionDiagnostic(diagnostics, "v2.before_emit");
           const fact = view.project(event);

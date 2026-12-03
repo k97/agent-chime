@@ -11,7 +11,7 @@ import { createNativeV2, createRPCCheckpoint } from './native-v2.mjs';
 
 const compositionDiagnostic = (enabled, stage) => {
   if (!enabled) return;
-  try { console.error('Agent Notifications OpenCode composition: ' + stage); } catch {}
+  try { console.error('Agent Chime OpenCode composition: ' + stage); } catch {}
 };
 
 // One safe, bounded status per installed startup. Never print host-provided
@@ -24,8 +24,8 @@ const startupWarning = (generation) => {
     const reason = code === 'runtime_unverified' ? 'host runtime not qualified' :
       code === 'policy_unavailable' ? 'native clock policy unavailable' : 'native activation unavailable';
     try {
-      console.error('Agent Notifications OpenCode ' + generation + ': notifications disabled (' + reason +
-        '). Update Agent Notifications and see https://github.com/777genius/agent-notifications/blob/main/docs/opencode-notifications.md#compatibility-and-diagnostics.');
+      console.error('Agent Chime OpenCode ' + generation + ': notifications disabled (' + reason +
+        '). Update Agent Chime and see https://github.com/k97/agent-chime/blob/main/docs/opencode-notifications.md#compatibility-and-diagnostics.');
     } catch {}
   };
 };
@@ -43,7 +43,7 @@ async function reportDelivery(delivery, diagnostics = false) {
     try { outcome = parseJSON(result.output, 1024).status; } catch { outcome = 'invalid_receipt'; }
   }
   if (outcome !== 'submitted' && outcome !== 'suppressed')
-    console.error('Agent Notifications OpenCode delivery:',
+    console.error('Agent Chime OpenCode delivery:',
       ['rejected', 'unavailable', 'unknown', 'invalidated', 'deadline', 'exited', 'capacity',
         'stream_error', 'overflow', 'ipc_termination_unproved', 'invalid_receipt'].includes(outcome) ? outcome : 'unavailable');
 }
@@ -96,7 +96,7 @@ async function server(input, options = {}) {
       compositionDiagnostic(diagnostics, 'v1.activation.ok');
       observer = createObserver({ client: input.client, location: input.directory,
         runtimeEligibility: owned.runtimeEligibility, callbackAuthority: 'qualified_native_sync', clock: delivery.clock,
-        onDiagnostic: reason => console.error('Agent Notifications OpenCode observer:', reason),
+        onDiagnostic: reason => console.error('Agent Chime OpenCode observer:', reason),
         beforeEmit: async (event, handoff) => {
           compositionDiagnostic(diagnostics, 'v1.before_emit');
           const prepared = await delivery.beforeEmit(event, handoff);
@@ -226,7 +226,7 @@ async function setup(context) {
       observer = createV2Observer({ context: readerContext, location: context.location.directory,
         runtimeEligibility: () => isNativeOwned() ? owned.runtimeEligibility() : 'unverified', native: view.native,
         checkpoint: createRPCCheckpoint(context, delivery.activate), clock: delivery.clock,
-        onDiagnostic: reason => console.error('Agent Notifications OpenCode observer:', reason),
+        onDiagnostic: reason => console.error('Agent Chime OpenCode observer:', reason),
         beforeEmit: async (event, handoff) => {
           compositionDiagnostic(diagnostics, 'v2.before_emit');
           const fact = view.project(event);

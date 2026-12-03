@@ -124,7 +124,7 @@ func installerNativeFixture(t *testing.T, stage string) {
 	// The guard requires the product signing identifier. Retain that identifier
 	// while the distinct CFBundleIdentifier prevents product LS registration.
 	// Seal only this private bundle; the unsigned cache remains unchanged.
-	if err := runInstallerNativeTool("/usr/bin/codesign", "", "--force", "--sign", "-", "--identifier", "com.777genius.agent-notifications", bundle); err != nil {
+	if err := runInstallerNativeTool("/usr/bin/codesign", "", "--force", "--sign", "-", "--identifier", "io.github.k97.agent-chime.notifier", bundle); err != nil {
 		t.Fatal(err)
 	}
 	// Hash only after signing; never modify resources inside the signed bundle.

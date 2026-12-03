@@ -1,4 +1,4 @@
-Third-party notices for the Agent Notifications terminal interface
+Third-party notices for the Agent Chime terminal interface
 
 Scope: the non-standard Go modules linked by github.com/777genius/plugin-kit-ai/cli/installerui for Linux amd64/arm64, macOS amd64/arm64 and Windows amd64 at the pinned versions below, plus the Go runtime. These texts are copied from the published module sources used by this build. Other separately shipped components retain their own licenses.
 

@@ -338,13 +338,13 @@ if native_zip is not None:
             assert record['DirectoryID'] == str(identity.st_dev)+':'+str(identity.st_ino), 'native cleanup inode changed'
             assert app.name != 'generation-16777233:1200666067.app', 'retained real generation cleanup refused'
             with (app/'Contents/Info.plist').open('rb') as metadata:
-                assert plistlib.load(metadata)['CFBundleIdentifier'] == 'com.777genius.agent-notifications', 'unexpected TEST bundle ID'
+                assert plistlib.load(metadata)['CFBundleIdentifier'] == 'io.github.k97.agent-chime.notifier', 'unexpected TEST bundle ID'
             unregister = subprocess.run(['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister',
                                          '-u',str(app)],capture_output=True,text=True,timeout=10)
             # lsregister can report -10814 for an app never indexed by Spotlight.
             # Require independent exact-path absence proof, even after exit 0.
             query = ('ObjC.import("AppKit"); var urls=$.NSWorkspace.sharedWorkspace.'
-                     'URLsForApplicationsWithBundleIdentifier("com.777genius.agent-notifications"); '
+                     'URLsForApplicationsWithBundleIdentifier("io.github.k97.agent-chime.notifier"); '
                      'var found=false; for(var i=0;i<Number(urls.count);i++){'
                      'if(ObjC.unwrap(urls.objectAtIndex(i).path.stringByResolvingSymlinksInPath)==='+json.dumps(str(app.resolve()))+
                      ') found=true;} JSON.stringify({registered:found});')

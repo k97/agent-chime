@@ -4,7 +4,7 @@ disable-model-invocation: true
 allowed-tools: Bash, AskUserQuestion
 ---
 
-# Agent Notifications Settings
+# Agent Chime Settings
 
 This wizard edits the single shared configuration for Claude, Codex, and future adapters. Follow this recipe only with a runtime supporting the config commands below. Never fall back to direct full-document writes or bundle copies when a command is unavailable.
 

@@ -229,7 +229,7 @@ func (n *dbusNotifications) Submit(ctx context.Context, r notification.Request) 
 	if n.bodyMarkup {
 		body = html.EscapeString(body)
 	}
-	err := n.conn.Object("org.freedesktop.Notifications", "/org/freedesktop/Notifications").CallWithContext(ctx, "org.freedesktop.Notifications.Notify", 0, "agent-notifications", uint32(0), "", r.Content.Title, body, []string{}, hints, expire).Store(&id)
+	err := n.conn.Object("org.freedesktop.Notifications", "/org/freedesktop/Notifications").CallWithContext(ctx, "org.freedesktop.Notifications.Notify", 0, "Agent Chime", uint32(0), "", r.Content.Title, body, []string{}, hints, expire).Store(&id)
 	return id, err
 }
 

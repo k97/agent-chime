@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>com.777genius.agent-notifications</string>
+    <string>io.github.k97.agent-chime.notifier</string>
     <key>CFBundleExecutable</key>
     <string>terminal-notifier-modern</string>
     <key>CFBundleName</key>
-    <string>Agent Notifications</string>
+    <string>Agent Chime</string>
     <key>CFBundleDisplayName</key>
-    <string>Agent Notifications</string>
+    <string>Agent Chime</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>

@@ -39,7 +39,7 @@ for (const receipt of receipts) {
    }
    if (event.checkpoint === 'first-live' && ['count1', 'count16'].includes(receipt.case)) {
     const screen=capture.viewport.join('\n');
-    const history=screen.slice(screen.indexOf('Recent activity'),screen.indexOf('Agent Notifications'));
+    const history=screen.slice(screen.indexOf('Recent activity'),screen.indexOf('Agent Chime'));
     assert(history.includes('Configuration phase'), `${receipt.case}: newest action absent`);
     assert(history.includes('Registration saved') === (receipt.case==='count16'), `${receipt.case}: activity-limit had no visible effect\n${screen}`);
    }
@@ -54,7 +54,7 @@ for (const receipt of receipts) {
    if (['normal', 'narrow50', 'wide', 'resize', 'resize-static', 'expanded', 'count1', 'count16'].includes(receipt.case) && (event.checkpoint.endsWith('live') || event.checkpoint.startsWith('resized-'))) {
     const screen = capture.viewport.join('\n');
     for (const client of ['Claude Code', 'Codex CLI', 'Gemini CLI']) assert(screen.includes(client), `${receipt.case}/${event.checkpoint}: omitted ${client}\n${screen}`);
-    const statusAt = screen.indexOf('Agent Notifications');
+    const statusAt = screen.indexOf('Agent Chime');
     assert(statusAt >= 0, `${receipt.case}/${event.checkpoint}: status missing\n${screen}`);
     const activityAt = screen.indexOf('Recent activity');
     if (event.checkpoint === 'first-live' && terminal.rows >= 24) assert(activityAt >= 0 && activityAt < statusAt, `${receipt.case}: history not above status`);

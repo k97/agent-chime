@@ -77,11 +77,10 @@ func TestInstallerProgressNonTerminalFallbackKeepsStdoutClean(t *testing.T) {
 	}
 }
 
-func TestInstallerSessionCapabilityAndPromotionAreSeparateCleanContracts(t *testing.T) {
+func TestInstallerSessionCapabilitiesAreCleanContracts(t *testing.T) {
 	for _, tc := range []struct{ flag, expected string }{
 		{"--session-capabilities", "installer-progress-session-v1\n"},
 		{"--parallel-capabilities", "installer-parallel-v1\n"},
-		{"--promotion", "Boost your productivity"},
 	} {
 		errout, err := os.CreateTemp(t.TempDir(), "stderr")
 		if err != nil {
@@ -111,7 +110,7 @@ func TestInstallerSessionCapabilityAndPromotionAreSeparateCleanContracts(t *test
 			t.Fatal(err)
 		}
 		if info.Size() != 0 {
-			t.Fatal("machine/promotion contract touched terminal")
+			t.Fatal("machine contract touched terminal")
 		}
 		for _, short := range []bool{false, true} {
 			if code := installerProgressMain([]string{tc.flag}, capabilityFailedOutput{short: short}, errout); code == 0 {

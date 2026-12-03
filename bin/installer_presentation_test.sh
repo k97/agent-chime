@@ -32,48 +32,10 @@ for case in online existing offline failure unavailable corrupt; do
     CASE="$case" bash "$LAB/run.sh" > "$LAB/$case.out" 2>&1 || status=$?
     expected=0; case "$case" in failure|unavailable|corrupt) expected=1 ;; esac
     [ "$status" -eq "$expected" ] || { cat "$LAB/$case.out"; exit 1; }
-    banners=$(grep -c 'Boost your productivity' "$LAB/$case.out" || true)
-    if [ "$expected" = 0 ]; then
-        [ "$banners" = 1 ]
-        [ "$(tail -n 1 "$LAB/$case.out")" = '----------------------------------------' ]
-        grep -q 'TEST lock released' "$LAB/$case.out"
-    else [ "$banners" = 0 ]; fi
-    echo "PASS standalone install owner $case (status $status, banners $banners)"
+    if grep -q 'Boost your productivity' "$LAB/$case.out"; then exit 1; fi
+    [ "$expected" != 0 ] || grep -q 'TEST lock released' "$LAB/$case.out"
+    echo "PASS standalone install owner $case (status $status, no banner)"
 done
-CASE=online INSTALL_DEFER_PROMOTION=1 bash "$LAB/run.sh" > "$LAB/nested.out" 2>&1
-if grep -q 'Boost your productivity' "$LAB/nested.out"; then exit 1; fi
-echo 'PASS nested installer defers its banner'
-
-# The bootstrap may hand trusted static text only to the loader's private leaf.
-sed '/^main "\$@"$/d' "$ROOT/bin/bootstrap.sh" > "$LAB/bootstrap-functions.sh"
-(
-    source "$LAB/bootstrap-functions.sh"
-    mkdir "$LAB/private"; chmod 700 "$LAB/private"
-    BOOTSTRAP_PROMOTION_FILE="$LAB/private/promotion"
-    : > "$BOOTSTRAP_PROMOTION_FILE"; chmod 600 "$BOOTSTRAP_PROMOTION_FILE"
-    bootstrap_promotion
-    [ "$(grep -c 'Boost your productivity' "$BOOTSTRAP_PROMOTION_FILE")" = 1 ]
-    echo 'owner canary' > "$BOOTSTRAP_PROMOTION_FILE"
-    bootstrap_promotion; [ "$(cat "$BOOTSTRAP_PROMOTION_FILE")" = 'owner canary' ]
-    : > "$BOOTSTRAP_PROMOTION_FILE"
-    ln "$BOOTSTRAP_PROMOTION_FILE" "$LAB/private/linked"
-    bootstrap_promotion; [ ! -s "$LAB/private/linked" ]
-    rm "$LAB/private/linked"
-    case "$(uname -s)" in
-        MINGW*|MSYS*|CYGWIN*) : ;; # chmod does not model native Windows ACLs.
-        *)
-            : > "$BOOTSTRAP_PROMOTION_FILE"; chmod 644 "$BOOTSTRAP_PROMOTION_FILE"
-            bootstrap_promotion; [ ! -s "$BOOTSTRAP_PROMOTION_FILE" ]
-            chmod 600 "$BOOTSTRAP_PROMOTION_FILE"; chmod 755 "$LAB/private"
-            bootstrap_promotion; [ ! -s "$BOOTSTRAP_PROMOTION_FILE" ]
-            chmod 700 "$LAB/private" ;;
-    esac
-    rm "$BOOTSTRAP_PROMOTION_FILE"
-    echo 'foreign canary' > "$LAB/foreign"
-    ln -s "$LAB/foreign" "$BOOTSTRAP_PROMOTION_FILE"
-    bootstrap_promotion; [ "$(cat "$LAB/foreign")" = 'foreign canary' ]
-)
-echo 'PASS bootstrap promotion private handoff and refusal'
 
 # Only test Linux's managed-cache path contract on POSIX hosts. Git Bash
 # exposes /tmp through MSYS, while native Python/Node use Win32 paths; a

@@ -271,11 +271,7 @@ def run_case(args, name, size=(80, 24), ui='auto', activity='compact', limit=0,
             assert b'\x1b[?25h' in data, (name, 'cursor not restored', first_pid, bytes(data))
         elif not absent:
             assert b'\x1b' not in data+output, (name, 'plain got terminal controls')
-        banners=output.count(b'Boost your productivity')
-        assert banners == int(not (fail or cancel or cancel_second or owner_death)), (name, banners, output, data)
-        if banners:
-            assert output.index(b'TEST instructions')<output.index(b'Boost your productivity')
-            assert output.rstrip().endswith(b'----------------------------------------')
+        assert b'Boost your productivity' not in output, (name, output)
         if fail:
             expected_words={'activation_timeout':(b'Timed out',b'activation timed out'),'activation_canceled':(b'Canceled',b'activation canceled'),'activation_deadline':(b'Deadline reached',b'deadline reached')}[activation]
             assert any(word in data for word in expected_words)
@@ -333,7 +329,6 @@ def main():
     hung.write_text('#!'+shutil.which('python3')+'\n'+r"""import os, signal, sys, time
 if sys.argv[2:] == ['--capabilities']: print('installer-progress-v1'); sys.exit(0)
 if sys.argv[2:] == ['--session-capabilities']: print('installer-progress-session-v1'); sys.exit(0)
-if sys.argv[2:] == ['--promotion']: os.execv(os.environ['TEST_REAL_HELPER'], [os.environ['TEST_REAL_HELPER']]+sys.argv[1:])
 signal.signal(signal.SIGTERM, signal.SIG_IGN)
 if os.environ.get('TEST_FAULT')=='stopped': os.kill(os.getpid(),signal.SIGSTOP)
 while True: time.sleep(.1)

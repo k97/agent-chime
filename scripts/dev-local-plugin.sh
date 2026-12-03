@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Local development helper for Agent Notifications plugin installs/updates.
+# Local development helper for Agent Chime plugin installs/updates.
 # Keeps user state and temporary files inside an explicit development sandbox.
 
 set -euo pipefail
