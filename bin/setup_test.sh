@@ -327,11 +327,10 @@ def run_case(name, tag=None, commit=None, fail='', status=0, expected=None, pipe
                 raw + '/bootstrap.sh',
             ], name
         if presentation:
-            banner='TEST trusted banner: Boost your productivity'
-            assert result.stdout.count(banner) == int(result.returncode == 0), (name, result.stdout)
+            # The fake bootstrap still writes its banner; the loader must never show it.
+            assert 'TEST trusted banner' not in result.stdout, (name, result.stdout)
             if result.returncode == 0:
-                assert result.stdout.rstrip().endswith(banner), (name, result.stdout)
-                assert result.stdout.index('Delivery has not been verified.') < result.stdout.index(banner), name
+                assert 'Delivery has not been verified.' in result.stdout, (name, result.stdout)
         if message:
             assert message in result.stderr, (name, result.stderr)
         assert not list((case / 'tmp space').iterdir()), name + ': leaked staging directory'
@@ -486,7 +485,7 @@ run_case('old bootstrap rejects explicit activity', args=['--product','codex','-
 for activity in [['--activity', 'expanded'], ['--activity=off','--activity-limit=16'], ['--activity-limit','1']]:
     run_case('presentation forwarding '+repr(activity), args=['--product','codex']+activity, expected=0, presentation=True)
 run_case('presentation failure omits banner', args=['--product','codex'], status=17, expected=17, presentation=True)
-run_case('presentation one aggregate banner', args=['--products','claude,codex,opencode','--desktop'], calls=[['--products','claude,codex,opencode','--desktop']], expected=0, presentation=True)
+run_case('presentation summary without banner', args=['--products','claude,codex,opencode','--desktop'], calls=[['--products','claude,codex,opencode','--desktop']], expected=0, presentation=True)
 run_case('pinned release and exact argv', expected=0)
 run_case('piped one-line entry point', expected=0, piped=True)
 run_case('documented one-line command', expected=0, documented=True)

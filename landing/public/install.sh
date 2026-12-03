@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: curl -fsSL https://777genius.github.io/agent-notifications/install.sh | bash
+# Usage: see https://github.com/k97/agent-chime
 # Keep this entry point small: installation runs from one exact release commit.
 # This entry point runs once in its own Bash process. Keep signal cleanup in
 # that process so its caller observes exit only after owned children are joined.
@@ -385,6 +385,7 @@ main() {
     if run_bootstrap --presentation-capabilities > "$stage/presentation-capabilities" 2>/dev/null &&
         printf 'bootstrap-presentation-v1\n' | cmp -s - "$stage/presentation-capabilities"; then
         presentation=1
+        # Pinned bootstraps write their promotion here instead of stdout; it is never shown.
         BOOTSTRAP_PROMOTION_FILE="$stage/promotion.txt"
         : > "$BOOTSTRAP_PROMOTION_FILE"
         chmod 600 "$BOOTSTRAP_PROMOTION_FILE"
@@ -439,11 +440,6 @@ main() {
             printf '\nInstallation complete\n\n'
             cat "$summary"
             printf '\nDetailed installer output: rerun with BOOTSTRAP_VERBOSE=1.\n'
-        fi
-    fi
-    if [ "$presentation" -eq 1 ]; then
-        if [ -s "$BOOTSTRAP_PROMOTION_FILE" ] && [ -f "$BOOTSTRAP_PROMOTION_FILE" ] && [ ! -L "$BOOTSTRAP_PROMOTION_FILE" ]; then
-            cat "$BOOTSTRAP_PROMOTION_FILE"
         fi
     fi
 }
