@@ -11,13 +11,13 @@ const quietCall = `{"session_id":"S","hook_event_name":"AfterTool","cwd":"/w","t
 	`"mcp_context":{"server_name":"agent-notify","tool_name":"set_session_quiet","command":"/r/bin","args":["mcp-server","--integration","gemini"]}}`
 
 func TestDecodeAfterTool(t *testing.T) {
-	session, level, err := DecodeAfterTool(context.Background(), []byte(quietCall))
-	if err != nil || session != "S" || level != "quiet" {
-		t.Fatalf("got %q %q %v", session, level, err)
+	session, cwd, level, err := DecodeAfterTool(context.Background(), []byte(quietCall))
+	if err != nil || session != "S" || cwd != "/w" || level != "quiet" {
+		t.Fatalf("got %q %q %q %v", session, cwd, level, err)
 	}
 	// A null error is how JSON carries an absent one.
 	nullError := strings.Replace(quietCall, `"returnDisplay":"Requested."`, `"returnDisplay":"Requested.","error":null`, 1)
-	if _, _, err := DecodeAfterTool(context.Background(), []byte(nullError)); err != nil {
+	if _, _, _, err := DecodeAfterTool(context.Background(), []byte(nullError)); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -42,14 +42,14 @@ func TestDecodeAfterToolRefuses(t *testing.T) {
 		"empty":            ``,
 		"session not text": strings.Replace(quietCall, `"session_id":"S"`, `"session_id":7`, 1),
 	} {
-		session, level, err := DecodeAfterTool(context.Background(), []byte(payload))
-		if err == nil || session != "" || level != "" {
-			t.Errorf("%s: accepted %q %q", name, session, level)
+		session, cwd, level, err := DecodeAfterTool(context.Background(), []byte(payload))
+		if err == nil || session != "" || cwd != "" || level != "" {
+			t.Errorf("%s: accepted %q %q %q", name, session, cwd, level)
 		}
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, _, err := DecodeAfterTool(ctx, []byte(quietCall)); err == nil {
+	if _, _, _, err := DecodeAfterTool(ctx, []byte(quietCall)); err == nil {
 		t.Error("cancelled context accepted")
 	}
 }

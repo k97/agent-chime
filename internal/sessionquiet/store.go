@@ -228,20 +228,14 @@ func (s *Store) Seen(provider, sessionID string, info Info) error {
 	}
 	var prior seenFile
 	err = s.load(key+seenSuffix, &prior)
-	isNew := errors.Is(err, fs.ErrNotExist)
-	if isNew {
+	if errors.Is(err, fs.ErrNotExist) {
 		prior.Start = s.DefaultLevel()
 	} else if err != nil {
 		return err // overwriting would lose the captured start level
 	}
-	if err := s.save(key+seenSuffix, &seenFile{V: version, Provider: provider, Name: clean(info.Name),
-		Branch: clean(info.Branch), LastSeen: s.Now().UTC(), Start: prior.Start}); err != nil {
-		return err
-	}
-	if isNew {
-		_, _ = s.scan() // pruning is best effort; the session is already recorded
-	}
-	return nil
+	// An event without a name or branch keeps the one already known.
+	return s.save(key+seenSuffix, &seenFile{V: version, Provider: provider, Name: cmp.Or(clean(info.Name), prior.Name),
+		Branch: cmp.Or(clean(info.Branch), prior.Branch), LastSeen: s.Now().UTC(), Start: prior.Start})
 }
 
 // Observe lists the session that produced event and returns what its level
@@ -319,6 +313,7 @@ func (s *Store) session(key string) (Session, error) {
 }
 
 // scan returns the live sessions in no particular order and removes expired ones.
+// Only List calls it, so the hook path never pays for pruning.
 func (s *Store) scan() ([]Session, error) {
 	if err := s.check(); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil

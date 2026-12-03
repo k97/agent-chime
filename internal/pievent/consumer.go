@@ -117,7 +117,11 @@ func (c Consumer) Consume(parent context.Context, f pisource.Facts, d notificati
 	// before any desktop delay. Its level is read at each use; a store failure
 	// reads as Notify.
 	seen := sync.OnceFunc(func() {
-		_ = c.Sessions.Seen(string(config.AgentPi), f.SessionID, sessionquiet.Info{Name: filepath.Base(f.CWD)})
+		var info sessionquiet.Info
+		if f.CWD != "" { // Valid already requires a path; never list a session as "."
+			info.Name = filepath.Base(f.CWD)
+		}
+		_ = c.Sessions.Seen(string(config.AgentPi), f.SessionID, info)
 	})
 	level := func() sessionquiet.Gate {
 		return sessionquiet.Decide(c.Sessions.Level(string(config.AgentPi), f.SessionID), string(status))

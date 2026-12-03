@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"path/filepath"
 	"time"
 
 	"github.com/777genius/agent-notifications/internal/geminisource"
@@ -25,9 +26,17 @@ func runGeminiQuiet(a geminiEventArgs, input io.ReadCloser, output io.Writer) in
 	if !ok {
 		return 0
 	}
-	session, decoded, err := geminisource.DecodeAfterTool(ctx, payload)
-	level := sessionquiet.Level(decoded)
-	if err == nil && sessionquiet.New(a.ControlRoot).SetLevel("gemini", session, level) == nil {
+	session, cwd, decoded, err := geminisource.DecodeAfterTool(ctx, payload)
+	if err != nil {
+		return 0
+	}
+	store, level := sessionquiet.New(a.ControlRoot), sessionquiet.Level(decoded)
+	var info sessionquiet.Info
+	if cwd != "" {
+		info.Name = filepath.Base(cwd)
+	}
+	_ = store.Seen("gemini", session, info) // listing metadata only; must not block the change
+	if store.SetLevel("gemini", session, level) == nil {
 		note = "Agent Chime: this session is now " + level.Label() + "."
 	}
 	return 0

@@ -144,7 +144,7 @@ func (s *Store) List(limit int) ([]Session, error) // newest first; prunes
 - `Key` rejects `""`, `"unknown"`, more than 1024 bytes, invalid UTF-8, and providers outside `claude codex qoder gemini cursor pi opencode`.
 - `Name` and `Branch`: control characters removed, at most 128 runes.
 - Directories 0700, files 0600, write by temp file plus rename. Windows uses the private cache document helpers.
-- Prune removes both files of a session when the newer of `lastSeen` and `updated` is older than `Retention`; only names matching `^[0-9a-f]{64}\.(seen|level)\.json$` are ever removed. Runs in `List` and when `Seen` creates a new session.
+- Prune removes both files of a session when the newer of `lastSeen` and `updated` is older than `Retention`; only names matching `^[0-9a-f]{64}\.(seen|level)\.json$` are ever removed. Runs only in `List`, never on the hook path. `Seen` keeps the known name and branch when an event carries none.
 - A session that has only a level file (chat set it before any alert) is listed, with an empty name.
 
 **Steps**

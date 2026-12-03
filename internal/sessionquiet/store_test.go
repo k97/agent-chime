@@ -213,17 +213,29 @@ func TestPruneAndLimit(t *testing.T) {
 	}
 }
 
-func TestNewSessionPrunes(t *testing.T) {
+func TestNewSessionDoesNotPrune(t *testing.T) {
 	s, root := newStore(t)
 	base := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 	now := base.Add(-31 * 24 * time.Hour)
 	s.Now = func() time.Time { return now }
 	require.NoError(t, s.Seen("claude", "old", Info{}))
 	now = base
-	require.NoError(t, s.Seen("claude", "new", Info{}))
+	require.NoError(t, s.Seen("claude", "new", Info{})) // the hook path never prunes; List does
 	old, err := Key("claude", "old")
 	require.NoError(t, err)
-	require.NoFileExists(t, filepath.Join(root, "sessions", old+".seen.json"))
+	require.FileExists(t, filepath.Join(root, "sessions", old+".seen.json"))
+}
+
+func TestSeenKeepsKnownNameAndBranch(t *testing.T) {
+	s, _ := newStore(t)
+	require.NoError(t, s.Seen("claude", "a", Info{Name: "api", Branch: "main"}))
+	require.NoError(t, s.Seen("claude", "a", Info{}))
+	require.NoError(t, s.Seen("claude", "a", Info{Name: "web"}))
+	list, err := s.List(ListLimit)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	require.Equal(t, "web", list[0].Name)
+	require.Equal(t, "main", list[0].Branch)
 }
 
 func TestLevelOnlySessionListed(t *testing.T) {

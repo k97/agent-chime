@@ -275,7 +275,7 @@ func quietSessionID(meta sdk.Meta) (id, reason string) {
 		return "", "session_unavailable"
 	}
 	id, ok := value.(string)
-	if !ok || !origin.Text(id, 256, true) {
+	if !ok || !origin.Text(id, 256, true) || id == "unknown" { // the store refuses this placeholder
 		return "", "invalid_session"
 	}
 	return id, ""

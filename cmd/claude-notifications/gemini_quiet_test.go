@@ -31,6 +31,22 @@ func TestGeminiQuietHookApplies(t *testing.T) {
 	require.Equal(t, sessionquiet.Notify, sessionquiet.New(root).Level("claude", "S"))
 }
 
+// As with the Claude hook, a session set from chat is listed by its folder.
+func TestGeminiQuietHookListsTheFolder(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "agent-notifications")
+	geminiQuietHook(t, root, geminiQuietCall)
+	list, err := sessionquiet.New(root).List(sessionquiet.ListLimit)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	require.Equal(t, "w", list[0].Name)
+	other := filepath.Join(t.TempDir(), "agent-notifications")
+	geminiQuietHook(t, other, strings.Replace(geminiQuietCall, `"cwd":"/w",`, ``, 1))
+	list, err = sessionquiet.New(other).List(sessionquiet.ListLimit)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	require.Empty(t, list[0].Name)
+}
+
 func TestGeminiQuietHookWritesNothingElse(t *testing.T) {
 	const couldNot = `{"hookSpecificOutput":{"hookEventName":"AfterTool","additionalContext":"Agent Chime could not change this session's level; tell the user it did not apply."}}`
 	for name, body := range map[string]string{

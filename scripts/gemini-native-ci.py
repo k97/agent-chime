@@ -44,7 +44,7 @@ def closed_sdk_projection(value, cases):
              "unknown", "AfterAgent", "Notification", *cases, "validate", "path", "root", "prepare", "lock", "clock",
              "read", "decode", "record", "encode", "publish", "published", "invalid_request", "invalid_path", "validation",
              "invalid_clock", "none", "invalid_document", "deadline", "canceled", "os_error", "sharing_violation",
-             "lock_violation", "permission", "not_found", "not_started", "active", "admission", "input", "executable", "snapshot", "registration", "config", "consume", "panic", "completed", "suppressed", "submitted", "rejected", "invalid_fact", "consumer_unavailable", "unsupported_fact", "expired", "not_registered", "invalid_config", "channels_disabled", "delivery_uncertain", "delivery_unavailable", "cache_unavailable", "no_attempt", "duplicate", "revoked"}
+             "lock_violation", "permission", "not_found", "not_started", "active", "admission", "input", "executable", "snapshot", "registration", "config", "consume", "panic", "completed", "suppressed", "submitted", "rejected", "invalid_fact", "consumer_unavailable", "unsupported_fact", "expired", "not_registered", "invalid_config", "channels_disabled", "delivery_uncertain", "delivery_unavailable", "cache_unavailable", "no_attempt", "session_quiet", "duplicate", "revoked"}
     def closed(value):
         if isinstance(value, dict): return set(value) <= keys and all(closed(v) for v in value.values())
         if isinstance(value, list): return len(value) <= 64 and all(closed(v) for v in value)
