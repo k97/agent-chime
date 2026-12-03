@@ -51,6 +51,16 @@ func newWindowsHookSettings(exePath string) hookSettings {
 					Matcher: "ExitPlanMode|AskUserQuestion",
 					Hooks:   []hookCommand{newExecHook(exePath, "PreToolUse")},
 				},
+				{
+					Matcher: "^mcp__.*agent[-_]notifications__notify$",
+					Hooks:   []hookCommand{newExecHook(exePath, sessionQuietPre)},
+				},
+			},
+			"PostToolUse": {
+				{
+					Matcher: "^mcp__.*agent[-_]notifications__set_session_quiet$",
+					Hooks:   []hookCommand{newExecHook(exePath, sessionQuietPost)},
+				},
 			},
 			"Notification": {
 				{

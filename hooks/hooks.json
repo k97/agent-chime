@@ -15,6 +15,38 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "^mcp__.*agent[-_]notifications__notify$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/bin/hook-wrapper.sh",
+              "handle-hook",
+              "SessionQuietPre"
+            ],
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "^mcp__.*agent[-_]notifications__set_session_quiet$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh",
+            "args": [
+              "${CLAUDE_PLUGIN_ROOT}/bin/hook-wrapper.sh",
+              "handle-hook",
+              "SessionQuietPost"
+            ],
+            "timeout": 30
+          }
+        ]
       }
     ],
     "Notification": [

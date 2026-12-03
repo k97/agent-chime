@@ -48,39 +48,52 @@ func TestPluginHooksUseExecFormWrapper(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	expected := map[string]string{
-		"PreToolUse":   "PreToolUse",
-		"Notification": "Notification",
-		"Stop":         "Stop",
-		"SubagentStop": "SubagentStop",
-		"TeammateIdle": "TeammateIdle",
+	type group struct{ matcher, arg string }
+	expected := map[string][]group{
+		"PreToolUse": {
+			{"ExitPlanMode|AskUserQuestion", "PreToolUse"},
+			{"^mcp__.*agent[-_]notifications__notify$", "SessionQuietPre"},
+		},
+		"PostToolUse":  {{"^mcp__.*agent[-_]notifications__set_session_quiet$", "SessionQuietPost"}},
+		"Notification": {{"permission_prompt", "Notification"}},
+		"Stop":         {{"", "Stop"}},
+		"SubagentStop": {{"", "SubagentStop"}},
+		"TeammateIdle": {{"", "TeammateIdle"}},
+	}
+	if len(settings.Hooks) != len(expected) {
+		t.Fatalf("hook events = %d, want %d", len(settings.Hooks), len(expected))
 	}
 
-	for hookEvent, expectedArg := range expected {
+	for hookEvent, want := range expected {
 		groups := settings.Hooks[hookEvent]
-		if len(groups) != 1 {
-			t.Fatalf("%s groups = %d, want 1", hookEvent, len(groups))
+		if len(groups) != len(want) {
+			t.Fatalf("%s groups = %d, want %d", hookEvent, len(groups), len(want))
 		}
-		if len(groups[0].Hooks) != 1 {
-			t.Fatalf("%s commands = %d, want 1", hookEvent, len(groups[0].Hooks))
-		}
+		for i, expectedGroup := range want {
+			if groups[i].Matcher != expectedGroup.matcher {
+				t.Fatalf("%s matcher = %q, want %q", hookEvent, groups[i].Matcher, expectedGroup.matcher)
+			}
+			if len(groups[i].Hooks) != 1 {
+				t.Fatalf("%s commands = %d, want 1", hookEvent, len(groups[i].Hooks))
+			}
 
-		hook := groups[0].Hooks[0]
-		if hook.Type != "command" {
-			t.Fatalf("%s type = %q, want command", hookEvent, hook.Type)
-		}
-		if hook.Command != "sh" {
-			t.Fatalf("%s command = %q, want sh", hookEvent, hook.Command)
-		}
-		wantArgs := []string{"${CLAUDE_PLUGIN_ROOT}/bin/hook-wrapper.sh", "handle-hook", expectedArg}
-		if !reflect.DeepEqual(hook.Args, wantArgs) {
-			t.Fatalf("%s args = %#v, want %#v", hookEvent, hook.Args, wantArgs)
-		}
-		if hook.Shell != "" {
-			t.Fatalf("%s shell = %q, want empty", hookEvent, hook.Shell)
-		}
-		if hook.Timeout != 30 {
-			t.Fatalf("%s timeout = %d, want 30", hookEvent, hook.Timeout)
+			hook := groups[i].Hooks[0]
+			if hook.Type != "command" {
+				t.Fatalf("%s type = %q, want command", hookEvent, hook.Type)
+			}
+			if hook.Command != "sh" {
+				t.Fatalf("%s command = %q, want sh", hookEvent, hook.Command)
+			}
+			wantArgs := []string{"${CLAUDE_PLUGIN_ROOT}/bin/hook-wrapper.sh", "handle-hook", expectedGroup.arg}
+			if !reflect.DeepEqual(hook.Args, wantArgs) {
+				t.Fatalf("%s args = %#v, want %#v", hookEvent, hook.Args, wantArgs)
+			}
+			if hook.Shell != "" {
+				t.Fatalf("%s shell = %q, want empty", hookEvent, hook.Shell)
+			}
+			if hook.Timeout != 30 {
+				t.Fatalf("%s timeout = %d, want 30", hookEvent, hook.Timeout)
+			}
 		}
 	}
 }
