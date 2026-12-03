@@ -64,3 +64,6 @@ GPL-3.0-or-later. See [LICENSE](LICENSE) and
 
 Icons: [Solar](https://icon-sets.iconify.design/solar/) by 480 Design,
 CC BY 4.0.
+
+Extra sound packs and their licences are listed in
+[sounds/packs/CREDITS.md](sounds/packs/CREDITS.md).
