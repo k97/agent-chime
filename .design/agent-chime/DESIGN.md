@@ -30,9 +30,10 @@ The `:root` block of the mockup is the source; Task 6 copies it into `style.css`
 
 | Control | Built as |
 | --- | --- |
-| Window | The operating system's title bar; no custom chrome |
+| Window | macOS: transparent title bar over full-size content, title hidden, native traffic lights kept; sidebar and content run to the top edge. A 28 px top strip drags the window (`--wails-draggable`) and holds no control; the icon rail is 84 px so the traffic lights stay over the sidebar. Windows: the system title bar |
 | On/off | `<input type="checkbox" switch>`. A real switch on macOS; WebView2 shows a checkbox |
-| Sound menu | `<select>` with `<optgroup>`; appearance left to the system |
+| Sound menu | Native `<select>` with `<optgroup>`; closed state is a bordered box (`appearance: none`, 1px `--border`, 8 px radius, `--bg`, 36 px high, `alt-arrow-down-linear` chevron on the right), "File missing" in the alert colour. The popup list is the system's own. Same on Windows |
+| Sidebar | Full (icons and labels) or an icon rail, switched by a `panel-left-linear` button (`aria-expanded`) and remembered like the last view; below 720 px the rail is forced and the button hidden |
 | Volume | `<input type="range">` with `accent-color` |
 | Agent tabs, quiet levels | Radio group styled as a segmented control (the web view has no native one) |
 | Choose file… | Native open dialog through Wails |
@@ -68,3 +69,4 @@ idle and Bold when selected. Credit line, shown in the app and in third-party no
 | Play, row menu | `play-bold`, `menu-dots-bold` |
 | Notices, states | `info-circle-linear`, `check-circle-bold`, `danger-triangle-linear` |
 | Volume, check again, open settings | `volume-loud-linear`, `refresh-linear`, `square-top-down-linear` |
+| Sidebar toggle, sound menu chevron | `panel-left-linear`, `alt-arrow-down-linear` |

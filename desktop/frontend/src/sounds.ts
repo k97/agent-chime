@@ -134,7 +134,7 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
         ${icon(glyph)}
         <span><span class="name">${label}</span>${only(ev.Overridden, `data-act="default"`)}
           ${ev.SoundMissing ? `<span class="note bad" translate="no">File missing: ${esc(ev.Sound)}</span>` : ""}</span>
-        <select data-act="sound" aria-label="Sound for ${label}">${options(ev)}</select>
+        <span class="select"><select data-act="sound" aria-label="Sound for ${label}" ${ev.SoundMissing ? `class="missing"` : ""}>${options(ev)}</select>${icon("alt-arrow-down-linear")}</span>
         <button class="iconbtn play" data-act="play" aria-label="Play ${label} sound" ${canPlay && !ev.SoundMissing ? "" : "disabled"}>${icon("play-bold")}</button>
         <button class="iconbtn" data-act="more" aria-label="Title and test for ${label}" aria-expanded="${isOpen}">${icon("menu-dots-bold")}</button>
         ${toggle(ev.Enabled, "enabled", `aria-label="${label} notifications"`)}

@@ -47,6 +47,10 @@ func main() {
 		MinHeight:        480,
 		URL:              "/",
 		BackgroundColour: background(false),
+		// macOS: transparent title bar over full-size content, traffic lights kept. The page
+		// drags the window from its own top strip (--wails-draggable), not an invisible title
+		// bar, which would also swallow clicks on controls under it. Windows is unaffected.
+		Mac: application.MacWindow{TitleBar: application.MacTitleBarHidden},
 	})
 	// The theme is known only once the app runs.
 	setBackground := func(*application.ApplicationEvent) { window.SetBackgroundColour(background(app.Env.IsDarkMode())) }
