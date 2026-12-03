@@ -5,10 +5,15 @@ import (
 	"context"
 	"encoding/hex"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
+
+	"github.com/777genius/agent-notifications/internal/logging"
 )
 
 const MutationTimeout = 5 * time.Second
@@ -25,6 +30,10 @@ type EditRequest struct {
 	Assets         AssetContext
 	ExpectRevision string
 	Edits          Edits
+	// KeepBackups > 0 deletes, after a successful commit, all but the
+	// KeepBackups newest backups of the file, always keeping the one just
+	// written. 0 keeps every backup.
+	KeepBackups int
 }
 
 // Result contains only safe metadata. Changed with ConfigCommitUncertain means
@@ -390,7 +399,75 @@ func ApplyEdits(ctx context.Context, r EditRequest) (Result, error) {
 	if bytes.Equal(old.original, next.original) {
 		return result, nil
 	}
-	return commitDocument(ctx, r.Env, m, old, next, result)
+	result, err = commitDocument(ctx, r.Env, m, old, next, result)
+	if err == nil && r.KeepBackups > 0 && result.BackupPath != "" {
+		// The save stands either way; a backup left behind is only clutter.
+		if e := pruneBackups(m, filepath.Base(result.BackupPath), r.KeepBackups); e != nil {
+			logging.Warn("config: pruning backups of %s: %v", m.selection.Path, e)
+		}
+	}
+	return result, err
+}
+
+func isBackupName(name, base string) bool {
+	suffix, ok := strings.CutPrefix(name, base+".backup-")
+	if !ok || len(suffix) != 32 {
+		return false
+	}
+	for _, c := range suffix {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// pruneBackups deletes all but the keep newest backups (by modification time)
+// in the held directory. newest, just written, is always kept. Entries are
+// listed by name; each is checked and removed through the held directory, and
+// only a regular, singly linked file of ours is removed.
+func pruneBackups(m *mutation, newest string, keep int) error {
+	dir, base := filepath.Dir(m.selection.Path), filepath.Base(m.selection.Path)
+	if err := m.parent.verify(); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	type backup struct {
+		name string
+		mod  time.Time
+	}
+	var older []backup
+	for _, e := range entries {
+		if e.Name() == newest || !isBackupName(e.Name(), base) {
+			continue
+		}
+		info, err := e.Info() // the entry itself, never a link target
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		older = append(older, backup{e.Name(), info.ModTime()})
+	}
+	sort.Slice(older, func(i, j int) bool {
+		if !older[i].mod.Equal(older[j].mod) {
+			return older[i].mod.After(older[j].mod)
+		}
+		return older[i].name > older[j].name
+	})
+	var errs []error
+	for _, b := range older[min(keep-1, len(older)):] {
+		if _, err := m.parent.read(b.name); err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", b.name, err))
+			continue
+		}
+		m.parent.discard(b.name)
+		if _, err := m.parent.read(b.name); !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, fmt.Errorf("%s: not removed", b.name))
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func commitDocument(ctx context.Context, env EnvSnapshot, m *mutation, old, next Document, result Result) (Result, error) {

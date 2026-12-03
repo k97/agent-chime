@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -46,6 +47,8 @@ var agentEvents = map[string][]string{
 
 var desktopFields = []string{"enabled", "sound", "volume"}
 
+var applyEdits = config.ApplyEdits // tests change the file in between
+
 // Events lists the events an agent supports; "" returns Claude's.
 func Events(agent string) []string {
 	if agent == "" {
@@ -65,18 +68,28 @@ func Load(root, agent string) (_ View, err error) {
 	if _, err := config.EnsureInitialized(context.Background(), config.InitRequest{Env: config.SnapshotEnv(), Assets: config.ValidationAssets(root), Legacy: legacy}); err != nil {
 		return View{}, err
 	}
-	v, _, err := read(root, agent)
+	v, _, _, err := read(root, agent)
 	return v, err
 }
 
 // Save applies changes to the file read at revision and returns the new view.
-// A stale revision fails with config.ConfigConflict and writes nothing.
+// A stale revision fails with config.ConfigConflict and writes nothing. A null
+// value is refused; Inherit removes the agent's override instead.
+//
+// Volume and sound (D11): a volume of 0 writes only sound=false and keeps the
+// stored volume, so turning sound back on restores the old level. A volume
+// above 0 also writes sound=true when sound is off. Setting sound never
+// changes the volume.
+//
+// An event's "enabled" is whether it notifies on the desktop. Switching it on
+// sets only the leaves that keep it off (statuses.<x>.enabled and
+// statuses.<x>.desktop.enabled); Inherit removes both.
 func Save(root, agent, revision string, changes []Change) (_ View, err error) {
 	defer func() { err = readable(err) }()
 	if err := checkAgent(agent); err != nil {
 		return View{}, err
 	}
-	v, d, err := read(root, agent)
+	v, d, cfg, err := read(root, agent)
 	if err != nil {
 		return View{}, err
 	}
@@ -98,59 +111,120 @@ func Save(root, agent, revision string, changes []Change) (_ View, err error) {
 		default:
 			return View{}, fmt.Errorf("unsupported setting %q of %q for agent %q", c.Field, c.Status, agent)
 		}
+		desktopLeaf := prefix + "/statuses/" + c.Status + "/desktop/enabled"
 		if c.Inherit {
 			if agent == "" {
 				return View{}, fmt.Errorf("inherit needs an agent")
 			}
 			edits.Remove = append(edits.Remove, pointer)
+			if c.Status != "" && c.Field == "enabled" {
+				edits.Remove = append(edits.Remove, desktopLeaf)
+			}
 			continue
 		}
-		if c.Status == "" && c.Field == "volume" {
-			var volume *float64 // null must not read as 0%
-			if json.Unmarshal(c.Value, &volume) != nil || volume == nil {
+		value := bytes.TrimSpace(c.Value)
+		if string(value) == "null" {
+			return View{}, fmt.Errorf("%s must not be null", c.Field)
+		}
+		switch {
+		case c.Status == "" && c.Field == "volume":
+			var volume float64
+			if json.Unmarshal(value, &volume) != nil {
 				return View{}, fmt.Errorf("volume must be a number, got %s", c.Value)
 			}
 			sound := prefix + "/notifications/desktop/sound"
-			if *volume == 0 { // D11: 0% turns sound off and keeps the stored volume
+			if volume == 0 { // D11: 0% turns sound off and keeps the stored volume
 				edits.Set[sound] = json.RawMessage("false")
 				continue
 			}
 			if !v.SoundEnabled {
 				edits.Set[sound] = json.RawMessage("true")
 			}
+		case c.Field == "enabled" && c.Status != "" && string(value) == "true":
+			if !cfg.IsStatusEnabled(c.Status) {
+				edits.Set[pointer] = value
+			}
+			if !desktopOn(cfg, c.Status) {
+				edits.Set[desktopLeaf] = value
+			}
+			continue
 		}
 		edits.Set[pointer] = c.Value
 	}
 	raw := json.RawMessage(d.Bytes())
-	upgrade := agent != "" && d.SchemaVersion() == 1 && len(edits.Set) > 0
-	if upgrade {
-		edits.Set["/schemaVersion"] = json.RawMessage("2")
+	upgrade := config.Edits{Set: map[string]json.RawMessage{}, AllowAgents: true}
+	if agent != "" && d.SchemaVersion() == 1 && len(edits.Set) > 0 {
+		upgrade.Set["/schemaVersion"] = json.RawMessage("2")
 		// Schema 1 reads a stored volume 0 as full volume; schema 2 as silence.
 		var volume float64
 		if b, ok := lookup(raw, "notifications", "desktop", "volume"); ok && json.Unmarshal(b, &volume) == nil && volume == 0 {
-			edits.Set["/notifications/desktop/volume"] = json.RawMessage("1")
+			upgrade.Set["/notifications/desktop/volume"] = json.RawMessage("1")
 		}
+		maps.Copy(edits.Set, upgrade.Set)
 	}
-	_, err = config.ApplyEdits(context.Background(), config.EditRequest{Env: config.SnapshotEnv(), Assets: config.ValidationAssets(root), ExpectRevision: revision, Edits: edits})
+	_, err = applyEdits(context.Background(), config.EditRequest{Env: config.SnapshotEnv(), Assets: config.ValidationAssets(root), ExpectRevision: revision, Edits: edits, KeepBackups: 5})
 	var ce *config.Error
-	if upgrade && errors.As(err, &ce) && ce.Code == config.ConfigInvalid {
-		if field := emptyWebhookField(raw); field != "" {
-			return View{}, fmt.Errorf("per-agent settings need settings schema 2, which refuses the enabled webhook's empty %q: set notifications.webhook.%s or turn the webhook off: %w", field, field, err)
+	if errors.As(err, &ce) && ce.Code == config.ConfigInvalid {
+		if reason := refusal(root, d, upgrade); reason != "" {
+			return View{}, &shownError{reason: reason, path: v.Path, err: err}
 		}
 	}
 	if err != nil {
 		return View{}, err
 	}
-	v, _, err = read(root, agent)
+	v, _, _, err = read(root, agent)
 	return v, err
 }
 
-// readable puts the raw path first: config.Error quotes it with %q, which
-// doubles every backslash in a Windows path. errors.As still reaches it.
-func readable(err error) error {
+// refusal explains a ConfigInvalid save that the stored file causes, rather
+// than the changed values. upgrade holds the schema 2 edits, if any.
+func refusal(root string, d config.Document, upgrade config.Edits) string {
 	var ce *config.Error
-	if errors.As(err, &ce) && ce.Path != "" {
-		return fmt.Errorf("%s: %w", ce.Path, err)
+	if errors.As(d.ValidateEditable(), &ce) && ce.Pointer != "" {
+		return fmt.Sprintf("the settings file has keys that differ only in case at %s: keep one spelling", ce.Pointer)
+	}
+	if len(upgrade.Set) == 0 {
+		return ""
+	}
+	if field := emptyWebhookField(json.RawMessage(d.Bytes())); field != "" {
+		return fmt.Sprintf("per-agent settings need settings schema 2, which refuses the enabled webhook's empty %q: set notifications.webhook.%s or turn the webhook off", field, field)
+	}
+	if _, err := config.ApplyRawEdits(d, upgrade, config.ValidationAssets(root)); err != nil {
+		return "per-agent settings need settings schema 2, which refuses this file as it is: save for all agents or fix the file"
+	}
+	return ""
+}
+
+// shownError puts the reason and the raw path once in the message:
+// config.Error quotes the path with %q, which doubles every backslash in a
+// Windows path. errors.As still reaches the *config.Error.
+type shownError struct {
+	reason, path string
+	err          error
+}
+
+func (e *shownError) Error() string {
+	msg := e.path
+	var ce *config.Error
+	if errors.As(e.err, &ce) {
+		msg += ": " + string(ce.Code)
+		if ce.Offset > 0 {
+			msg += fmt.Sprintf(" at byte %d", ce.Offset)
+		}
+	}
+	if e.reason != "" {
+		msg = e.reason + ": " + msg
+	}
+	return msg
+}
+
+func (e *shownError) Unwrap() error { return e.err }
+
+func readable(err error) error {
+	var se *shownError
+	var ce *config.Error
+	if !errors.As(err, &se) && errors.As(err, &ce) && ce.Path != "" {
+		return &shownError{path: ce.Path, err: err}
 	}
 	return err
 }
@@ -162,18 +236,18 @@ func checkAgent(agent string) error {
 	return nil
 }
 
-func read(root, agent string) (View, config.Document, error) {
+func read(root, agent string) (View, config.Document, *config.Config, error) {
 	_, legacy := config.ConsumerContext(root)
 	d, _, s, err := config.ReadDocumentSelection(config.ReadRequest{Env: config.SnapshotEnv(), Assets: config.ValidationAssets(root), Legacy: legacy, ReadSnapshot: config.ReadFileSnapshot})
 	if err != nil {
-		return View{}, d, err
+		return View{}, d, nil, err
 	}
 	// A placeholder root keeps engine defaults for absent keys unexpanded.
 	assets := config.ValidationAssets("${" + config.AssetRootPlaceholder + "}")
 	assets.Agent = config.AgentID(agent)
 	cfg, err := d.Effective(assets)
 	if err != nil {
-		return View{}, d, err
+		return View{}, d, nil, err
 	}
 	desktop := cfg.Notifications.Desktop
 	v := View{Path: s.Path, Source: s.Source, Revision: d.Revision(), Agent: agent,
@@ -185,47 +259,71 @@ func read(root, agent string) (View, config.Document, error) {
 		_, v.DesktopOverridden[f] = lookup(profile, "notifications", "desktop", f)
 	}
 	for _, status := range Events(agent) {
+		// Titles are never expanded, so the engine's value is the stored one.
 		info := cfg.Statuses[status]
-		e := Event{Status: status, Title: info.Title, Sound: info.Sound, Enabled: cfg.IsStatusEnabled(status)}
+		e := Event{Status: status, Title: info.Title, Sound: info.Sound, Enabled: cfg.IsStatusEnabled(status) && desktopOn(cfg, status)}
 		override, _ := lookup(profile, "statuses", status)
 		e.Overridden = hasLeaf(override)
-		for field, out := range map[string]*string{"title": &e.Title, "sound": &e.Sound} {
-			b, ok := lookup(override, field)
-			if !ok {
-				b, ok = lookup(raw, "statuses", status, field)
-			}
-			if ok {
-				_ = json.Unmarshal(b, out)
-			}
+		b, ok := lookup(override, "sound")
+		if !ok {
+			b, ok = lookup(raw, "statuses", status, "sound")
+		}
+		if ok {
+			_ = json.Unmarshal(b, &e.Sound) // raw, so placeholders stay unexpanded
 		}
 		e.SoundMissing = soundMissing(root, e.Sound)
 		v.Events = append(v.Events, e)
 	}
-	return v, d, nil
+	return v, d, cfg, nil
 }
 
-// lookup follows keys through raw JSON. Known field names match case
-// insensitively, as the engine reads them; agent and status names exactly.
+// desktopOn reports the event's own desktop switch, statuses.<x>.desktop.enabled.
+func desktopOn(cfg *config.Config, status string) bool {
+	desktop := cfg.Statuses[status].Desktop
+	return desktop == nil || desktop.Enabled == nil || *desktop.Enabled
+}
+
+// lookup follows keys through raw JSON as encoding/json reads it. Known field
+// names match case-insensitively and duplicate objects merge, so the last
+// spelling in document order that holds the rest of the path wins. A map entry
+// (an agent or status name, matched exactly) is replaced whole by the last
+// object holding it.
 func lookup(raw json.RawMessage, keys ...string) (json.RawMessage, bool) {
-	for _, k := range keys {
-		var obj map[string]json.RawMessage
-		if json.Unmarshal(raw, &obj) != nil {
-			return nil, false
-		}
-		next, ok := obj[k]
-		if !ok && slices.Contains([]string{"agents", "notifications", "desktop", "webhook", "statuses", "enabled", "sound", "title", "volume", "preset", "format"}, k) {
-			for name, value := range obj {
-				if strings.EqualFold(name, k) {
-					next, ok = value, true
-				}
-			}
-		}
-		if !ok {
-			return nil, false
-		}
-		raw = next
+	if len(keys) == 0 {
+		return raw, true
 	}
-	return raw, true
+	matches := members(raw, keys[0])
+	for i := len(matches) - 1; i >= 0; i-- {
+		if rest := keys[1:]; len(rest) > 0 && (keys[0] == "agents" || keys[0] == "statuses") {
+			if entry := members(matches[i], rest[0]); len(entry) > 0 {
+				return lookup(entry[0], rest[1:]...)
+			}
+		} else if v, ok := lookup(matches[i], rest...); ok {
+			return v, true
+		}
+	}
+	return nil, false
+}
+
+// members returns the values of raw's keys that match key, in document order.
+func members(raw json.RawMessage, key string) []json.RawMessage {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil
+	}
+	fold := slices.Contains([]string{"agents", "notifications", "desktop", "webhook", "statuses", "enabled", "sound", "volume", "preset", "format"}, key)
+	var out []json.RawMessage
+	for dec.More() {
+		t, err := dec.Token()
+		var v json.RawMessage
+		if err != nil || dec.Decode(&v) != nil {
+			return out
+		}
+		if k := t.(string); k == key || fold && strings.EqualFold(k, key) {
+			out = append(out, v)
+		}
+	}
+	return out
 }
 
 // hasLeaf ignores the empty objects left behind when overrides are removed.
