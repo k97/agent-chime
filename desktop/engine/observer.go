@@ -29,13 +29,16 @@ const (
 const (
 	noConsentReason = "Desktop notifications weren't allowed when %s was set up. Run its setup again with desktop allowed."
 	damagedReason   = "%s is registered but its installation doesn't check out. Run its setup again."
-	profilesReason  = "More than one Cursor profile is set up with different settings. Change them through Cursor setup."
+	profilesReason  = "More than one %[1]s profile is set up with different settings. Change them through %[1]s setup."
 )
+
+// qoderConsumer is qoderinstall.ConsumerID; that package links the notifier.
+const qoderConsumer = "qoder-notifications"
 
 // Observer is an agent registered in the shared install ledger that only
 // reports events. It is not an Install: it has no engine of its own to probe.
 type Observer struct {
-	Agent  string // "opencode" | "cursor"
+	Agent  string // "opencode" | "cursor" | "pi" | "qoder"
 	State  ObserverState
 	Reason string // plain words; "" when managed
 
@@ -83,15 +86,41 @@ func Observers(ctx context.Context, goos, goarch, controlRoot string) ([]Observe
 			found = append(found, o.damaged(fmt.Sprintf(damagedReason, "OpenCode")))
 		}
 	}
-	var profiles []portable.Binding
+	profiles := map[portable.Integration][]portable.Binding{}
 	for _, key := range slices.Sorted(maps.Keys(ledger.Consumers)) {
 		var b portable.Binding
-		if strings.HasPrefix(key, "portable:") && json.Unmarshal([]byte(ledger.Consumers[key].Registration), &b) == nil && b.Integration == portable.Cursor {
-			profiles = append(profiles, b)
+		if strings.HasPrefix(key, "portable:") && json.Unmarshal([]byte(ledger.Consumers[key].Registration), &b) == nil {
+			profiles[b.Integration] = append(profiles[b.Integration], b)
 		}
 	}
-	if len(profiles) > 0 {
-		found = append(found, cursorObserver(snapshot, snapshotErr, controlRoot, profiles))
+	if p := profiles[portable.Cursor]; len(p) > 0 {
+		cursor := func(b portable.Binding) (bool, bool) {
+			desktop, _, err := observerpolicy.CursorConsent(snapshot, b)
+			info, statErr := os.Stat(b.GlobalConfig) // the engine follows a linked settings file
+			return desktop, err == nil && statErr == nil && info.Mode().IsRegular()
+		}
+		found = append(found, profileObserver("cursor", "Cursor CLI", "Cursor", snapshotErr, controlRoot, p, cursor))
+	}
+	if p := profiles[portable.Pi]; len(p) > 0 {
+		pi := func(b portable.Binding) (bool, bool) {
+			desktop, _, _, err := observerpolicy.PiChannels(snapshot.Fields["route"])
+			// Pi refuses a linked settings file and runs on its defaults without one.
+			info, statErr := os.Lstat(b.GlobalConfig)
+			file := errors.Is(statErr, os.ErrNotExist) || statErr == nil && info.Mode().IsRegular()
+			return desktop, err == nil && file && observerpolicy.PiRecorded(snapshot, b)
+		}
+		found = append(found, profileObserver("pi", "Pi", "Pi", snapshotErr, controlRoot, p, pi))
+	}
+	if c, ok := ledger.Consumers[qoderConsumer]; ok {
+		// Qoder reads the shared settings file, so Config stays empty. Its own
+		// receipt, file and UAP checks are not repeated here.
+		o := Observer{Agent: "qoder", ControlRoot: controlRoot, RuntimeRoot: c.RuntimeRoot}
+		desktop, _, err := observerpolicy.RouteChannels(snapshot.Fields["route"], "qoderNotifications")
+		if snapshotErr != nil || err != nil || snapshot.Installation.Recovery || ledger.Owner != "existing-installer" || len(c.Commands) != 2 {
+			found = append(found, o.damaged(fmt.Sprintf(damagedReason, "Qoder")))
+		} else {
+			found = append(found, o.consented("Qoder", desktop))
+		}
 	}
 	return found, nil
 }
@@ -111,25 +140,25 @@ func verifiedOpenCode(s installruntime.PolicySnapshot, c installruntime.Consumer
 		observerpolicy.OpenCodeRegistered(s, c.Commands[0], goos, goarch)
 }
 
-// cursorObserver folds every Cursor profile into one entry. Consent is a single
-// policy leaf shared by all profiles, so only their settings files can differ.
-func cursorObserver(s installruntime.PolicySnapshot, snapshotErr error, controlRoot string, profiles []portable.Binding) Observer {
-	o := Observer{Agent: "cursor", ControlRoot: controlRoot, RuntimeRoot: profiles[0].RuntimeRoot, Config: profiles[0].GlobalConfig}
+// profileObserver folds every profile of one integration into one entry.
+// Consent is a single policy leaf shared by all profiles, so only their settings
+// files can differ. check reads a profile's consent and whether it checks out.
+func profileObserver(agent, name, product string, snapshotErr error, controlRoot string, profiles []portable.Binding, check func(portable.Binding) (desktop, ok bool)) Observer {
+	o := Observer{Agent: agent, ControlRoot: controlRoot, RuntimeRoot: profiles[0].RuntimeRoot, Config: profiles[0].GlobalConfig}
 	var desktop, differ bool
 	for _, b := range profiles {
-		allowed, _, err := observerpolicy.CursorConsent(s, b)
-		info, statErr := os.Stat(b.GlobalConfig) // the engine follows a linked settings file
-		if snapshotErr != nil || err != nil || statErr != nil || !info.Mode().IsRegular() || !sameRoot(b.ControlRoot, controlRoot) {
-			return o.damaged(fmt.Sprintf(damagedReason, "Cursor CLI"))
+		allowed, ok := check(b)
+		if snapshotErr != nil || !ok || !sameRoot(b.ControlRoot, controlRoot) {
+			return o.damaged(fmt.Sprintf(damagedReason, name))
 		}
 		desktop = allowed
 		differ = differ || b.GlobalConfig != o.Config
 	}
 	if differ {
-		o.Config, o.RuntimeRoot = "", "" // no one file is Cursor's
-		return o.damaged(profilesReason)
+		o.Config, o.RuntimeRoot = "", "" // no one file is the agent's
+		return o.damaged(fmt.Sprintf(profilesReason, product))
 	}
-	return o.consented("Cursor CLI", desktop)
+	return o.consented(name, desktop)
 }
 
 func sameRoot(a, b string) bool {

@@ -49,41 +49,89 @@ func (renderer) RenderRegistration(executable, controlRoot, origin string) ([]by
 // Cursor registers one Cursor profile whose settings are in config.
 func Cursor(t testing.TB, desktop bool) (controlRoot, config string) {
 	t.Helper()
-	ctx, base := setup(t)
-	controlRoot, config = filepath.Join(base, "control"), filepath.Join(base, "global.json")
-	runtimeRoot := filepath.Join(base, "runtime")
-	if err := os.MkdirAll(runtimeRoot, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	// A sibling owns the primary, as another installed agent would.
-	ledger, err := installruntime.Commit(ctx, installruntime.Request{ControlRoot: controlRoot, RuntimeRoot: runtimeRoot,
-		Owner: "existing-installer", ConsumerID: "sibling", Consumer: installruntime.Consumer{Registration: "accepted-peer"},
-		Files: []installruntime.File{{Path: filepath.Join(runtimeRoot, "primary"), Data: []byte("TEST, never executed"), Mode: 0o700}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	write(t, config, []byte(`{"schemaVersion":2,"agents":{"cursor":{"notifications":{"desktop":{"enabled":true}}}}}`), 0o600)
-	CursorProfile(t, portable.Binding{Version: 1, Integration: portable.Cursor, InstallationID: "test-installation",
-		BindingID: "test-binding", ScopeID: "user", ComponentID: ledger.ID, Owner: ledger.Owner,
-		ScopeRoot: filepath.Join(base, "profile"), DataRoot: filepath.Join(base, "data"), ControlRoot: controlRoot,
-		GlobalConfig: config, RuntimeRoot: ledger.RuntimeRoot, Primary: "primary"}, desktop)
-	return controlRoot, config
+	b := sibling(t, portable.Cursor)
+	write(t, b.GlobalConfig, []byte(`{"schemaVersion":2,"agents":{"cursor":{"notifications":{"desktop":{"enabled":true}}}}}`), 0o600)
+	CursorProfile(t, b, desktop)
+	return b.ControlRoot, b.GlobalConfig
 }
 
 // CursorProfile commits one Cursor binding into an install made by Cursor, with
 // the desktop choice. The choice is shared by every profile.
 func CursorProfile(t testing.TB, b portable.Binding, desktop bool) {
 	t.Helper()
-	ctx := deadline(t)
+	patch, err := observerpolicy.CursorRoute(desktop, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	profile(t, b, patch)
+}
+
+// Pi registers one Pi binding whose settings file is config, which is not created.
+func Pi(t testing.TB, desktop bool) (controlRoot, config string) {
+	t.Helper()
+	b := sibling(t, portable.Pi)
+	PiProfile(t, b, desktop)
+	return b.ControlRoot, b.GlobalConfig
+}
+
+// PiProfile commits one Pi binding into an install made by Pi, as CursorProfile does.
+func PiProfile(t testing.TB, b portable.Binding, desktop bool) {
+	t.Helper()
+	profile(t, b, route(t, observerpolicy.PiChannelKey, desktop))
+}
+
+// Qoder registers the Qoder consumer with the given commands, two in a real install.
+func Qoder(t testing.TB, desktop bool, commands ...string) (controlRoot, runtimeRoot string) {
+	t.Helper()
+	b := sibling(t, portable.Pi) // only its roots and owner are used
+	commit(t, b, "qoder-notifications", installruntime.Consumer{Registration: "receipt", Commands: commands},
+		route(t, "qoderNotifications", desktop))
+	return b.ControlRoot, b.RuntimeRoot
+}
+
+// sibling starts an install where another agent owns the primary, and returns an
+// uncommitted binding for it whose settings file does not exist yet.
+func sibling(t testing.TB, integration portable.Integration) portable.Binding {
+	t.Helper()
+	ctx, base := setup(t)
+	controlRoot, runtimeRoot := filepath.Join(base, "control"), filepath.Join(base, "runtime")
+	if err := os.MkdirAll(runtimeRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ledger, err := installruntime.Commit(ctx, installruntime.Request{ControlRoot: controlRoot, RuntimeRoot: runtimeRoot,
+		Owner: "existing-installer", ConsumerID: "sibling", Consumer: installruntime.Consumer{Registration: "accepted-peer"},
+		Files: []installruntime.File{{Path: filepath.Join(runtimeRoot, "primary"), Data: []byte("TEST, never executed"), Mode: 0o700}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return portable.Binding{Version: 1, Integration: integration, InstallationID: "test-installation",
+		BindingID: "test-binding", ScopeID: "user", ComponentID: ledger.ID, Owner: ledger.Owner,
+		ScopeRoot: filepath.Join(base, "profile"), DataRoot: filepath.Join(base, "data"), ControlRoot: controlRoot,
+		GlobalConfig: filepath.Join(base, "global.json"), RuntimeRoot: ledger.RuntimeRoot, Primary: "primary"}
+}
+
+func route(t testing.TB, key string, desktop bool) map[string]json.RawMessage {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{key: map[string]bool{"desktop": desktop, "webhook": false}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return map[string]json.RawMessage{"route": raw}
+}
+
+func profile(t testing.TB, b portable.Binding, patch map[string]json.RawMessage) {
+	t.Helper()
 	key, consumer, _, err := b.Registration()
 	if err != nil {
 		t.Fatal(err)
 	}
+	commit(t, b, key, consumer, patch)
+}
+
+func commit(t testing.TB, b portable.Binding, key string, consumer installruntime.Consumer, patch map[string]json.RawMessage) {
+	t.Helper()
+	ctx := deadline(t)
 	s, err := installruntime.ReadPolicySnapshot(ctx, b.ControlRoot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	patch, err := observerpolicy.CursorRoute(desktop, false)
 	if err != nil {
 		t.Fatal(err)
 	}

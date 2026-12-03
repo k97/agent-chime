@@ -23,7 +23,7 @@ const (
 	lineKept = 300       // characters quoted of each
 )
 
-var agentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "cursor": "Cursor CLI"}
+var agentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "cursor": "Cursor CLI", "pi": "Pi", "qoder": "Qoder"}
 
 // Diagnostics describes the app, the system, each engine and the settings in plain
 // text for a bug report. It only reads. webview is the page's user agent.

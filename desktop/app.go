@@ -7,6 +7,8 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"slices"
+	"strings"
 	"sync"
 
 	"github.com/777genius/agent-notifications/desktop/engine"
@@ -68,29 +70,64 @@ func (a *App) root(agent string) (string, error) {
 	return i.Root, err
 }
 
+// screen is where the sound screen of agent works: the install folder its
+// settings and sounds are resolved against and, for Pi, its own settings file.
+// Pi and Qoder are observer agents, refused unless managed.
+func (a *App) screen(agent string) (root, file string, err error) {
+	if agent != "pi" && agent != "qoder" {
+		root, err = a.root(agent)
+		return root, "", err
+	}
+	o, err := a.observer(agent)
+	if err != nil {
+		return "", "", err
+	}
+	if agent == "pi" {
+		return o.RuntimeRoot, o.Config, nil
+	}
+	root, err = a.root("") // Qoder reads the shared file
+	return root, "", err
+}
+
 func (a *App) Load(agent string) (settings.View, error) {
-	root, err := a.root(agent)
+	root, file, err := a.screen(agent)
 	if err != nil {
 		return settings.View{}, err
+	}
+	if agent == "pi" {
+		return settings.LoadIn(file, root, agent)
 	}
 	return settings.Load(root, agent)
 }
 
 func (a *App) Save(agent, revision string, changes []settings.Change) (settings.View, error) {
-	root, err := a.root(agent)
+	root, file, err := a.screen(agent)
 	if err != nil {
 		return settings.View{}, err
+	}
+	if agent == "pi" {
+		return settings.SaveIn(file, root, agent, revision, changes)
 	}
 	return settings.Save(root, agent, revision, changes)
 }
 
 func (a *App) SoundList(agent string) ([]sounds.SoundInfo, error) {
-	root, err := a.root(agent)
-	return engine.Sounds(root), err
+	root, _, err := a.screen(agent)
+	found := engine.Sounds(root)
+	if agent == "qoder" { // its package ships no packs
+		found = slices.DeleteFunc(found, func(s sounds.SoundInfo) bool {
+			return strings.HasPrefix(s.Path, "${AGENT_NOTIFICATIONS_ROOT}/sounds/packs/")
+		})
+	}
+	return found, err
 }
 
-// Play plays a sound as stored in the settings; all agents use the first engine found.
+// Play plays a sound as stored in the settings. All agents, and Pi and Qoder,
+// which have no engine here, use the first engine found.
 func (a *App) Play(agent, sound string, volume float64) error {
+	if agent == "pi" || agent == "qoder" {
+		agent = ""
+	}
 	i, err := a.find(agent, func(i engine.Install) bool { return i.State != engine.Absent })
 	if err != nil {
 		return err
