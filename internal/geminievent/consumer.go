@@ -4,11 +4,13 @@ package geminievent
 
 import (
 	"context"
+	"sync"
 
 	"github.com/777genius/agent-notifications/internal/analyzer"
 	"github.com/777genius/agent-notifications/internal/config"
 	"github.com/777genius/agent-notifications/internal/geminisource"
 	"github.com/777genius/agent-notifications/internal/notification"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/webhook"
 	"github.com/google/uuid"
 )
@@ -47,6 +49,7 @@ type Consumer struct {
 	Clock         Clock
 	Cache         *RecentCache
 	SendWebhook   WebhookSender
+	Sessions      *sessionquiet.Store // nil: no session levels
 }
 
 // Receipt never includes native IDs, paths, config or error causes.
@@ -110,6 +113,10 @@ func (c Consumer) Consume(parent context.Context, facts geminisource.Facts, dead
 		return Receipt{Status: "suppressed", Reason: "invalid_config"}
 	}
 	out = Receipt{Status: "suppressed", Reason: "channels_disabled"}
+	// Read once, when the first channel clears its checks.
+	quiet := sync.OnceValue(func() sessionquiet.Gate {
+		return c.Sessions.Observe(string(config.AgentGemini), facts.SessionID, sessionquiet.Info{}, string(status))
+	})
 	// Attempts without a native timestamp are scoped to this invocation. There
 	// is no retry loop or replay entrypoint, and each channel is visited once.
 	claim := func(channel Channel) string {
@@ -130,6 +137,9 @@ func (c Consumer) Consume(parent context.Context, facts geminisource.Facts, dead
 		if !c.Gate.Recheck(ctx, c.Binding, channel) {
 			return "revoked"
 		}
+		if g := quiet(); channel == DesktopChannel && g.NoDesktop || channel == WebhookChannel && g.NoWebhook {
+			return "session_quiet"
+		}
 		if _, ok := remaining(c.Clock, deadline); !ok || ctx.Err() != nil {
 			return "expired"
 		}
@@ -144,7 +154,7 @@ func (c Consumer) Consume(parent context.Context, facts geminisource.Facts, dead
 			// Default remains informational. Only the trusted composer can
 			// supply a verified local terminal for the opted-in agent.
 			request := notification.WithTerminalClick(notification.InformationalDesktopRequest(
-				content, uuid.NewString(), deadline, c.Config.IsSystemSoundEnabled()), c.TerminalClick, c.Config.TerminalClickAuthorized())
+				content, uuid.NewString(), deadline, c.Config.IsSystemSoundEnabled() && !quiet().Silent), c.TerminalClick, c.Config.TerminalClickAuthorized())
 			out.Desktop = "unknown"
 			out.Desktop = deliver(ctx, c.Desktop, request)
 		}
@@ -174,6 +184,8 @@ func aggregateReceipt(out Receipt) Receipt {
 		out.Status, out.Reason = "rejected", "delivery_unavailable"
 	case out.Desktop == "cache_unavailable" || out.Webhook == "cache_unavailable":
 		out.Reason = "cache_unavailable"
+	case out.Desktop == "session_quiet" || out.Webhook == "session_quiet":
+		out.Reason = "session_quiet"
 	case out.Desktop != "" || out.Webhook != "":
 		out.Reason = "no_attempt"
 	}
