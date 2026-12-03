@@ -53,6 +53,7 @@ Modern observer consumers retain narrow native facts and separate installation/c
 | Copilot in VS Code | [Local Stop observer](../internal/copilotvscodeevent/consumer.go) and [SDK source](../internal/copilotvscodesource/source.go) exist; informational, `Navigation=None`, optional OS-default cue in source | Internal code exists; not part of the seven-agent public installer/README selection. Native qualification and product exposure need an explicit decision |
 | GitHub Copilot CLI | Native hooks include `agentStop`, `subagentStop`, `errorOccurred`, `permissionRequest` and `notification` | Research / new integration; separate from Copilot in VS Code |
 | Kiro CLI | Official hooks provide agent-stop and tool events | Research / new integration; qualify real CLI hooks and local origin first |
+| Ollama | Model runtime; no notification hook found in its integration docs. See [Ollama and notifications](ollama.md) | No integration: nothing to attach to. Alerts for agents started with `ollama launch` are not verified |
 
 Source references: [GitHub Copilot hooks](https://docs.github.com/en/copilot/reference/hooks-reference), [Pi extension events](https://pi.dev/docs/latest/extensions), [Kiro hooks](https://kiro.dev/docs/hooks/).
 

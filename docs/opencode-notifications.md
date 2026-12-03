@@ -55,6 +55,13 @@ service or Windows toasts. Linux needs an available desktop session/D-Bus servic
   banners were not proved for that release. Historical desktop observations do
   not extend that scope.
 
+**OpenCode 2 status:** version 2.4.4 passed the upstream project's delivery run
+for webhook on five platforms (macOS arm64/amd64, Linux arm64/amd64 and Windows
+amd64; upstream project run 47083785328, 3 December 2026). The run used the
+upstream project's build and the OpenCode GitHub release asset, not the npm
+package, and did not check a desktop banner. It has not been repeated on this
+fork.
+
 **Windows V1 limitation:** stock OpenCode V1 events do not always allow the
 original event age to be verified independently. A delayed completion can notify
 once, and the same completion can notify again after its 24-hour deduplication
