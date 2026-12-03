@@ -468,3 +468,29 @@ func TestQuietToolRegistration(t *testing.T) {
 	require.JSONEq(t, `{"type":"object","additionalProperties":false,"required":["level"],"properties":{"level":{"type":"string","enum":["notify","sound_off","quiet","mute_all"]}}}`, string(schema))
 	require.False(t, tool.Annotations.ReadOnlyHint)
 }
+
+// Gemini gives MCP servers no session ID; its AfterTool hook applies the level.
+func TestGeminiQuietIsOnlyRequested(t *testing.T) {
+	for _, quiet := range []QuietPort{&quietFake{}, nil} {
+		s, ctx := quietFixture(t, "gemini", quiet, nil)
+		listed, err := s.ListTools(ctx, nil)
+		require.NoError(t, err)
+		require.Len(t, listed.Tools, 1)
+		require.Equal(t, "set_session_quiet", listed.Tools[0].Name)
+		r, err := s.CallTool(ctx, &sdk.CallToolParams{Name: "set_session_quiet", Meta: sdk.Meta{"sessionId": "S"}, Arguments: json.RawMessage(`{"level":"quiet"}`)})
+		require.NoError(t, err)
+		require.False(t, r.IsError)
+		require.Nil(t, r.StructuredContent)
+		require.Contains(t, r.Content[0].(*sdk.TextContent).Text, "Requested.")
+		res, isError, _ := callQuiet(t, s, ctx, nil, `{"level":"loud"}`)
+		require.Equal(t, "invalid_arguments", res.Reason)
+		require.True(t, isError)
+		for _, name := range []string{"notify", "notification_status"} {
+			_, err = s.CallTool(ctx, &sdk.CallToolParams{Name: name, Arguments: map[string]any{}})
+			require.Error(t, err, name)
+		}
+		if fake, ok := quiet.(*quietFake); ok {
+			require.Empty(t, fake.calls)
+		}
+	}
+}

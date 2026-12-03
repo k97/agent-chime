@@ -150,7 +150,7 @@ func TestAgentNotifyFlags(t *testing.T) {
 	}{
 		{"notify", nil, true}, {"notify", []string{"--help"}, true}, {"notify", []string{"--context-file", "/private/context", "--help"}, true},
 		{"notify", []string{"--integration", "codex"}, false}, {"notify", []string{"--help", "--help"}, false}, {"notify", []string{"--context-file", strings.Repeat("x", 4097)}, false},
-		{"mcp-server", nil, false}, {"mcp-server", []string{"--help"}, true}, {"mcp-server", []string{"--integration", "codex"}, true}, {"mcp-server", []string{"--integration", "claude"}, true},
+		{"mcp-server", nil, false}, {"mcp-server", []string{"--help"}, true}, {"mcp-server", []string{"--integration", "codex"}, true}, {"mcp-server", []string{"--integration", "claude"}, true}, {"mcp-server", []string{"--integration", "gemini"}, true}, {"mcp-server", []string{"--integration", "cursor"}, false},
 		{"mcp-server", []string{"--integration=codex"}, false}, {"mcp-server", []string{"--integration", "evil\nsecret"}, false}, {"mcp-server", []string{"--context-file", "x"}, false}, {"mcp-server", []string{"--integration", "codex", "--integration", "claude"}, false},
 	}
 	for _, c := range cases {

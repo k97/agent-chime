@@ -26,7 +26,20 @@ volume/device playback or evidence of audible sound on every host.
 Webhooks still require separate consent and configured endpoints.
 **Guarded terminal-window Click-to-Focus** is an explicit opt-in for a verified **local Linux/X11** origin. The installed Gemini observer must have an active binding and a selected schema-2 `agents.gemini` profile with `clickToFocus: true` and `terminalClickConsentVersion: 1`; a global `clickToFocus: false` vetoes it. It activates only the originating terminal **window**, never an exact chat/pane. Missing permission, Wayland, remote/headless or macOS/Windows leave the alert informational. The shared strict X11 fixture and a separate [installed CLI test with a local provider](#automated-linux-desktop-e2e) cover this route; a genuine authenticated Gemini-to-click path is **not yet qualified**. [Details](CLICK_TO_FOCUS.md#guarded-local-cli-routing-qoder-gemini-cli-cursor-cli).
 
-Questions, errors, plans, reviews, session-limit alerts, MCP notification tools and the `agent-notifications` skill are not Gemini capabilities. Claude/Codex capabilities and OpenCode limits remain separate.
+Questions, errors, plans, reviews, session-limit alerts, the MCP `notify` tool and the `agent-notifications` skill are not Gemini capabilities. Claude/Codex capabilities and OpenCode limits remain separate.
+
+## Quieting a session from chat
+
+You can ask Gemini in chat to make the current session quieter (Notify, Sound off, Quiet or Mute all). Gemini calls the `set_session_quiet` tool on the `agent-notify` MCP server. That server only answers "requested" and writes nothing. An `AfterTool` hook then reads the session ID Gemini gives hooks and stores the level, and tells Gemini whether it changed. A failed or refused call changes nothing.
+
+Setup adds two things to your Gemini user `settings.json`:
+
+- `mcpServers.agent-notify`: runs the installed Agent Notifications binary as `mcp-server --integration gemini`. It sets no `trust`, so Gemini keeps asking before each call.
+- A third owned hook, `agent-notifications-gemini-session-quiet`, on `AfterTool` with matcher `^mcp_agent-notify_set_session_quiet$`.
+
+Setup does not change `hooksConfig`, folder trust or security settings. If `mcpServers.agent-notify` already exists and Agent Chime did not write it, setup stops and names the file; rename or remove that entry, then run setup again. Installs made before this release keep working unchanged. Running setup again adds the entry and the hook. Removal deletes only what the receipt records.
+
+This was built from Gemini CLI 0.62.0 source and docs only. Nothing has been run against a real Gemini CLI yet: the `AfterTool` input, the confirmation prompt, subagent session IDs, folder trust and other Gemini versions are unverified.
 
 ## Installation
 
