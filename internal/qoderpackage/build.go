@@ -132,7 +132,7 @@ func Build(req BuildRequest) (Package, error) {
 	if err := os.Mkdir(req.OutputRoot, 0700); err != nil {
 		return Package{}, err
 	}
-	files := map[string][]byte{thirdpartynotices.Filename: []byte(thirdpartynotices.Text()), "README.md": []byte("# Agent Notifications for Qoder\n\nNative hook notifications: task completion (Stop), unexpected errors (StopFailure),\nquestions (Notification), permission requests (PermissionRequest),\nsubagent completion (SubagentStop), idle teammates (TeammateIdle),\nand plan/question tools (PreToolUse).\nNo MCP observer is installed.\nSee the source docs/QODER.md for configuration and qualification scope.\n")}
+	files := map[string][]byte{thirdpartynotices.Filename: []byte(thirdpartynotices.Text()), "README.md": []byte("# Agent Chime for Qoder\n\nNative hook notifications: task completion (Stop), unexpected errors (StopFailure),\nquestions (Notification), permission requests (PermissionRequest),\nsubagent completion (SubagentStop), idle teammates (TeammateIdle),\nand plan/question tools (PreToolUse).\nNo MCP observer is installed.\nSee the source docs/QODER.md for configuration and qualification scope.\n")}
 	for path, value := range map[string]any{".qoder-plugin/plugin.json": manifest, "plugin.json": standardManifest, "hooks/hooks.json": hook} {
 		body, err := json.MarshalIndent(value, "", "  ")
 		if err != nil {

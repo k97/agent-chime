@@ -1,15 +1,15 @@
 ---
 name: agent-notifications
-description: Send an Agent Notifications desktop notification when the user requests one, attention is needed, or a meaningful milestone warrants an alert during ongoing work. Discover the notify and notification_status tools before reporting them unavailable.
+description: Send an Agent Chime desktop notification when the user requests one, attention is needed, or a meaningful milestone warrants an alert during ongoing work. Discover the notify and notification_status tools before reporting them unavailable.
 ---
 
-Use the Agent Notifications plugin's `notify` tool. Installation and notification permissions must already be configured.
+Use the Agent Chime plugin's `notify` tool. Installation and notification permissions must already be configured.
 
 ## Find the tools before declaring them unavailable
 
 MCP tools may be deferred: their full definitions need not appear in the initial tool list. Reading this skill does not discover or call them. Before reporting an unavailable tool:
 
-1. Use the current client's tool discovery/search facility to find `notification_status` and `notify`, searching for Agent Notifications or `agent_notifications`. In a runtime exposing `ALL_TOOLS` and `tools`, inspect matching entries in `ALL_TOOLS`, read their schemas, then invoke the returned exact name through `tools`. For example, the namespace can be `mcp__agent_notifications__notification_status` and `mcp__agent_notifications__notify`. Other clients may prefix the plugin/server name differently; do not require one hard-coded namespace.
+1. Use the current client's tool discovery/search facility to find `notification_status` and `notify`, searching for Agent Chime or `agent_notifications`. In a runtime exposing `ALL_TOOLS` and `tools`, inspect matching entries in `ALL_TOOLS`, read their schemas, then invoke the returned exact name through `tools`. For example, the namespace can be `mcp__agent_notifications__notification_status` and `mcp__agent_notifications__notify`. Other clients may prefix the plugin/server name differently; do not require one hard-coded namespace.
 2. Call the discovered read-only `notification_status` with `{}` for this chat when available, then choose navigation from its result. A successful status call establishes that the server is reachable; disabled policy or unavailable navigation does not mean the tool itself is missing. Its navigation eligibility is not proof that the OS will display a banner or open the chat.
 3. If an alert is warranted under the rules below, call the discovered `notify` tool and interpret its receipt. A status check alone does not send a notification.
 

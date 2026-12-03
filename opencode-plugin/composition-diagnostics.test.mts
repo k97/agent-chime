@@ -29,8 +29,8 @@ test('composition diagnostics require exact opt-in in actual V1 and V2 startup',
         permission: { get: unused, list: unused }, rpc: { register: unused },
         ...(diagnostics === undefined ? {} : { options: { diagnostics } }) });
       assert.deepEqual(rows, diagnostics === true ? [
-        ['Agent Notifications OpenCode composition: v1.owned.denied'],
-        ['Agent Notifications OpenCode composition: v2.owned.denied'],
+        ['Agent Chime OpenCode composition: v1.owned.denied'],
+        ['Agent Chime OpenCode composition: v2.owned.denied'],
       ] : []);
     }
   } finally { console.error = prior; }

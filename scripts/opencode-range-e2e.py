@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Installed delivery check for any official OpenCode release (V1 or V2).
 
-Starts the unmodified official host with the managed Agent Notifications plugin,
+Starts the unmodified official host with the managed Agent Chime plugin,
 drives genuine turns through a loopback model provider and requires the matching
 webhook for completion, permission and provider-failure (plus question on V2).
 No release hash is pinned: this is the range check for the family admission.
@@ -215,7 +215,7 @@ def run(args, root, tag):
             # The plugin's own startup diagnostic is a fixed, content-free line; show only it.
             log.flush()
             for line in (root / 'host.private.log').read_text(errors='replace').splitlines():
-                if 'Agent Notifications' in line:
+                if 'Agent Chime' in line:
                     print('host-diagnostic: ' + line[:300], flush=True)
             raise
         finally:

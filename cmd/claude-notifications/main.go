@@ -214,7 +214,7 @@ func getPluginRoot() string {
 }
 
 func printUsage() {
-	fmt.Println("agent-notifications - Smart notifications for Claude and Codex")
+	fmt.Println("Agent Chime (agent-notifications) - Smart notifications for Claude and Codex")
 	fmt.Println()
 	fmt.Printf("Version: %s\n", version)
 	fmt.Println()

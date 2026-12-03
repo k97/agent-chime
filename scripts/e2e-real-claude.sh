@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Real-Claude smoke/manual E2E harness for Agent Notifications.
+# Real-Claude smoke/manual E2E harness for Agent Chime.
 
 set -euo pipefail
 

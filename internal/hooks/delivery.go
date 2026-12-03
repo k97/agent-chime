@@ -256,7 +256,7 @@ func (h *Handler) maybeEmitDesktopPermissionGuidance(err error) {
 		return
 	}
 
-	message := "[agent-notifications] macOS is blocking Agent Notifications. Open System Settings > Notifications > Agent Notifications and enable notifications. This can happen after older ad-hoc installs or stale notification permissions."
+	message := "[Agent Chime] macOS is blocking Agent Chime. Open System Settings > Notifications > Agent Chime and enable notifications. This can happen after older ad-hoc installs or stale notification permissions."
 	if _, err := fmt.Printf("{\"systemMessage\":%q}\n", message); err != nil {
 		logging.Warn("Failed to print notification permission guidance: %v", err)
 		return

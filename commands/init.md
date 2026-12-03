@@ -4,7 +4,7 @@ disable-model-invocation: true
 allowed-tools: Bash, AskUserQuestion
 ---
 
-# Initialize Agent Notifications
+# Initialize Agent Chime
 
 Use the recorded adapter installation and existing resource discovery to locate the platform executable and installer. `PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT` and `INSTALL_TARGET_DIR` locate resources only; never derive notification config from them. Binary and plugin names remain unchanged.
 

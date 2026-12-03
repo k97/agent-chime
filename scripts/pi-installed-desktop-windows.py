@@ -413,7 +413,7 @@ TOAST_READINESS = r'''$ErrorActionPreference='Stop'
 $phase='notifier'
 try {
   [Windows.UI.Notifications.ToastNotificationManager,Windows.UI.Notifications,ContentType=WindowsRuntime] | Out-Null
-  $id='Claude Code Notifications'
+  $id='Agent Chime'
   $notifier=[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($id)
   $setting=[string]$notifier.Setting
   $phase='history'

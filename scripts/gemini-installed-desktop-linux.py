@@ -438,7 +438,7 @@ def notify_call_projection(signature, arguments, sender, serial):
             and isinstance(hints, dict) and len(hints) <= 32
             and -(2**31) <= int(expiry) < 2**31, "native_notify_argument_bound")
     strict = app == "claude-notifications" and list(actions) == ["default", "Focus Terminal"]
-    plain = app == "agent-notifications" and not actions
+    plain = app == "Agent Chime" and not actions
     require(strict or plain, "native_notify_action_contract")
     return {"sender": sender, "serial": int(serial), "default_action": strict,
             "id": None, "finished": False}

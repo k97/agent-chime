@@ -27,7 +27,7 @@ func RegistrationBytes(s Snapshot, b notification.LinuxBinding) ([]byte, []byte,
 		return nil, nil, ErrUnavailable
 	}
 	command := s.Reader + " internal-linux-callback --snapshot " + b.SnapshotPath + " --sha256 " + b.SHA256
-	desktop := []byte("[Desktop Entry]\nType=Application\nName=Agent Notifications\nNoDisplay=true\nDBusActivatable=true\nExec=" + command + "\n")
+	desktop := []byte("[Desktop Entry]\nType=Application\nName=Agent Chime\nNoDisplay=true\nDBusActivatable=true\nExec=" + command + "\n")
 	service := []byte("[D-BUS Service]\nName=" + s.ApplicationID + "\nExec=" + command + "\n")
 	return desktop, service, nil
 }

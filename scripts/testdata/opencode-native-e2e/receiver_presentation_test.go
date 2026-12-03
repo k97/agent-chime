@@ -54,7 +54,7 @@ func TestReceiverControlledDesktopPresentation(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			row := recordedNotify(t, "agent-notifications", 0, "", c.title, c.body, nil, map[string]dbus.Variant{"suppress-sound": dbus.MakeVariant(true)}, 14794)
+			row := recordedNotify(t, "Agent Chime", 0, "", c.title, c.body, nil, map[string]dbus.Variant{"suppress-sound": dbus.MakeVariant(true)}, 14794)
 			if row["valid"] != true || row["body"] != c.body || row["count"] != float64(1) || row["silent"] != true || row["actions"] != float64(0) || row["expiry"] != float64(14794) {
 				t.Fatal("controlled desktop contract rejected or core receipt changed")
 			}
@@ -88,7 +88,7 @@ func TestReceiverRejectsUnexpectedPresentationAndCoreFields(t *testing.T) {
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			if c.app == "" {
-				c.app = "agent-notifications"
+				c.app = "Agent Chime"
 			}
 			if c.title == "" {
 				c.title = "✅ [TEST completion]"
