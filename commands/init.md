@@ -118,11 +118,8 @@ if [ "$SKIP_AGENT_NOTIFY" != true ]; then
     case "$asserted" in true|false) ;; *) echo "Invalid allow-caller-asserted: $asserted" >&2; exit 1 ;; esac
   fi
 fi
+# Run the installer bundled with this plugin version; never fetch a replacement.
 INSTALLER="${CLAUDE_PLUGIN_ROOT}/bin/install.sh"
-if ! curl -fsSL https://raw.githubusercontent.com/777genius/agent-notifications/main/bin/install.sh -o "$INSTALLER"; then
-  echo "Installer download failed; resources were not installed." >&2
-  exit 1
-fi
 INSTALL_ARGS=()
 # A previous uninstall/manual reset may have removed the ownership ledger
 # while leaving executable bytes in the plugin cache. The ordinary installer
