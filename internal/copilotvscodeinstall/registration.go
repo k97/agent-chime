@@ -1,24 +1,15 @@
 package copilotvscodeinstall
 
 import (
-	"reflect"
-
 	"github.com/777genius/agent-notifications/internal/agentnotify/portable"
 	"github.com/777genius/agent-notifications/internal/config"
 	"github.com/777genius/agent-notifications/internal/copilotvscodeevent"
 	"github.com/777genius/agent-notifications/internal/installruntime"
+	"github.com/777genius/agent-notifications/internal/observerpolicy"
 )
 
-// There is deliberately no fixed Local consumer key. Native and later manual
-// transport both use portable.Binding.Registration's canonical SHA256 identity.
 func recorded(s installruntime.PolicySnapshot, b portable.Binding) bool {
-	l := s.Installation.Ledger
-	if (b.Integration != portable.CopilotVSCode && b.Integration != portable.Cursor) || s.Installation.Recovery || l.PendingMutation != nil ||
-		l.ID == "" || l.ID != b.ComponentID || l.Owner != b.Owner || l.WriterFloor > installruntime.SupportedWriterFloor {
-		return false
-	}
-	key, want, _, err := b.Registration()
-	return err == nil && reflect.DeepEqual(l.Consumers[key], want)
+	return observerpolicy.Recorded(s, b)
 }
 
 func consumerBinding(s installruntime.PolicySnapshot, b portable.Binding) copilotvscodeevent.Binding {

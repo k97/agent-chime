@@ -13,8 +13,8 @@ import (
 	"time"
 
 	"github.com/777genius/agent-notifications/internal/agentnotify/portable"
-	"github.com/777genius/agent-notifications/internal/copilotvscodeinstall"
 	"github.com/777genius/agent-notifications/internal/installruntime"
+	"github.com/777genius/agent-notifications/internal/observerpolicy"
 	"github.com/777genius/agent-notifications/internal/opencodeinstall"
 )
 
@@ -83,7 +83,7 @@ func CursorProfile(t testing.TB, b portable.Binding, desktop bool) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	patch, err := copilotvscodeinstall.CursorPolicyPatch(b, copilotvscodeinstall.CursorChoices{Desktop: &desktop}, nil)
+	patch, err := observerpolicy.CursorRoute(desktop, false)
 	if err != nil {
 		t.Fatal(err)
 	}

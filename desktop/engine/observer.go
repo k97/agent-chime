@@ -12,10 +12,9 @@ import (
 	"strings"
 
 	"github.com/777genius/agent-notifications/internal/agentnotify/portable"
-	"github.com/777genius/agent-notifications/internal/copilotvscodeinstall"
 	"github.com/777genius/agent-notifications/internal/desktopinstall"
 	"github.com/777genius/agent-notifications/internal/installruntime"
-	"github.com/777genius/agent-notifications/internal/opencodeinstall"
+	"github.com/777genius/agent-notifications/internal/observerpolicy"
 )
 
 // ObserverState says whether a registered observer agent can be managed.
@@ -78,7 +77,7 @@ func Observers(ctx context.Context, goos, goarch, controlRoot string) ([]Observe
 			Config: filepath.Join(controlRoot, "agent-notifications.json")}
 		if snapshotErr == nil && verifiedOpenCode(snapshot, c, goos, goarch) {
 			o.Binary = c.Commands[0]
-			desktop, _ := opencodeinstall.ChannelsFromSnapshot(snapshot, o.Binary, goos, goarch)
+			desktop, _ := observerpolicy.OpenCodeChannels(snapshot, o.Binary, goos, goarch)
 			found = append(found, o.consented("OpenCode", desktop))
 		} else {
 			found = append(found, o.damaged(fmt.Sprintf(damagedReason, "OpenCode")))
@@ -109,7 +108,7 @@ func verifiedOpenCode(s installruntime.PolicySnapshot, c installruntime.Consumer
 	}
 	plugin, ok := installruntime.OwnedFile(s.Installation.Ledger, c.Registration)
 	return ok && plugin.SHA256 == c.OpenCode.BundleSHA256 &&
-		opencodeinstall.RegisteredFromSnapshot(s, c.Commands[0], goos, goarch)
+		observerpolicy.OpenCodeRegistered(s, c.Commands[0], goos, goarch)
 }
 
 // cursorObserver folds every Cursor profile into one entry. Consent is a single
@@ -118,12 +117,12 @@ func cursorObserver(s installruntime.PolicySnapshot, snapshotErr error, controlR
 	o := Observer{Agent: "cursor", ControlRoot: controlRoot, RuntimeRoot: profiles[0].RuntimeRoot, Config: profiles[0].GlobalConfig}
 	var desktop, differ bool
 	for _, b := range profiles {
-		consent, err := copilotvscodeinstall.ReadCursorConsent(s, b)
+		allowed, _, err := observerpolicy.CursorConsent(s, b)
 		info, statErr := os.Stat(b.GlobalConfig) // the engine follows a linked settings file
 		if snapshotErr != nil || err != nil || statErr != nil || !info.Mode().IsRegular() || !sameRoot(b.ControlRoot, controlRoot) {
 			return o.damaged(fmt.Sprintf(damagedReason, "Cursor CLI"))
 		}
-		desktop, _ = consent.Channels()
+		desktop = allowed
 		differ = differ || b.GlobalConfig != o.Config
 	}
 	if differ {
