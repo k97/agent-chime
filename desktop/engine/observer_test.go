@@ -208,3 +208,15 @@ func TestRunIOKeepsStreamsApart(t *testing.T) {
 		t.Fatalf("ExecRunnerIO = %q, %q, %v", stdout, stderr, err)
 	}
 }
+
+// The session-quiet store creates sessions/ before any agent is set up.
+func TestObserversIgnoreASessionsOnlyControlRoot(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "control")
+	if err := installruntime.EnsurePrivateDirectory(filepath.Join(root, "sessions")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Observers(t.Context(), "linux", "amd64", root)
+	if err != nil || got == nil || len(got) != 0 {
+		t.Fatalf("sessions-only control root: %#v, %v", got, err)
+	}
+}
