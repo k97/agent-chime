@@ -69,7 +69,7 @@ func (c Client) Status(ctx context.Context, o origin.Context) (mcp.Status, error
 }
 
 func boundedOrigin(o origin.Context) bool {
-	for _, value := range []string{o.Provider, o.Namespace, o.SessionID, o.AnonymousCaller, o.CallID, string(o.Provenance), string(o.Locality), string(o.Interface)} {
+	for _, value := range []string{o.Provider, o.Namespace, o.SessionID, o.AnonymousCaller, o.CallID, o.QuietSessionID, string(o.Provenance), string(o.Locality), string(o.Interface)} {
 		if len(value) > 256 {
 			return false
 		}

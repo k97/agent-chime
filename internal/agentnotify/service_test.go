@@ -695,6 +695,26 @@ func TestActualJournalLockConsumesOriginalDeadline(t *testing.T) {
 		})
 	}
 }
+func TestSessionQuietSuppressesBeforeAdmission(t *testing.T) {
+	f := setup(t, journal.Limits{})
+	f.policy.SessionQuiet = true
+	f.s.deps.Readiness = readyFunc(func(context.Context, notification.Request) notification.Readiness {
+		t.Error("quiet session reached readiness")
+		return notification.Readiness{}
+	})
+	r := f.notify(payload("R"), caller())
+	if r.Status != "suppressed" || r.Reason != "session_quiet" || f.effects.Load() != 0 {
+		t.Fatal(r)
+	}
+	// Nothing was admitted: the same request is delivered once the level is lifted.
+	f.policy.SessionQuiet = false
+	f.s.deps.Readiness = readyFunc(func(_ context.Context, r notification.Request) notification.Readiness {
+		return notification.Readiness{Navigation: fakeNavigation(r), CorrelationID: r.CorrelationID, Reason: "ready", Status: "ready"}
+	})
+	if r = f.notify(payload("R"), caller()); r.Status != "submitted" || r.Replayed || f.effects.Load() != 1 {
+		t.Fatal(r)
+	}
+}
 func TestBestEffortNoneAndSilent(t *testing.T) {
 	for _, mode := range []string{"hidden_best_effort", "click_disabled_best_effort", "none", "unknown_none_denied"} {
 		t.Run(mode, func(t *testing.T) {

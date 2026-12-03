@@ -132,6 +132,49 @@ func TestConcurrentCallerIsolationAndOriginalDeadline(t *testing.T) {
 	}
 }
 
+func TestQuietSessionIDIsCarriedAndBounded(t *testing.T) {
+	seen := make(chan origin.Context, 2)
+	c, cancel, done := startServer(t, testOptions(backendFunc(func(_ context.Context, _ agentnotify.Payload, o origin.Context, _ notification.Deadline) agentnotify.Receipt {
+		seen <- o
+		return agentnotify.Receipt{Status: "submitted"}
+	})))
+	o := testOrigin("thread")
+	o.QuietSessionID = strings.Repeat("s", 256)
+	if r := c.Notify(context.Background(), testPayload(), o, testDeadline()); r.Status != "submitted" {
+		t.Fatalf("bounded quiet ID refused: %+v", r)
+	}
+	if got := <-seen; got.QuietSessionID != o.QuietSessionID {
+		t.Fatalf("quiet ID lost on the wire: %+v", got)
+	}
+	o.QuietSessionID += "s"
+	if boundedOrigin(o) || o.Validate(notification.Required) == nil {
+		t.Fatal("257-byte quiet ID accepted")
+	}
+	if r := c.Notify(context.Background(), testPayload(), o, testDeadline()); r.Status != "rejected" || r.Reason != "invalid_arguments" {
+		t.Fatalf("oversize quiet ID dispatched: %+v", r)
+	}
+	if _, err := c.Status(context.Background(), o); err == nil {
+		t.Fatal("oversize quiet ID reached status")
+	}
+	if len(seen) != 0 {
+		t.Fatal("refused origin reached backend")
+	}
+	cancel()
+	if err := awaitServer(t, done); !errors.Is(err, context.Canceled) {
+		t.Fatalf("shutdown: %v", err)
+	}
+}
+
+// The daemon rejects unknown fields, so a call without a quiet ID must keep the
+// earlier wire form.
+func TestEmptyQuietSessionIDStaysOffTheWire(t *testing.T) {
+	o := testOrigin("thread")
+	frame, err := marshalFrame(request{Version: 1, Method: "status", Origin: &o})
+	if err != nil || bytes.Contains(frame, []byte("QuietSessionID")) {
+		t.Fatalf("empty quiet ID on the wire: %s %v", frame, err)
+	}
+}
+
 func TestProviderAndDeadlineConfinement(t *testing.T) {
 	var calls atomic.Int32
 	o := testOptions(backendFunc(func(context.Context, agentnotify.Payload, origin.Context, notification.Deadline) agentnotify.Receipt {

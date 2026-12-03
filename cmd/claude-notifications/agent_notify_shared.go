@@ -21,6 +21,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/notification"
 	"github.com/777genius/agent-notifications/internal/notifier"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 )
 
 var errSharedUnavailable = errors.New("shared_service_unavailable")
@@ -39,7 +40,8 @@ func agentPortableBridge(ctx context.Context, data, name string, options notifyr
 		return connectSharedDaemon(call, data, name)
 	}}
 	return agentNotifyExecutePorts(ctx, "mcp-server", []string{"--integration", string(discovery.Binding.Integration)}, options,
-		&agentMCPPorts{Backend: client, Status: client, Clock: notifyruntime.Clock{Boot: boot}})
+		// Quiet levels are local files, so the bridge sets them without the daemon.
+		&agentMCPPorts{Backend: client, Status: client, Clock: notifyruntime.Clock{Boot: boot}, Quiet: sessionquiet.New(discovery.Binding.ControlRoot)})
 }
 
 func bindingState(data, name, sha string) (*sharedstate.Store, error) {

@@ -173,7 +173,7 @@ func probePortableStartup(ctx context.Context, executable string, b portable.Bin
 	for _, tool := range listed.Tools {
 		found[tool.Name] = true
 	}
-	if len(listed.Tools) != 2 || !found["notification_status"] || !found["notify"] {
+	if len(listed.Tools) != 3 || !found["notification_status"] || !found["notify"] || !found["set_session_quiet"] {
 		return fmt.Errorf("missing notification tools: %s", raw)
 	}
 	raw, err = exchange(3, "tools/call", `{"name":"notification_status","arguments":{}}`)

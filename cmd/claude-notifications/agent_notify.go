@@ -94,6 +94,7 @@ type agentMCPPorts struct {
 	Backend notifymcp.Backend
 	Status  notifymcp.StatusPort
 	Clock   agentnotify.Clock
+	Quiet   notifymcp.QuietPort
 }
 
 func agentNotifyExecutePorts(ctx context.Context, command string, args []string, options notifyruntime.Options, ports *agentMCPPorts) int {
@@ -152,7 +153,7 @@ func agentNotifyExecutePorts(ctx context.Context, command string, args []string,
 			defer cancel()
 			_ = backend.Close(closeCtx)
 		}()
-		ports = &agentMCPPorts{Backend: backend, Status: agentNotifyStatus{backend}, Clock: backend.Clock()}
+		ports = &agentMCPPorts{Backend: backend, Status: agentNotifyStatus{backend}, Clock: backend.Clock(), Quiet: backend.Quiet()}
 	}
 	if ports.Backend == nil || ports.Status == nil || ports.Clock == nil {
 		return fail("runtime_unavailable")
@@ -180,7 +181,7 @@ func agentNotifyExecutePorts(ctx context.Context, command string, args []string,
 	if command == "notify" {
 		return notifycli.Run(ctx, args, input, output, diagnostic, notifycli.Options{Backend: ports.Backend, Clock: ports.Clock})
 	}
-	err = notifymcp.Run(ctx, owned, notifymcp.Options{Backend: ports.Backend, Clock: ports.Clock, Status: ports.Status, AdapterKind: integration})
+	err = notifymcp.Run(ctx, owned, notifymcp.Options{Backend: ports.Backend, Clock: ports.Clock, Status: ports.Status, AdapterKind: integration, Quiet: ports.Quiet})
 	if err != nil {
 		return fail("connection_closed")
 	}

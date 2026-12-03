@@ -61,6 +61,8 @@ type Policy struct {
 	Rates    journal.RatePolicy
 	Delivery notification.PolicySnapshot
 	Route    origin.RoutePolicy
+	// SessionQuiet suppresses the call because of its chat session's level.
+	SessionQuiet bool
 }
 type PolicyPort interface {
 	Load(context.Context, origin.Context) (Policy, error)
