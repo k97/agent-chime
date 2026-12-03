@@ -98,6 +98,12 @@ func TestAllowAgentsRejects(t *testing.T) {
 	}
 }
 
+func TestAgentsNeedSchemaTwo(t *testing.T) {
+	assertConfigInvalid(t, agentTestDoc(t, agentSchemaOne), Edits{AllowAgents: true, Set: map[string]json.RawMessage{
+		"/agents/codex/notifications/desktop/volume": json.RawMessage(`0.2`),
+	}})
+}
+
 func TestRemoveOverrideRestoresDefault(t *testing.T) {
 	d := agentTestDoc(t, `{"schemaVersion":2,"notifications":{"desktop":{"volume":0.5}},"agents":{"codex":{"notifications":{"desktop":{"volume":0.2}}}}}`)
 	next, err := ApplyRawEdits(d, Edits{AllowAgents: true, Remove: []string{"/agents/codex/notifications/desktop/volume"}}, ValidationAssets(""))

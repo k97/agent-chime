@@ -2,6 +2,7 @@ package settings
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os"
@@ -231,9 +232,10 @@ func TestInvalidFile(t *testing.T) {
 	path := setup(t)
 	write(t, path, `{"notifications":`)
 	_, err := Load("", "")
-	if err == nil || !strings.Contains(err.Error(), path) {
-		t.Fatalf("want error naming %s, got %v", path, err)
+	if err == nil {
+		t.Fatal("invalid file loaded")
 	}
+	wantPathOnce(t, err, path)
 	wantCode(t, err, config.ConfigInvalid)
 	if string(readFile(t, path)) != `{"notifications":` {
 		t.Fatal("file rewritten")
@@ -384,4 +386,159 @@ func TestRejectsUnknownChanges(t *testing.T) {
 func mustJSON(s string) string {
 	b, _ := json.Marshal(s)
 	return string(b)
+}
+
+// backups lists the file's backups (no Glob: setup's backslash is a pattern escape).
+func backups(t *testing.T, path string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(filepath.Dir(path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		if strings.HasPrefix(e.Name(), filepath.Base(path)+".backup-") {
+			names = append(names, e.Name())
+		}
+	}
+	return names
+}
+
+// wantPathOnce checks the raw path appears exactly once and never %q-escaped
+// (setup puts a backslash in every path, so the two spellings differ).
+func wantPathOnce(t *testing.T, err error, path string) {
+	t.Helper()
+	msg := err.Error()
+	if strings.Count(msg, path) != 1 || strings.Contains(msg, strings.ReplaceAll(path, `\`, `\\`)) {
+		t.Fatalf("want %s once and unescaped in: %s", path, msg)
+	}
+}
+
+func TestSavesKeepFiveBackups(t *testing.T) {
+	path := setup(t)
+	for i := 0; i < 7; i++ {
+		save(t, "", "", set("question", "title", mustJSON(strings.Repeat("q", i+1))))
+	}
+	if n := len(backups(t, path)); n != 5 {
+		t.Fatalf("%d backups after 7 saves, want 5", n)
+	}
+}
+
+func TestStaleRevisionRefusedByApplyEdits(t *testing.T) {
+	path := setup(t)
+	v := load(t, "", "")
+	before := len(backups(t, path))
+	const edited = `{"notifications":{"desktop":{"volume":0.5}}}`
+	real := applyEdits
+	t.Cleanup(func() { applyEdits = real })
+	// The file changes after Save's own revision check passed.
+	applyEdits = func(ctx context.Context, r config.EditRequest) (config.Result, error) {
+		write(t, path, edited)
+		return real(ctx, r)
+	}
+	_, err := Save("", "", v.Revision, []Change{set("question", "title", `"x"`)})
+	wantCode(t, err, config.ConfigConflict)
+	if string(readFile(t, path)) != edited || len(backups(t, path)) != before {
+		t.Fatal("stale save wrote the file or a backup")
+	}
+}
+
+func TestNullValuesRefused(t *testing.T) {
+	path := setup(t)
+	v := load(t, "", "codex")
+	before := readFile(t, path)
+	for _, c := range []Change{
+		set("", "enabled", `null`), set("", "sound", ` null `), set("", "volume", `null`),
+		set("question", "enabled", `null`), set("question", "sound", `null`), set("question", "title", `null`),
+	} {
+		for _, agent := range []string{"", "codex"} {
+			if _, err := Save("", agent, v.Revision, []Change{c}); err == nil {
+				t.Errorf("agent %q accepted %+v", agent, c)
+			}
+		}
+	}
+	if !bytes.Equal(before, readFile(t, path)) {
+		t.Fatal("refused null changed the file")
+	}
+}
+
+func TestCaseVariantsShowWhatTheEngineUses(t *testing.T) {
+	path := setup(t)
+	write(t, path, `{}`)
+	fallback := event(t, load(t, "", ""), "question").Sound
+	for _, c := range []struct{ file, sound, title string }{
+		// A later status object replaces an earlier one whole.
+		{`{"statuses":{"question":{"sound":"/a.mp3","title":"A"}},"Statuses":{"question":{"title":"X"}}}`, fallback, "X"},
+		{`{"Statuses":{"question":{"title":"X"}},"statuses":{"question":{"sound":"/a.mp3","title":"A"}}}`, "/a.mp3", "A"},
+		// The last spelling of a field wins, exact or not.
+		{`{"statuses":{"question":{"sound":"/a.mp3","Sound":"/b.mp3"}}}`, "/b.mp3", ""},
+		{`{"statuses":{"question":{"Sound":"/b.mp3","sound":"/a.mp3"}}}`, "/a.mp3", ""},
+		{`{"statuses":{"question":{"Sound":"/a.mp3","SOUND":"/b.mp3"}}}`, "/b.mp3", ""},
+	} {
+		write(t, path, c.file)
+		for i := 0; i < 20; i++ {
+			e := event(t, load(t, "", ""), "question")
+			if e.Sound != c.sound || (c.title != "" && e.Title != c.title) {
+				t.Fatalf("%s: got sound %q title %q, want %q %q", c.file, e.Sound, e.Title, c.sound, c.title)
+			}
+		}
+	}
+}
+
+func TestCaseDuplicatesExplainRefusal(t *testing.T) {
+	path := setup(t)
+	write(t, path, `{"notifications":{"desktop":{"volume":0.5,"Volume":0.5}}}`)
+	before := readFile(t, path)
+	for _, agent := range []string{"", "codex"} {
+		_, err := Save("", agent, load(t, "", agent).Revision, []Change{set("question", "title", `"x"`)})
+		wantCode(t, err, config.ConfigInvalid)
+		if !strings.Contains(err.Error(), "differ only in case") || !strings.Contains(err.Error(), "volume") {
+			t.Fatalf("agent %q: error does not explain the block: %v", agent, err)
+		}
+		wantPathOnce(t, err, path)
+	}
+	if !bytes.Equal(before, readFile(t, path)) {
+		t.Fatal("file rewritten")
+	}
+}
+
+func TestDesktopLeafDrivesEventSwitch(t *testing.T) {
+	path := setup(t)
+	write(t, path, `{"statuses":{"question":{"desktop":{"enabled":false}},"plan_ready":{"enabled":false,"desktop":{"enabled":false}}}}`)
+	if e := event(t, load(t, "", ""), "question"); e.Enabled {
+		t.Fatalf("desktop.enabled=false shown on: %+v", e)
+	}
+	v := save(t, "", "", set("question", "enabled", `true`), set("plan_ready", "enabled", `true`))
+	if !event(t, v, "question").Enabled || !event(t, v, "plan_ready").Enabled {
+		t.Fatalf("switched on but shown off: %+v", v.Events)
+	}
+	stored := decode(t, readFile(t, path))
+	if at(stored, "statuses", "question", "desktop", "enabled") != true || at(stored, "statuses", "question", "enabled") != nil {
+		t.Fatalf("question: want only desktop.enabled set, got %v", at(stored, "statuses", "question"))
+	}
+	if at(stored, "statuses", "plan_ready", "desktop", "enabled") != true || at(stored, "statuses", "plan_ready", "enabled") != true {
+		t.Fatalf("plan_ready: %v", at(stored, "statuses", "plan_ready"))
+	}
+}
+
+func TestAgentDesktopLeafOverrideAndInherit(t *testing.T) {
+	path := setup(t)
+	write(t, path, `{"statuses":{"question":{"desktop":{"enabled":false}}}}`)
+	v := save(t, "", "codex", set("question", "enabled", `true`))
+	if e := event(t, v, "question"); !e.Enabled || !e.Overridden {
+		t.Fatalf("codex after on: %+v", e)
+	}
+	stored := decode(t, readFile(t, path))
+	if at(stored, "agents", "codex", "statuses", "question", "desktop", "enabled") != true ||
+		at(stored, "agents", "codex", "statuses", "question", "enabled") != nil ||
+		at(stored, "statuses", "question", "desktop", "enabled") != false {
+		t.Fatalf("stored %v", stored)
+	}
+	if event(t, load(t, "", ""), "question").Enabled {
+		t.Fatal("agent switch changed all agents")
+	}
+	v = save(t, "", "codex", Change{Status: "question", Field: "enabled", Inherit: true})
+	if e := event(t, v, "question"); e.Enabled || e.Overridden {
+		t.Fatalf("codex after inherit: %+v", e)
+	}
 }
