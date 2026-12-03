@@ -287,8 +287,8 @@ abort_if_wsl_environment() {
     echo -e "${YELLOW}This installer is running inside WSL, so it would install Linux binaries under /home instead of Windows binaries.${NC}" >&2
     echo -e "${YELLOW}If you started this from PowerShell or Windows Terminal, your bash command is probably WSL bash, not Git Bash.${NC}" >&2
     echo "" >&2
-    echo -e "${YELLOW}For Windows Claude, open Git Bash and use the installer at:${NC}" >&2
-    echo -e "  https://777genius.github.io/agent-notifications/#install" >&2
+    echo -e "${YELLOW}For Windows Claude, open Git Bash and use the installer from:${NC}" >&2
+    echo -e "  https://github.com/k97/agent-chime" >&2
     echo "" >&2
     echo -e "${YELLOW}For an intentional WSL install, set CLAUDE_NOTIFICATIONS_ALLOW_WSL=1 on the final bash command.${NC}" >&2
     echo "" >&2
