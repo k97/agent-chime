@@ -25,6 +25,8 @@ type BuildRequest struct {
 	// ManagedExecutable is the fixed host-owned runtime entrypoint. Qoder owns
 	// its native cache copy; that copy never becomes shared-runtime ownership.
 	ManagedExecutable string
+	// Quiet adds the quiet-from-chat server and hook to a managed package.
+	Quiet bool
 }
 type Package struct{ Root, Archive, ArchiveSHA256, BinaryName string }
 
@@ -139,7 +141,7 @@ func Build(req BuildRequest) (Package, error) {
 	// Only a managed package has a receipt and lease for the quiet hook to check.
 	// Not on Windows: a server running inside the UAP tree could leave update or
 	// removal half done there (docs/QODER.md).
-	if req.ManagedControlRoot != "" && req.ManagedExecutable != "" && req.GOOS != "windows" {
+	if req.Quiet && req.ManagedControlRoot != "" && req.ManagedExecutable != "" && req.GOOS != "windows" {
 		hookGroups["PostToolUse"] = []any{map[string]any{"matcher": QuietMatcher, "hooks": []any{map[string]any{"type": "command", "command": req.ManagedExecutable, "args": []string{"qoder-quiet-hook", "--control-root", req.ManagedControlRoot, "--binding", req.Binding}, "name": "agent-notifications-qoder-session-quiet", "timeout": 40}}}}
 		// UAP projects this portable declaration into Qoder's .mcp.json (it removes a
 		// hand-written one) and accepts only a bundled command, so the server runs
