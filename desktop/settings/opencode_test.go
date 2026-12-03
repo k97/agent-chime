@@ -226,6 +226,18 @@ func TestOpenCodeKilledEditIsUncertain(t *testing.T) {
 	wantCode(t, saveOpenCode(src, f, "rev-1", CueChange{Field: "sound", On: true}), config.ConfigCommitUncertain)
 }
 
+// The engine committed, so a failed read afterwards must not read as a failed save.
+func TestOpenCodeReloadFailureAfterEditIsUncertain(t *testing.T) {
+	src, f := openCode(t, plainOpenCode)
+	f.apply = func([]byte) { write(t, src.Config, "{") }
+	err := saveOpenCode(src, f, "rev-1", CueChange{Field: "sound", On: true})
+	wantCode(t, err, config.ConfigCommitUncertain)
+	wantPathOnce(t, err, src.Config)
+	if !strings.HasPrefix(err.Error(), "If OpenCode alerts stop, run setup-opencode recover. ") {
+		t.Fatalf("no recover advice in %q", err)
+	}
+}
+
 func TestOpenCodeOldEngineIsReadOnly(t *testing.T) {
 	exit := errors.New("exit status 1")
 	for name, c := range map[string]struct {

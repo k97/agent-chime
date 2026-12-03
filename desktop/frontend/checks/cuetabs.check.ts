@@ -161,4 +161,14 @@ assert.match(setup.render(ctx), /<p class="frow subtle">could not be &lt;read&gt
 // A managed observer counts as an engine: no warning when it is the only agent set up.
 Object.assign(ctx, {installs: [], observers: [seen("opencode")], observersError: ""});
 assert.match(setup.render(ctx), /<div class="banner " id="engine-banner"[^>]*><strong class="status"><svg(?:(?!<\/strong>).)*<\/svg>Engine: ready<\/strong>/s);
+// Observer agents alone, set up fully or limited: All still edits sounds and does not say nothing is set up.
+for (const state of ["managed", "no-consent"]) {
+    Object.assign(ctx, {installs: [{Agent: "claude", State: "absent"}], observers: [seen("cursor", state)]});
+    pick("");
+    await settle();
+    html = sounds.render(ctx);
+    assert.match(html, /<div class="master">/, state);
+    assert.doesNotMatch(html, /No engine found/, state);
+    assert.match(html, /Play and Send test need the Claude Code or Codex engine/, state);
+}
 console.log("cue tabs ok");
