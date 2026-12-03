@@ -18,13 +18,14 @@ import (
 
 // App holds the methods bound to the frontend. The frontend names an agent
 // only ("" for all agents); the engine to run is always chosen here from the
-// installs Discover returned, never from data the frontend sends.
+// installs Discover or Observers returned, never from data the frontend sends.
 type App struct {
-	app      *application.App
-	mu       sync.Mutex
-	installs []engine.Install    // nil until the first Installs call returns
-	updates  bool                // set before the app runs: this build can update itself
-	sessions *sessionquiet.Store // nil means the user's own, see store
+	app         *application.App
+	mu          sync.Mutex
+	installs    []engine.Install    // nil until the first Installs call returns
+	updates     bool                // set before the app runs: this build can update itself
+	sessions    *sessionquiet.Store // nil means the user's own, see store
+	controlRoot string              // "" means installruntime.ControlRoot()
 }
 
 var errNoEngine = errors.New("no engine found: see Preferences")

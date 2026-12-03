@@ -3,13 +3,14 @@
 
 export type CueView = {Agent: string; Path: string; Revision: string; DesktopEnabled: boolean; SystemSound: boolean;
     DesktopOverridden: boolean; SoundOverridden: boolean; ReadOnly: string;
-    Events: {Status: string; Enabled: boolean; Overridden: boolean}[]};
+    Events: {Status: string; Enabled: boolean; Overridden: boolean}[] | null};
 export type Seen = {Agent: string; State: string; Reason: string; SharedFile: boolean};
 
 const agents: Record<string, [name: string, guide: string]> = {
-    opencode: ["OpenCode", "docs/opencode-notifications.md"],
-    cursor: ["Cursor CLI", "docs/cursor-notifications.md"],
+    opencode: ["OpenCode", "opencode-notifications.md"],
+    cursor: ["Cursor CLI", "cursor-notifications.md"],
 };
+const docs = "https://github.com/k97/agent-chime/blob/HEAD/docs/"; // opened in the browser by cues.ts
 const events: Record<string, string> = {task_complete: "Task complete", question: "Question", permission_request: "Permission request",
     opencode_error: "Error", agent_stopping: "Agent stopped"};
 
@@ -21,8 +22,9 @@ export function cueHTML(view: CueView | null, seen: Seen): string {
     const [name, guide] = agents[seen.Agent] ?? [esc(seen.Agent), ""];
     const intro = `<p class="subtle">${name} plays only your system's default sound. Sound files, volume and titles can't be changed for it.</p>`
         + (seen.Agent === "cursor" ? `<p class="subtle">Checked with Cursor CLI before the Grok Build rename; newer releases are not yet verified.</p>` : "");
-    if (seen.State !== "managed") return intro + notice(`${esc(seen.Reason)} See the ${name} setup guide${guide && ` (${guide})`}.`);
-    if (!view) return intro + `<p class="subtle" role="status">Loading settings…</p>`;
+    const link = guide ? `<button class="linkbtn" data-url="${docs}${guide}">${name} setup guide</button>` : `${name} setup guide`;
+    if (seen.State !== "managed") return intro + notice(`${esc(seen.Reason)} See the ${link}.`);
+    if (!view || view.Agent !== seen.Agent) return intro + `<p class="subtle" role="status">Loading settings…</p>`;
 
     const off = view.ReadOnly ? "disabled" : "";
     const toggle = (checked: boolean, act: string, id: string) =>

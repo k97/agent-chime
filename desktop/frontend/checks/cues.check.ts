@@ -38,4 +38,12 @@ assert.ok(locked.includes("&lt;b&gt;old"));
 // An unmanaged agent points at its setup guide, even before any settings load.
 assert.match(cueHTML(null, {...seen, Agent: "cursor", State: "no-consent", Reason: "off at setup"}), /off at setup.*Cursor CLI setup guide/s);
 assert.match(cueHTML(null, seen), /Loading settings/);
+// One agent's settings never draw under another's tab.
+const wrong = cueHTML(cursor, seen);
+assert.match(wrong, /Loading settings/);
+assert.ok(!wrong.includes("<input"));
+// The guide is a link the app opens, not a repository path.
+const unmanaged = cueHTML(null, {...seen, State: "damaged", Reason: "broken"});
+assert.match(unmanaged, /data-url="https:\/\/github\.com\/k97\/agent-chime\/blob\/HEAD\/docs\/opencode-notifications\.md">OpenCode setup guide<\/button>/);
+assert.ok(!unmanaged.includes("(docs/"));
 console.log("cues ok");

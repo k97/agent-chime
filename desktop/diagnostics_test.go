@@ -33,7 +33,7 @@ func TestReport(t *testing.T) {
 		return "claude-notifications v9\n", nil
 	}
 	installs := []engine.Install{{Agent: "claude", Root: root, State: engine.NoHelper}, {Agent: "codex", State: engine.Absent}}
-	got := report("test system", "web\nforged", installs, home, func(string) string { return "" }, run)
+	got := report("test system", "web\nforged", installs, nil, nil, home, func(string) string { return "" }, run)
 	for _, want := range []string{
 		"Claude Code: the notification helper is not installed", "Codex: engine not found",
 		"Claude Code: plugin not listed in the user settings", "Version: claude-notifications v9", "Folder: ~" + string(filepath.Separator) + "engine",

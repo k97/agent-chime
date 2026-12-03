@@ -23,7 +23,7 @@ const (
 	lineKept = 300       // characters quoted of each
 )
 
-var agentNames = map[string]string{"claude": "Claude Code", "codex": "Codex"}
+var agentNames = map[string]string{"claude": "Claude Code", "codex": "Codex", "opencode": "OpenCode", "cursor": "Cursor CLI"}
 
 // Diagnostics describes the app, the system, each engine and the settings in plain
 // text for a bug report. It only reads. webview is the page's user agent.
@@ -44,10 +44,11 @@ func (a *App) Diagnostics(webview string) string {
 		installs = a.Installs()
 	}
 	home, _ := os.UserHomeDir()
-	return report(system+", "+runtime.GOARCH, webview, installs, home, os.Getenv, engine.ExecRunner)
+	observers, observersErr := a.Observers()
+	return report(system+", "+runtime.GOARCH, webview, installs, observers, observersErr, home, os.Getenv, engine.ExecRunner)
 }
 
-func report(system, webview string, installs []engine.Install, home string, getenv func(string) string, run engine.Runner) string {
+func report(system, webview string, installs []engine.Install, observers []engine.Observer, observersErr error, home string, getenv func(string) string, run engine.Runner) string {
 	// Engines answer one by one in up to 10 s each, so ask them together.
 	versions := make([]string, len(installs))
 	var wait sync.WaitGroup
@@ -127,6 +128,23 @@ func report(system, webview string, installs []engine.Install, home string, gete
 				problem("the sound file for %s is missing", e.Status)
 			}
 			config = append(config, fmt.Sprintf("    %s: %s, %s", e.Status, onOff(e.Enabled), sound))
+		}
+	}
+	// tidy comes first: scrub could mangle a long folder name inside the home path.
+	clean := func(s string) string { return scrub(tidy(s, home)) }
+	if observersErr != nil {
+		text := clean(observersErr.Error())
+		problems = append(problems, "- Other agents: "+text)
+		engines = append(engines, "", "Other agents", "  Could not be read: "+text)
+	}
+	for _, o := range observers {
+		engines = append(engines, "", agentNames[o.Agent]+" (reports events only)", "  State: "+string(o.State))
+		if o.Config != "" {
+			engines = append(engines, "  Settings file: "+clean(o.Config))
+		}
+		if o.Reason != "" {
+			engines = append(engines, "  Reason: "+clean(o.Reason))
+			problems = append(problems, "- "+agentNames[o.Agent]+": "+clean(o.Reason))
 		}
 	}
 	if len(problems) == 0 {

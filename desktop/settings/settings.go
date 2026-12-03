@@ -168,7 +168,7 @@ func Save(root, agent, revision string, changes []Change) (_ View, err error) {
 		}
 		edits.Set[pointer] = c.Value
 	}
-	if err := apply(env, root, v.Path, d, edits, agent != ""); err != nil {
+	if err := apply(env, root, v.Path, d, edits, agent != "", "save for all agents or "); err != nil {
 		return View{}, err
 	}
 	v, _, _, err = read(env, root, agent)
@@ -176,8 +176,9 @@ func Save(root, agent, revision string, changes []Change) (_ View, err error) {
 }
 
 // apply writes edits to d, the file at path as read from env. profile says the
-// edits are an agent's, so setting one upgrades a schema 1 file.
-func apply(env config.EnvSnapshot, root, path string, d config.Document, edits config.Edits, profile bool) error {
+// edits are an agent's, so setting one upgrades a schema 1 file. otherwise is the
+// advice offered besides fixing the file, when that upgrade is refused.
+func apply(env config.EnvSnapshot, root, path string, d config.Document, edits config.Edits, profile bool, otherwise string) error {
 	raw := json.RawMessage(d.Bytes())
 	upgrade := config.Edits{Set: map[string]json.RawMessage{}, AllowAgents: true}
 	if profile && d.SchemaVersion() == 1 && len(edits.Set) > 0 {
@@ -193,7 +194,7 @@ func apply(env config.EnvSnapshot, root, path string, d config.Document, edits c
 	_, err := applyEdits(context.Background(), config.EditRequest{Env: env, Assets: config.ValidationAssets(root), ExpectRevision: d.Revision(), Edits: edits, KeepBackups: 10})
 	var ce *config.Error
 	if errors.As(err, &ce) && ce.Code == config.ConfigInvalid {
-		if reason := refusal(root, d, upgrade); reason != "" {
+		if reason := refusal(root, d, upgrade, otherwise); reason != "" {
 			return &shownError{reason: reason, path: path, err: err}
 		}
 	}
@@ -202,7 +203,7 @@ func apply(env config.EnvSnapshot, root, path string, d config.Document, edits c
 
 // refusal explains a ConfigInvalid save that the stored file causes, rather
 // than the changed values. upgrade holds the schema 2 edits, if any.
-func refusal(root string, d config.Document, upgrade config.Edits) string {
+func refusal(root string, d config.Document, upgrade config.Edits, otherwise string) string {
 	var ce *config.Error
 	if errors.As(d.ValidateEditable(), &ce) && ce.Pointer != "" {
 		return fmt.Sprintf("the settings file has keys that differ only in case at %s: keep one spelling", ce.Pointer)
@@ -214,7 +215,7 @@ func refusal(root string, d config.Document, upgrade config.Edits) string {
 		return fmt.Sprintf("per-agent settings need settings schema 2, which refuses the enabled webhook's empty %q: set notifications.webhook.%s or turn the webhook off", field, field)
 	}
 	if _, err := config.ApplyRawEdits(d, upgrade, config.ValidationAssets(root)); err != nil {
-		return "per-agent settings need settings schema 2, which refuses this file as it is: save for all agents or fix the file"
+		return "per-agent settings need settings schema 2, which refuses this file as it is: " + otherwise + "fix the file"
 	}
 	return ""
 }

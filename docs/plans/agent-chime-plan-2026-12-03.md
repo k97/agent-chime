@@ -47,9 +47,9 @@ This drives the screens: a control an agent ignores is not shown.
 | Codex CLI | Yes | task_complete, question, permission_request, session_limit_reached, api_error, api_error_overloaded | Shared | Feasible | M1 |
 | Pi | Yes | task_complete, api_error, question | Path recorded at setup | Feasible (native tool) | TODO |
 | Qoder | Yes | confirm when added | Shared | Needs a spike | TODO |
-| OpenCode | OS cue only, fixed title | task_complete, question, permission_request, opencode_error | Own file, stays schema 1 | Needs a spike | TODO |
+| OpenCode | OS cue only, fixed title | task_complete, question, permission_request, opencode_error | Own file, stays schema 1 | Needs a spike | Switches only ([agents plan](agent-chime-agents-plan-2026-12-03.md)) |
 | Gemini CLI | OS cue only, fixed title | task_complete, permission_request | Shared | Needs a spike | TODO |
-| Cursor CLI | OS cue only, fixed title | agent_stopping | Path recorded at setup | Needs a spike; its MCP server appears unable to start today | TODO |
+| Cursor CLI | OS cue only, fixed title | agent_stopping | Path recorded at setup | Needs a spike; its MCP server appears unable to start today | Switches only ([agents plan](agent-chime-agents-plan-2026-12-03.md)) |
 
 These come from reading code and docs. Nothing has been compiled or captured live.
 
@@ -130,7 +130,7 @@ Each of M2 to M4 gets its own detailed plan before it starts, because spikes cha
 
 ### TODO later
 
-- App screens for Pi, Qoder, OpenCode, Gemini CLI and Cursor CLI, using the per-agent settings sources in section 2.
+- App screens for Pi, Qoder and Gemini CLI, using the per-agent settings sources in section 2.
 - Quiet by chat for any agent whose M2 spike fails.
 - **Cursor CLI chat quiet.** Not built: no primary source shows that the legacy Cursor CLI (`cursor-agent`) hands a chat request the `conversation_id` its `stop` hook is gated on. It would take: accepting `cursor` in `agentNotifyFlags`, `mcp.Run` and `sharedrpc.Serve`; a `cursor` adapter whose `set_session_quiet` only answers `requested`; an owned `afterMCPExecution` hook beside `stop` in `internal/cursorinstall` (which today accepts only `stop`, `plan.go:79`) that writes `sessionquiet` level for `cursor` and the hook's `conversation_id`; and a real CLI run proving that hook fires with the same ID as `stop`. Cursor CLI is now the legacy CLI beside the unified Grok Build CLI, so confirm it is still worth targeting first. Sessions page switch works.
 - Before the public release (from the milestone 1 reviews): prune the per-save settings backups and debounce volume saves; run `ci-ubuntu`, `ci-macos` and `ci-windows` on the engine changes; use `CREATE_NO_WINDOW` and case-insensitive sound matching on Windows; stop losing queued or uncommitted edits (window close, load error, failed reload); wrap `render` in `try/finally`; show and clear overrides that hold only `desktop.*` keys; explain every refused schema upgrade; make Play's 10 s limit agree with M3's 30 s sounds; settle the minimum macOS version, app icons, bundle ID (D2 spelling), `desktop/README.md`, and the Wails asset task that restores MIT. The notifier build fix changes the `swift-notifier` tree pinned in `scripts/testdata/pi-native/macos-helper.json`: the Pi macOS workflows need a newly signed helper and pin.

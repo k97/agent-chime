@@ -1,7 +1,7 @@
 import "./style.css";
 import {Window} from "@wailsio/runtime";
 import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
-import {type Install} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
+import {type Install, type Observer} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
 import {icon} from "./icons";
 import * as sounds from "./sounds";
 import * as sessions from "./sessions";
@@ -12,6 +12,8 @@ import * as about from "./about";
 export interface Ctx {
     installs: Install[] | null; // null until the first check returns
     checking: boolean;
+    observers: Observer[] | null; // agents that only report events; null like installs
+    observersError: string;
     path: string;
     render(): void;
     check(): void;
@@ -28,6 +30,8 @@ const nav = document.querySelector("nav")!, main = document.querySelector("main"
 const ctx: Ctx = {
     installs: null,
     checking: false,
+    observers: null,
+    observersError: "",
     path: "",
     render,
     check,
@@ -136,13 +140,11 @@ function render() {
 async function check() {
     ctx.checking = true;
     render();
-    try {
-        ctx.installs = (await App.Installs()) ?? [];
-    } catch {
-        ctx.installs ??= [];
-    } finally {
-        ctx.checking = false;
-    }
+    const [installs, observers] = await Promise.allSettled([App.Installs(), App.Observers()]);
+    ctx.installs = installs.status === "fulfilled" ? installs.value ?? [] : ctx.installs ?? [];
+    ctx.observers = observers.status === "fulfilled" ? observers.value ?? [] : []; // never stale: it could not be verified
+    ctx.observersError = observers.status === "fulfilled" ? "" : String(observers.reason?.message ?? observers.reason);
+    ctx.checking = false;
     sounds.refresh(ctx);
     render();
 }

@@ -1,0 +1,161 @@
+// Run: node checks/cuetabs.check.ts. Drives src/cues.ts and src/sounds.ts against a fake App.
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+
+const calls: unknown[][] = [];
+const views: Record<string, any> = {};
+let refuse = ""; // the error the next SaveCues returns
+const view = (Agent: string, Revision: string) => ({Agent, Path: `/c/${Agent}.json`, Revision, DesktopEnabled: true, SystemSound: false,
+    DesktopOverridden: false, SoundOverridden: false, ReadOnly: "", Events: [{Status: "question", Enabled: true, Overridden: false}]});
+const shared = {Agent: "", Path: "/c/config.json", Revision: "s", DesktopEnabled: true, SoundEnabled: true, Volume: 1, DesktopOverridden: {}, Events: []};
+Object.assign(globalThis, {
+    HTMLElement: class {},
+    Browser: {OpenURL: async (url: string) => void calls.push(["OpenURL", url])},
+    App: {
+        LoadCues: async (a: string) => (calls.push(["LoadCues", a]), views[a]),
+        SaveCues: async (a: string, revision: string, changes: unknown[]) => {
+            calls.push(["SaveCues", a, revision, changes]);
+            const error = refuse;
+            refuse = "";
+            if (error) throw new Error(error);
+            return views[a] = view(a, revision + "+");
+        },
+        Load: async (a: string) => (calls.push(["Load", a]), {...shared, Agent: a}),
+        SoundList: async (a: string) => (calls.push(["SoundList", a]), []),
+    },
+});
+const fake = `data:text/javascript,export const App = globalThis.App, Browser = globalThis.Browser, Clipboard = {};
+    export const ObserverState = {ObserverManaged: "managed"};
+    export const State = {Ready: "ready", NoHelper: "no-helper", Original: "original", Absent: "absent"};`;
+registerHooks({
+    resolve(specifier, context, next) {
+        if (specifier.includes("/bindings/") || specifier === "@wailsio/runtime") return {url: fake, shortCircuit: true};
+        if (specifier.endsWith(".svg")) return {url: "data:text/javascript,export default ''", shortCircuit: true};
+        return next(/^\.\/[a-z]+$/i.test(specifier) ? `${specifier}.ts` : specifier, context);
+    },
+});
+const cues = await import("../src/cues.ts");
+const sounds = await import("../src/sounds.ts");
+const setup = await import("../src/setup.ts");
+
+const store = new Map<string, string>();
+const seen = (Agent: string, State = "managed") => ({Agent, State, Reason: State === "managed" ? "" : "off at setup", SharedFile: false});
+const ctx: any = {installs: [{Agent: "claude", State: "ready"}], observers: [seen("opencode"), seen("cursor")], observersError: "", path: "",
+    render() {}, check() {}, remember: (k: string, v?: string) => (v !== undefined && store.set(k, v), store.get(k) ?? null)};
+const settle = () => new Promise(done => setTimeout(done, 5));
+const input = (act: string, checked: boolean, status = "") => ({dataset: {act}, checked, name: "", closest: () => status ? {dataset: {key: status}} : null}) as any;
+const button = (data: Record<string, string>, status = "") => ({dataset: data, closest: () => status ? {dataset: {key: status}} : null}) as any;
+const sent = (name: string) => calls.filter(c => c[0] === name);
+views.opencode = view("opencode", "o1");
+views.cursor = view("cursor", "c1");
+
+// A tab shows no switches until its own settings arrive.
+cues.open(ctx, seen("opencode"));
+assert.ok(!cues.render(seen("opencode")).includes("<input"));
+await settle();
+assert.match(cues.render(seen("opencode")), /<input/);
+cues.open(ctx, seen("cursor"));
+assert.ok(!cues.render(seen("cursor")).includes("<input"), "the other agent's switches under this tab");
+await settle();
+
+// A save queued before a tab switch still goes to its own agent, at its own revision.
+cues.open(ctx, seen("opencode"));
+await settle();
+calls.length = 0;
+cues.change(ctx, input("cue-event", false, "question"), "change");
+cues.open(ctx, seen("cursor"));
+await settle();
+assert.deepEqual(sent("SaveCues"), [["SaveCues", "opencode", "o1", [{Status: "question", Field: "enabled", On: false, Inherit: false}]]]);
+
+// The other controls; each save carries the revision the one before returned.
+calls.length = 0;
+cues.change(ctx, input("cue-notify", false), "change");
+cues.change(ctx, input("cue-sound", true), "change");
+cues.click(ctx, button({act: "cue-inherit", field: "sound"}));
+cues.click(ctx, button({act: "cue-default"}, "question"));
+cues.change(ctx, input("cue-notify", true), "input"); // only change saves
+await settle();
+assert.deepEqual(sent("SaveCues").map(c => [c[2], (c[3] as unknown[])[0]]), [
+    ["c1", {Status: "", Field: "enabled", On: false, Inherit: false}],
+    ["c1+", {Status: "", Field: "sound", On: true, Inherit: false}],
+    ["c1++", {Status: "", Field: "sound", On: false, Inherit: true}],
+    ["c1+++", {Status: "question", Field: "enabled", On: false, Inherit: true}],
+]);
+
+// A conflict reloads, says so, and drops what was clicked on the old screen: nothing is retried.
+for (const [code, said] of [["ConfigConflict", /Settings changed outside the app\.<\/strong> They have been reloaded/],
+    ["ConfigCommitUncertain", /The save may have reached the file, so the settings were reloaded/],
+    ["ConfigRecoveryRequired", /The save may have reached the file/]] as const) {
+    calls.length = 0;
+    refuse = `x.json: ${code}`;
+    cues.change(ctx, input("cue-notify", false), "change");
+    cues.change(ctx, input("cue-sound", true), "change");
+    await settle();
+    assert.deepEqual(calls.map(c => c[0]), ["SaveCues", "LoadCues"], code);
+    assert.match(cues.render(seen("cursor")), said);
+}
+// Any other refusal is shown as it is.
+calls.length = 0;
+refuse = "x.json: <ConfigLockTimeout>";
+cues.change(ctx, input("cue-notify", false), "change");
+await settle();
+assert.deepEqual(calls.map(c => c[0]), ["SaveCues"]);
+assert.match(cues.render(seen("cursor")), /&lt;ConfigLockTimeout&gt;/);
+
+// An unmanaged agent loads nothing, and its guide opens in the browser.
+calls.length = 0;
+cues.open(ctx, seen("opencode", "damaged"));
+await settle();
+cues.click(ctx, button({url: "https://example.test/guide"}));
+assert.deepEqual(calls, [["OpenURL", "https://example.test/guide"]]);
+
+// Tabs: installed engines, then observers. An observer tab never reaches Load or SoundList.
+store.set("agent", "cursor");
+calls.length = 0;
+sounds.refresh(ctx);
+await settle();
+assert.ok(!calls.some(c => (c[0] === "Load" || c[0] === "SoundList") && (c[1] === "cursor" || c[1] === "opencode")), JSON.stringify(calls));
+let html = sounds.render(ctx);
+assert.deepEqual([...html.matchAll(/name="agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "opencode", "cursor"]);
+assert.match(html, /value="cursor" checked/);
+assert.match(html, /data-act="cue-notify"/);
+assert.doesNotMatch(html, /don't reach it|undefined/);
+
+// Leaving for All: no switches of the agent left behind, and All says what it does not reach.
+sounds.change(ctx, {dataset: {}, name: "agent", value: "", closest: () => null} as any, "change");
+assert.doesNotMatch(sounds.render(ctx), /data-act="cue-/);
+await settle();
+html = sounds.render(ctx);
+assert.match(html, /OpenCode keeps its own settings file, so changes here don't reach it\./);
+assert.match(html, /Cursor CLI uses another settings file/);
+
+// From an agent's own sounds tab, through an observer tab, to All: the old agent's rows are not shown under All.
+const pick = (value: string) => sounds.change(ctx, {dataset: {}, name: "agent", value, closest: () => null} as any, "change");
+pick("claude");
+await settle();
+pick("opencode");
+await settle();
+pick("");
+assert.match(sounds.render(ctx), /Loading settings/);
+await settle();
+
+// A remembered tab that is gone falls back to All.
+pick("opencode");
+await settle();
+ctx.observers = [seen("cursor")];
+sounds.refresh(ctx);
+await settle();
+html = sounds.render(ctx);
+assert.match(html, /value="" checked/);
+assert.doesNotMatch(html, /value="opencode"/);
+// Preferences: a row per observer, a discovery failure as one line, and the Ollama note.
+ctx.observers = [seen("opencode"), seen("cursor", "no-consent")];
+ctx.observersError = "";
+html = setup.render(ctx);
+assert.match(html, /<strong>OpenCode<\/strong>(?:(?!class="agent").)*>Ready<\/span>/s);
+assert.match(html, /<strong>Cursor CLI<\/strong>(?:(?!class="agent").)*off at setup(?:(?!class="agent").)*>Limited<\/span>/s);
+assert.ok(html.includes("Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified."));
+ctx.observers = [];
+ctx.observersError = "could not be <read>";
+assert.match(setup.render(ctx), /<p class="frow subtle">could not be &lt;read&gt;<\/p>/);
+console.log("cue tabs ok");
