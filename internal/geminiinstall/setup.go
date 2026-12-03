@@ -37,6 +37,8 @@ type Request struct {
 	ChannelPreimage                                      string
 	Desktop, Webhook                                     bool
 	GOOS, GOARCH                                         string
+	// Quiet adds the quiet-from-chat server and hook; an install that has them keeps them.
+	Quiet bool
 	// Fault forwards the existing kernel test seam; the CLI never supplies it.
 	Fault func(string) error
 	// Notice receives what a successful change left undone; nil drops it.
@@ -197,7 +199,12 @@ func Apply(ctx context.Context, r Request) error {
 	if r.GOOS == "windows" {
 		shell = geminihooks.PowerShell
 	}
-	next := receipt{Version: 1, SettingsPath: settings, Binding: binding, Shell: shell, Specs: hookSpecs(binary, root, binding)}
+	quiet := r.Quiet || previous != nil && previous.Server != nil
+	specs := hookSpecs(binary, root, binding)
+	if !quiet {
+		specs = specs[:2]
+	}
+	next := receipt{Version: 1, SettingsPath: settings, Binding: binding, Shell: shell, Specs: specs}
 	data, mode, err := readBinary(r.BinarySource, r.GOOS, r.GOARCH)
 	if err != nil {
 		return err
@@ -269,7 +276,7 @@ func Apply(ctx context.Context, r Request) error {
 			if r.Action == Update {
 				operation = geminihooks.Update
 			}
-			desired, owned, server, err := planSettings(settingsBytes, settings, shell, operation, next.Specs, previous, binary)
+			desired, owned, server, err := planSettings(settingsBytes, settings, shell, operation, next.Specs, previous, binary, quiet)
 			if err != nil {
 				return nil, err
 			}
@@ -316,10 +323,11 @@ func readSettings(path string) ([]byte, installruntime.Identity, error) {
 // editedEntry describes our MCP entry once the user has changed it.
 var editedEntry = "mcpServers." + geminisource.QuietServer + " entry that was changed after Agent Chime wrote it"
 
-// planSettings applies our hooks and quiet MCP entry to settings bytes and
-// returns the result with the receipts that own them. It writes nothing. A
-// removal returns a server receipt only when it left a user-changed entry.
-func planSettings(data []byte, path string, shell geminihooks.Shell, op geminihooks.Operation, specs []geminihooks.HookSpec, previous *receipt, binary string) ([]byte, *geminihooks.Receipt, *nativeconfig.Receipt, error) {
+// planSettings applies our hooks and, when quiet, the quiet MCP entry to
+// settings bytes and returns the result with the receipts that own them. It
+// writes nothing. A removal returns a server receipt only when it left a
+// user-changed entry.
+func planSettings(data []byte, path string, shell geminihooks.Shell, op geminihooks.Operation, specs []geminihooks.HookSpec, previous *receipt, binary string, quiet bool) ([]byte, *geminihooks.Receipt, *nativeconfig.Receipt, error) {
 	var owned *geminihooks.Receipt
 	var server *nativeconfig.Receipt
 	if previous != nil {
@@ -346,6 +354,8 @@ func planSettings(data []byte, path string, shell geminihooks.Shell, op geminiho
 		return plan.Desired, plan.Receipt, server, nil // the user changed it, so it stays and remove says so
 	case op == geminihooks.Remove:
 		req.Action = nativeconfig.ActionRemove
+	case !quiet && server == nil:
+		return plan.Desired, plan.Receipt, nil, nil // chat quiet was never asked for
 	case present && !exact:
 		return nil, nil, nil, fmt.Errorf("%s has an %s; restore or remove it, then run setup again", path, editedEntry)
 	case !present:
@@ -535,7 +545,7 @@ func remove(ctx context.Context, r Request, l installruntime.Ledger) error {
 			if err != nil {
 				return nil, err
 			}
-			desired, _, left, err := planSettings(data, previous.SettingsPath, previous.Shell, geminihooks.Remove, nil, &previous, c.Commands[0])
+			desired, _, left, err := planSettings(data, previous.SettingsPath, previous.Shell, geminihooks.Remove, nil, &previous, c.Commands[0], false)
 			if err != nil {
 				return nil, err
 			}

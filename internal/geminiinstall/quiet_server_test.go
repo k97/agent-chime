@@ -70,6 +70,7 @@ func installedBinary(t *testing.T, r Request) string {
 
 func TestInstallAddsQuietServerAndHook(t *testing.T) {
 	ctx, r, settings := installFixture(t)
+	r.Quiet = true
 	withSettings(t, settings, foreignServers)
 	if err := Apply(ctx, r); err != nil {
 		t.Fatal(err)
@@ -122,6 +123,7 @@ func TestInstallAddsQuietServerAndHook(t *testing.T) {
 
 func TestInstallRefusesForeignQuietServer(t *testing.T) {
 	ctx, r, settings := installFixture(t)
+	r.Quiet = true
 	withSettings(t, settings, `"mcpServers":{"agent-notify":{"command":"foreign"}},`)
 	before, _ := os.ReadFile(settings)
 	err := Apply(ctx, r)
@@ -201,6 +203,7 @@ func TestLegacyReceiptInspectAndRemove(t *testing.T) {
 func TestLegacyReceiptMigratesOnSetup(t *testing.T) {
 	ctx, r, settings := installFixture(t)
 	legacyInstall(t, ctx, r, settings)
+	r.Quiet = true
 	if err := Apply(ctx, r); err != nil {
 		t.Fatal(err)
 	}
@@ -217,6 +220,7 @@ func TestLegacyReceiptMigratesOnSetup(t *testing.T) {
 func TestLegacyMigrationRefusesForeignQuietServer(t *testing.T) {
 	ctx, r, settings := installFixture(t)
 	legacyInstall(t, ctx, r, settings)
+	r.Quiet = true
 	data, _ := os.ReadFile(settings)
 	foreign := bytes.Replace(data, []byte(`"other":`), []byte(`"agent-notify":{"command":"foreign"},"other":`), 1)
 	if err := os.WriteFile(settings, foreign, 0600); err != nil {
@@ -253,19 +257,19 @@ func TestPowerShellPlanInstallRefreshRemove(t *testing.T) {
 		"upgrade": {legacyPlan.Desired, &receipt{Owned: legacyPlan.Receipt}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			installed, owned, server, err := planSettings(c.settings, path, geminihooks.PowerShell, geminihooks.Update, specs, c.previous, binary)
+			installed, owned, server, err := planSettings(c.settings, path, geminihooks.PowerShell, geminihooks.Update, specs, c.previous, binary, true)
 			if c.previous == nil {
-				installed, owned, server, err = planSettings(c.settings, path, geminihooks.PowerShell, geminihooks.Install, specs, nil, binary)
+				installed, owned, server, err = planSettings(c.settings, path, geminihooks.PowerShell, geminihooks.Install, specs, nil, binary, true)
 			}
 			if err != nil || server == nil || len(owned.Groups) != 3 || !equalJSON(entryIn(t, installed), map[string]any{"command": binary, "args": []any{"mcp-server", "--integration", "gemini"}}) ||
 				!bytes.Contains(installed, []byte(`& 'C:\\T\\claude-notifications-windows-amd64.exe' 'gemini-event'`)) {
 				t.Fatalf("install %v:\n%s", err, installed)
 			}
-			refreshed, _, again, err := planSettings(installed, path, geminihooks.PowerShell, geminihooks.Update, specs, &receipt{Owned: owned, Server: server}, binary)
+			refreshed, _, again, err := planSettings(installed, path, geminihooks.PowerShell, geminihooks.Update, specs, &receipt{Owned: owned, Server: server}, binary, true)
 			if err != nil || !bytes.Equal(refreshed, installed) || *again != *server {
 				t.Fatalf("refresh %v:\n%s", err, refreshed)
 			}
-			removed, _, gone, err := planSettings(installed, path, geminihooks.PowerShell, geminihooks.Remove, nil, &receipt{Owned: owned, Server: server}, binary)
+			removed, _, gone, err := planSettings(installed, path, geminihooks.PowerShell, geminihooks.Remove, nil, &receipt{Owned: owned, Server: server}, binary, false)
 			if err != nil || gone != nil || bytes.Contains(removed, []byte("agent-notify\"")) || bytes.Contains(removed, []byte("agent-notifications-gemini-")) ||
 				!bytes.Contains(removed, []byte(`"x-unknown":{"keep":1}`)) {
 				t.Fatalf("remove %v:\n%s", err, removed)
@@ -284,7 +288,7 @@ func equalJSON(a, b any) bool {
 func installedPlan(t *testing.T, path, binary string) ([]byte, *receipt) {
 	t.Helper()
 	start := []byte(strings.Replace(fixtureSettings, `"foreign":{"reserved":"keep"},`, `"foreign":{"reserved":"keep"},`+foreignServers, 1))
-	installed, owned, server, err := planSettings(start, path, geminihooks.Bash, geminihooks.Install, hookSpecs(binary, "/T/control", "b"), nil, binary)
+	installed, owned, server, err := planSettings(start, path, geminihooks.Bash, geminihooks.Install, hookSpecs(binary, "/T/control", "b"), nil, binary, true)
 	if err != nil || server == nil {
 		t.Fatalf("install %v", err)
 	}
@@ -296,7 +300,7 @@ func TestRefreshWithNewBinaryMovesQuietServer(t *testing.T) {
 	const oldBinary, newBinary = "/T/claude-notifications-darwin-amd64", "/T/claude-notifications-darwin-arm64"
 	path := filepath.Join(t.TempDir(), "settings.json")
 	installed, previous := installedPlan(t, path, oldBinary)
-	refreshed, _, server, err := planSettings(installed, path, geminihooks.Bash, geminihooks.Update, hookSpecs(newBinary, "/T/control", "b"), previous, newBinary)
+	refreshed, _, server, err := planSettings(installed, path, geminihooks.Bash, geminihooks.Update, hookSpecs(newBinary, "/T/control", "b"), previous, newBinary, true)
 	want, wantErr := nativeconfig.DesiredReceipt(path, nativeconfig.CodecGemini, "agent-notify", quietServer(newBinary), nativeconfig.Placeholders{})
 	if err != nil || wantErr != nil || server == nil || *server != want ||
 		!equalJSON(entryIn(t, refreshed), map[string]any{"command": newBinary, "args": []any{"mcp-server", "--integration", "gemini"}}) {
@@ -320,7 +324,7 @@ func TestRemoveAfterUserRemovedQuietServer(t *testing.T) {
 	const binary = "/T/claude-notifications-darwin-arm64"
 	path := filepath.Join(t.TempDir(), "settings.json")
 	installed, previous := installedPlan(t, path, binary)
-	removed, _, gone, err := planSettings(userRemoved(t, path, installed, previous.Server), path, geminihooks.Bash, geminihooks.Remove, nil, previous, binary)
+	removed, _, gone, err := planSettings(userRemoved(t, path, installed, previous.Server), path, geminihooks.Bash, geminihooks.Remove, nil, previous, binary, false)
 	if err != nil || gone != nil || bytes.Contains(removed, []byte("agent-notifications-gemini-")) || !bytes.Contains(removed, []byte(`"x-unknown":{"keep":1}`)) {
 		t.Fatalf("remove %v:\n%s", err, removed)
 	}
@@ -331,7 +335,7 @@ func TestRefreshAfterUserRemovedQuietServer(t *testing.T) {
 	const binary = "/T/claude-notifications-darwin-arm64"
 	path := filepath.Join(t.TempDir(), "settings.json")
 	installed, previous := installedPlan(t, path, binary)
-	refreshed, _, server, err := planSettings(userRemoved(t, path, installed, previous.Server), path, geminihooks.Bash, geminihooks.Update, hookSpecs(binary, "/T/control", "b"), previous, binary)
+	refreshed, _, server, err := planSettings(userRemoved(t, path, installed, previous.Server), path, geminihooks.Bash, geminihooks.Update, hookSpecs(binary, "/T/control", "b"), previous, binary, true)
 	if err != nil || server == nil || *server != *previous.Server || !equalJSON(entryIn(t, refreshed), entryIn(t, installed)) ||
 		!bytes.Contains(refreshed, []byte(`"x-unknown":{"keep":1}`)) {
 		t.Fatalf("refresh %v:\n%s", err, refreshed)
@@ -342,6 +346,7 @@ func TestRefreshAfterUserRemovedQuietServer(t *testing.T) {
 // clearly, and removal still removes our hooks and says the entry was kept.
 func TestUserEditedQuietServerIsLeftAlone(t *testing.T) {
 	ctx, r, settings := installFixture(t)
+	r.Quiet = true
 	withSettings(t, settings, foreignServers)
 	if err := Apply(ctx, r); err != nil {
 		t.Fatal(err)

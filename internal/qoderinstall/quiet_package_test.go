@@ -78,7 +78,7 @@ func TestQoderOldInstallMovesToQuietPackage(t *testing.T) {
 	}
 
 	buildPackage = qoderpackage.Build
-	r.Action = Update
+	r.Action, r.Quiet = Update, true
 	mustApply(t, ctx, r)
 	mcp, quietHook := installedQuietShape(t, r)
 	var doc struct {

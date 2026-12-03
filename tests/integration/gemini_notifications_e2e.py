@@ -595,7 +595,7 @@ def setup(g0, args, lab, env, action, expected=0, binary_source=None):
     argv = [args.binary, "setup-gemini", action, "--config-root", str(lab / "profile/.gemini"),
             "--control-root", str(lab / "an-control"), "--runtime-root", str(lab / "an-runtime")]
     if action in ("install", "update"):
-        argv += ["--binary", binary_source or args.binary, "--webhook"]
+        argv += ["--binary", binary_source or args.binary, "--webhook", "--chat-quiet"]
         if args.desktop:
             argv += ["--desktop"]
             if args.native_app:

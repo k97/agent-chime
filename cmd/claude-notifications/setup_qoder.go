@@ -33,6 +33,7 @@ func runQoderSetup(args []string, output io.Writer) int {
 	f.StringVar(&r.ChannelPreimage, "channel-preimage", "", "frozen channel preimage")
 	f.BoolVar(&r.Desktop, "desktop", false, "opt in to desktop notifications")
 	f.BoolVar(&r.Webhook, "webhook", false, "opt in to webhook notifications")
+	f.BoolVar(&r.Quiet, "chat-quiet", false, "add the quiet-from-chat server and hook")
 	if err := f.Parse(args[1:]); err != nil {
 		return 2
 	}

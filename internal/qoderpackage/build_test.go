@@ -207,7 +207,7 @@ func TestManagedHooksUseExactOwnedRuntimeEntrypoint(t *testing.T) {
 			}
 			control := filepath.Join(root, "shared control")
 			executable := filepath.Join(root, "shared runtime", "claude-notifications-"+goos+"-amd64")
-			got, err := Build(BuildRequest{Version: "1.49.6", GOOS: goos, GOARCH: "amd64", Executable: source, OutputRoot: filepath.Join(root, "native package"), ManagedControlRoot: control, Binding: "TEST-owned-binding", ManagedExecutable: executable})
+			got, err := Build(BuildRequest{Version: "1.49.6", GOOS: goos, GOARCH: "amd64", Executable: source, OutputRoot: filepath.Join(root, "native package"), ManagedControlRoot: control, Binding: "TEST-owned-binding", ManagedExecutable: executable, Quiet: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -292,6 +292,41 @@ func TestManagedHooksUseExactOwnedRuntimeEntrypoint(t *testing.T) {
 			server, ok := mcp.MCPServers[QuietServer]
 			if mcp.Schema != "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json" || len(mcp.MCPServers) != 1 || !ok || server.Type != "stdio" || server.Command != bundled || !reflect.DeepEqual(server.Args, []string{"mcp-server", "--integration", "qoder"}) {
 				t.Fatalf("managed MCP server differs: %s", raw)
+			}
+		})
+	}
+}
+
+// A managed package gets the quiet pieces only when asked.
+func TestBuildWithoutQuietHasNoServer(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin"} {
+		t.Run(goos, func(t *testing.T) {
+			root := t.TempDir()
+			source := filepath.Join(root, "verified binary")
+			if err := os.WriteFile(source, []byte("TEST final executable"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			got, err := Build(BuildRequest{Version: "1.49.6", GOOS: goos, GOARCH: "amd64", Executable: source, OutputRoot: filepath.Join(root, "native package"), ManagedControlRoot: filepath.Join(root, "control"), Binding: "TEST-owned-binding", ManagedExecutable: filepath.Join(root, "runtime")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(filepath.Join(got.Root, "hooks", "hooks.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc struct{ Hooks map[string]json.RawMessage }
+			if err = json.Unmarshal(raw, &doc); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := doc.Hooks["PostToolUse"]; ok || len(doc.Hooks) != 7 {
+				t.Fatalf("unasked quiet hook: %s", raw)
+			}
+			if _, err = os.Stat(filepath.Join(got.Root, "mcp.json")); !os.IsNotExist(err) {
+				t.Fatalf("unasked MCP server: %v", err)
+			}
+			readme, err := os.ReadFile(filepath.Join(got.Root, "README.md"))
+			if err != nil || !strings.Contains(string(readme), "No MCP observer is installed.") {
+				t.Fatalf("README: %q %v", readme, err)
 			}
 		})
 	}
