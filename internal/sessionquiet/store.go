@@ -244,6 +244,13 @@ func (s *Store) Seen(provider, sessionID string, info Info) error {
 	return nil
 }
 
+// Observe lists the session that produced event and returns what its level
+// withholds. A store failure costs only the listing, never the alert.
+func (s *Store) Observe(provider, sessionID string, info Info, event string) Gate {
+	_ = s.Seen(provider, sessionID, info)
+	return Decide(s.Level(provider, sessionID), event)
+}
+
 func clean(text string) string {
 	runes := []rune(strings.Map(func(r rune) rune {
 		if unicode.IsControl(r) {

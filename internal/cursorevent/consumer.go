@@ -4,6 +4,7 @@ package cursorevent
 
 import (
 	"context"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -12,6 +13,7 @@ import (
 	source "github.com/777genius/agent-notifications/internal/cursorsource"
 	"github.com/777genius/agent-notifications/internal/notification"
 	"github.com/777genius/agent-notifications/internal/notification/observation"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/webhook"
 	"github.com/google/uuid"
 )
@@ -52,6 +54,7 @@ type Consumer struct {
 	SendWebhook   WebhookSender
 	Clock         observation.Clock
 	Cache         *observation.RecentCache
+	Sessions      *sessionquiet.Store // nil: no session levels
 }
 
 // Receipt reports boundary acceptance, never visibility. Causes/IDs stay private.
@@ -108,17 +111,26 @@ func (c Consumer) Consume(parent context.Context, f source.Facts, d notification
 		return Receipt{Status: "suppressed", Reason: "invalid_config"}
 	}
 	out = Receipt{Status: "suppressed", Reason: "channels_disabled"}
+	// Read once, when the first channel clears its checks. Only the level treats
+	// a failed run as an error; policy and delivery keep the stopping status.
+	quiet := sync.OnceValue(func() sessionquiet.Gate {
+		event := string(analyzer.StatusAgentStopping)
+		if f.Status == "error" {
+			event = "agent_error"
+		}
+		return c.Sessions.Observe(string(config.AgentCursor), f.ConversationID, sessionquiet.Info{}, event)
+	})
 	if channels.Desktop && c.Config.IsStatusDesktopEnabled(string(analyzer.StatusAgentStopping)) {
 		out.Desktop = "rejected"
 		if c.Desktop != nil {
-			if reason := c.claim(ctx, f, d, DesktopChannel); reason != "" {
+			if reason := c.claim(ctx, f, d, DesktopChannel, quiet); reason != "" {
 				out.Desktop = "suppressed"
 				out.Reason = reason
 			} else {
 				attempted = true
 				request := notification.WithTerminalClick(notification.InformationalDesktopRequest(
 					notification.Content{Title: "Cursor CLI", Body: "Cursor CLI is stopping", Category: "info"},
-					uuid.NewString(), d, c.Config.IsSystemSoundEnabled()), c.TerminalClick, c.Config.TerminalClickAuthorized())
+					uuid.NewString(), d, c.Config.IsSystemSoundEnabled() && !quiet().Silent), c.TerminalClick, c.Config.TerminalClickAuthorized())
 				out.Desktop = deliver(ctx, c.Desktop, request)
 			}
 		}
@@ -126,7 +138,7 @@ func (c Consumer) Consume(parent context.Context, f source.Facts, d notification
 	if channels.Webhook && c.Config.IsStatusWebhookEnabled(string(analyzer.StatusAgentStopping)) {
 		out.Webhook = "rejected"
 		if c.SendWebhook != nil {
-			if reason := c.claim(ctx, f, d, WebhookChannel); reason != "" {
+			if reason := c.claim(ctx, f, d, WebhookChannel, quiet); reason != "" {
 				out.Webhook = "suppressed"
 				out.Reason = reason
 			} else {
@@ -137,7 +149,7 @@ func (c Consumer) Consume(parent context.Context, f source.Facts, d notification
 	}
 	return aggregate(out)
 }
-func (c Consumer) claim(ctx context.Context, f source.Facts, d notification.Deadline, ch Channel) string {
+func (c Consumer) claim(ctx context.Context, f source.Facts, d notification.Deadline, ch Channel, quiet func() sessionquiet.Gate) string {
 	if _, ok := observation.Remaining(c.Clock, d); !ok || ctx.Err() != nil {
 		return "expired"
 	}
@@ -154,6 +166,9 @@ func (c Consumer) claim(ctx context.Context, f source.Facts, d notification.Dead
 	}
 	if !c.Gate.Recheck(ctx, c.Binding, ch) {
 		return "revoked"
+	}
+	if g := quiet(); ch == DesktopChannel && g.NoDesktop || ch == WebhookChannel && g.NoWebhook {
+		return "session_quiet"
 	}
 	if _, ok := observation.Remaining(c.Clock, d); !ok || ctx.Err() != nil {
 		return "expired"

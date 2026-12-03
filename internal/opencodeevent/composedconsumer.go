@@ -11,6 +11,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/config"
 	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/notification"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/webhook"
 )
 
@@ -24,6 +25,7 @@ type ComposedConsumer struct {
 	Desktop                               func(*Handoff) notification.DeliveryPort
 	SendWebhook                           func(context.Context, *config.Config, webhook.SendContext) error
 	Assets                                config.AssetContext
+	Sessions                              *sessionquiet.Store // nil: no session levels
 }
 
 func (c ComposedConsumer) Consume(ctx context.Context, started time.Time, input io.ReadCloser) Receipt {
@@ -92,6 +94,9 @@ func (c ComposedConsumer) ConsumeEntry(entry *Entry, input io.ReadCloser) Receip
 	m, _ := mapEvent(fact.Event.Kind)
 	desktop, hook := h.Channels()
 	key := string(m.status)
+	// Admission has already refused duplicates and checked consent.
+	quiet := c.Sessions.Observe(string(config.AgentOpenCode), fact.Fact.Session, sessionquiet.Info{}, key)
+	desktop, hook = desktop && !quiet.NoDesktop, hook && !quiet.NoWebhook
 	result := Receipt{}
 	desktopReason := ""
 	webhookReason := ""
@@ -102,7 +107,7 @@ func (c ComposedConsumer) ConsumeEntry(entry *Entry, input io.ReadCloser) Receip
 			if port := c.Desktop(h); port != nil && ready() {
 				r := port.Deliver(h.Context(), desktopRequest(
 					desktopContent(fact.Event, fact.Display, m.content, cfg.IsSessionLabelEnabled()),
-					h.Deadline(), nativeSound))
+					h.Deadline(), nativeSound && !quiet.Silent))
 				// Provider-specific text is not a private helper receipt authority.
 				switch r.Status {
 				case "submitted", "unknown", "unavailable", "rejected":
@@ -143,6 +148,9 @@ func (c ComposedConsumer) ConsumeEntry(entry *Entry, input io.ReadCloser) Receip
 		}
 	}
 	result.Status, result.Reason = aggregateStatus(result.Desktop, result.Webhook)
+	if quiet.NoDesktop && quiet.NoWebhook {
+		result.Reason = "session_quiet"
+	}
 	// Preserve a finite contributing desktop failure, never a success or raw provider detail.
 	if desktopReason != "" && (result.Status == "rejected" || result.Status == "unknown" && result.Desktop == "unknown") {
 		result.Reason = desktopReason

@@ -18,6 +18,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/notification/observation"
 	"github.com/777genius/agent-notifications/internal/notifier"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/webhook"
 	uapinstaller "github.com/777genius/plugin-kit-ai/install/integrationctl/agentplugins/installer"
 )
@@ -100,8 +101,9 @@ func runCursorEvent(argv []string, input io.ReadCloser, output io.Writer) (code 
 	}
 	origin := notifier.CaptureLocalTerminal(ctx, effective, config.AgentCursor, b.ControlRoot, binding.InstallationID, binding.Generation)
 	consumer := cursorevent.Consumer{Binding: binding, Gate: gate, Config: effective, Clock: clock, TerminalClick: origin,
-		Cache:   &observation.RecentCache{Root: b.DataRoot, Clock: clock},
-		Desktop: copilotvscodeinstall.NewCursorDesktop(gate, binding, newCursorDesktopPort(b, fixed.Executable)),
+		Cache:    &observation.RecentCache{Root: b.DataRoot, Clock: clock},
+		Sessions: sessionquiet.New(b.ControlRoot),
+		Desktop:  copilotvscodeinstall.NewCursorDesktop(gate, binding, newCursorDesktopPort(b, fixed.Executable)),
 		SendWebhook: copilotvscodeinstall.NewCursorWebhookSender(gate, binding, func(ctx context.Context, cfg *config.Config, message webhook.SendContext) error {
 			sender := webhook.NewWithContext(ctx, cfg)
 			defer func() { _ = sender.Shutdown(50 * time.Millisecond) }()

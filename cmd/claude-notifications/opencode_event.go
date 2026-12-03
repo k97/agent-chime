@@ -14,6 +14,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/config"
 	"github.com/777genius/agent-notifications/internal/notification"
 	"github.com/777genius/agent-notifications/internal/opencodeevent"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/webhook"
 )
 
@@ -65,7 +66,7 @@ func runOpenCodeEvent(args []string, input io.Reader, output io.Writer) int {
 				}
 				guardedSource := runtimeGuardedSnapshot{source: source, guard: guard, ctx: entry.Context()}
 				consumer := opencodeevent.ComposedConsumer{ControlRoot: root, Executable: executable, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH,
-					Source: guardedSource, Selection: selections[0], Assets: config.AssetContext{PluginRoot: filepath.Dir(executable), LookupEnv: config.OpenCodeWebhookLookup(os.LookupEnv)},
+					Source: guardedSource, Selection: selections[0], Sessions: sessionquiet.New(root), Assets: config.AssetContext{PluginRoot: filepath.Dir(executable), LookupEnv: config.OpenCodeWebhookLookup(os.LookupEnv)},
 					Desktop: func(h *opencodeevent.Handoff) notification.DeliveryPort {
 						return runtimeGuardedDelivery{port: newOpenCodeDesktopPort(h, root), guard: guard}
 					},
