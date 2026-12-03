@@ -278,3 +278,61 @@ func equalJSON(a, b any) bool {
 	y, _ := json.Marshal(b)
 	return bytes.Equal(x, y)
 }
+
+// installedPlan installs hooks and the quiet entry for binary into the foreign fixture.
+func installedPlan(t *testing.T, path, binary string) ([]byte, *receipt) {
+	t.Helper()
+	start := []byte(strings.Replace(fixtureSettings, `"foreign":{"reserved":"keep"},`, `"foreign":{"reserved":"keep"},`+foreignServers, 1))
+	installed, owned, server, err := planSettings(start, path, geminihooks.Bash, geminihooks.Install, hookSpecs(binary, "/T/control", "b"), nil, binary)
+	if err != nil || server == nil {
+		t.Fatalf("install %v", err)
+	}
+	return installed, &receipt{Owned: owned, Server: server}
+}
+
+// A new binary path (an amd64 build, then arm64) must move the entry with the hooks.
+func TestRefreshWithNewBinaryMovesQuietServer(t *testing.T) {
+	const oldBinary, newBinary = "/T/claude-notifications-darwin-amd64", "/T/claude-notifications-darwin-arm64"
+	path := filepath.Join(t.TempDir(), "settings.json")
+	installed, previous := installedPlan(t, path, oldBinary)
+	refreshed, _, server, err := planSettings(installed, path, geminihooks.Bash, geminihooks.Update, hookSpecs(newBinary, "/T/control", "b"), previous, newBinary)
+	want, wantErr := nativeconfig.DesiredReceipt(path, nativeconfig.CodecGemini, "agent-notify", quietServer(newBinary), nativeconfig.Placeholders{})
+	if err != nil || wantErr != nil || server == nil || *server != want ||
+		!equalJSON(entryIn(t, refreshed), map[string]any{"command": newBinary, "args": []any{"mcp-server", "--integration", "gemini"}}) {
+		t.Fatalf("refresh %v %v:\n%s", err, wantErr, refreshed)
+	}
+}
+
+// userRemoved deletes our entry the way `gemini mcp remove agent-notify` would.
+func userRemoved(t *testing.T, path string, installed []byte, owned *nativeconfig.Receipt) []byte {
+	t.Helper()
+	file := &memorySettings{path: path, data: installed}
+	if _, err := nativeconfig.NewWithFileIO(file).Apply(nativeconfig.Request{Action: nativeconfig.ActionRemove, Paths: nativeconfig.Paths{JSON: path},
+		Codec: nativeconfig.CodecGemini, Name: "agent-notify", Owned: owned}); err != nil {
+		t.Fatal(err)
+	}
+	return file.data
+}
+
+// Removal still removes our hooks after the user dropped our entry themselves.
+func TestRemoveAfterUserRemovedQuietServer(t *testing.T) {
+	const binary = "/T/claude-notifications-darwin-arm64"
+	path := filepath.Join(t.TempDir(), "settings.json")
+	installed, previous := installedPlan(t, path, binary)
+	removed, _, gone, err := planSettings(userRemoved(t, path, installed, previous.Server), path, geminihooks.Bash, geminihooks.Remove, nil, previous, binary)
+	if err != nil || gone != nil || bytes.Contains(removed, []byte("agent-notifications-gemini-")) || !bytes.Contains(removed, []byte(`"x-unknown":{"keep":1}`)) {
+		t.Fatalf("remove %v:\n%s", err, removed)
+	}
+}
+
+// Setup adds the entry back after the user dropped it themselves.
+func TestRefreshAfterUserRemovedQuietServer(t *testing.T) {
+	const binary = "/T/claude-notifications-darwin-arm64"
+	path := filepath.Join(t.TempDir(), "settings.json")
+	installed, previous := installedPlan(t, path, binary)
+	refreshed, _, server, err := planSettings(userRemoved(t, path, installed, previous.Server), path, geminihooks.Bash, geminihooks.Update, hookSpecs(binary, "/T/control", "b"), previous, binary)
+	if err != nil || server == nil || *server != *previous.Server || !equalJSON(entryIn(t, refreshed), entryIn(t, installed)) ||
+		!bytes.Contains(refreshed, []byte(`"x-unknown":{"keep":1}`)) {
+		t.Fatalf("refresh %v:\n%s", err, refreshed)
+	}
+}

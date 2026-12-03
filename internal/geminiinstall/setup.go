@@ -327,19 +327,28 @@ func planSettings(data []byte, path string, shell geminihooks.Shell, op geminiho
 	file := &memorySettings{path: path, data: plan.Desired}
 	kernel := nativeconfig.NewWithFileIO(file)
 	req := nativeconfig.Request{Paths: nativeconfig.Paths{JSON: path}, Codec: nativeconfig.CodecGemini, Name: geminisource.QuietServer, Server: quietServer(binary), Owned: server}
+	present, exact := false, false
+	if server != nil {
+		if present, exact, err = kernel.Inspect(req.Paths, req.Codec, req.Name, server); err != nil {
+			return nil, nil, nil, err
+		}
+	}
 	switch {
-	case op == geminihooks.Remove && server == nil:
-		return plan.Desired, plan.Receipt, nil, nil // an earlier install wrote no entry
+	case op == geminihooks.Remove && !present:
+		return plan.Desired, plan.Receipt, nil, nil // nothing we wrote is there (legacy install, or the user removed it)
 	case op == geminihooks.Remove:
 		req.Action = nativeconfig.ActionRemove
-	case server == nil:
-		req.Action = nativeconfig.ActionAdd
+	case !present:
+		req.Action = nativeconfig.ActionAdd // a foreign entry with our name still collides
 	default:
-		// readReceipt already pinned the receipt to this exact entry.
-		if _, exact, err := kernel.Inspect(req.Paths, req.Codec, req.Name, server); err == nil && exact {
+		want, err := nativeconfig.DesiredReceipt(path, req.Codec, req.Name, req.Server, nativeconfig.Placeholders{})
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if exact && *server == want {
 			return plan.Desired, plan.Receipt, server, nil // rewriting would change formatting only
 		}
-		req.Action = nativeconfig.ActionUpdate
+		req.Action = nativeconfig.ActionUpdate // e.g. a new binary path
 	}
 	applied, err := kernel.Apply(req)
 	if errors.Is(err, nativeconfig.ErrCollision) {
