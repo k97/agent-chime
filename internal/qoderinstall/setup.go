@@ -57,6 +57,9 @@ type receipt struct {
 	Files                                                                   map[string]installruntime.Identity
 }
 
+// buildPackage is replaced by tests to install an older package shape.
+var buildPackage = qoderpackage.Build
+
 func DefaultRequest(action Action) Request {
 	root, _ := installruntime.ControlRoot()
 	home, _ := os.UserHomeDir()
@@ -249,7 +252,7 @@ func Apply(ctx context.Context, r Request) error {
 	}
 	defer func() { _ = os.RemoveAll(temp) }()
 	source := filepath.Join(temp, "bundle")
-	if _, err = qoderpackage.Build(qoderpackage.BuildRequest{Version: r.Version, GOOS: r.GOOS, GOARCH: r.GOARCH, Executable: r.BinarySource, OutputRoot: source, ManagedControlRoot: r.ControlRoot, Binding: binding, ManagedExecutable: executable}); err != nil {
+	if _, err = buildPackage(qoderpackage.BuildRequest{Version: r.Version, GOOS: r.GOOS, GOARCH: r.GOARCH, Executable: r.BinarySource, OutputRoot: source, ManagedControlRoot: r.ControlRoot, Binding: binding, ManagedExecutable: executable}); err != nil {
 		return err
 	}
 	req := uapinstaller.Request{Operation: uapinstaller.OpInstall, PackageRoot: source, SourceRoot: r.ControlRoot, ClientID: "qoder", ClientConfigRoot: r.ConfigRoot, ClientExecutable: r.QoderExecutable, RequiredComponents: []string{"hooks"}}
