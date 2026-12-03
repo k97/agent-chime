@@ -345,6 +345,8 @@ jobs:
         os: [macos-15, macos-26]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    env:
+      AGENT_CHIME_NATIVE_LAUNCH_TESTS: '1'
     steps:
       - uses: actions/checkout@v7
         with:

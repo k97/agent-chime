@@ -559,6 +559,10 @@ int main(int argc, char **argv) {
 // checks, and an externally attested fixture. Only its delivery is inert.
 func (e *renumberEnv) signedStage(t *testing.T, marker string) string {
 	t.Helper()
+	// Qualifying a signed bundle can register it. Inline: install-recovery copies this file into a baseline tree.
+	if os.Getenv("AGENT_CHIME_NATIVE_LAUNCH_TESTS") != "1" {
+		t.Skip("opens, executes or registers an app bundle; set AGENT_CHIME_NATIVE_LAUNCH_TESTS=1")
+	}
 	stage := e.stage(t, marker)
 	app := filepath.Join(stage, "ClaudeNotifier.app")
 	renumberWrite(t, filepath.Join(app, "Contents", "Resources", "generation.marker"), []byte(marker), 0644)
