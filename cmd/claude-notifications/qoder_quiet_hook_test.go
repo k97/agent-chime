@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/qodersource"
 	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/stretchr/testify/require"
@@ -41,25 +42,50 @@ func admitQoderQuiet(t *testing.T, admit bool) *int {
 	return released
 }
 
-func requireNoQoderLevels(t *testing.T, root, name string) {
+// qoderAlertStore points the default control root, which Qoder alerts read
+// through sessionquiet.Open, at a fresh temporary home and returns that store.
+func qoderAlertStore(t *testing.T) *sessionquiet.Store {
 	t.Helper()
-	list, err := sessionquiet.New(root).List(1)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, "xc"))
+	t.Setenv("APPDATA", filepath.Join(home, "appdata"))
+	root, err := installruntime.ControlRoot()
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(root, home), root)
+	store := sessionquiet.Open()
+	require.NotNil(t, store)
+	return store
+}
+
+func requireNoQoderLevels(t *testing.T, store *sessionquiet.Store, name string) {
+	t.Helper()
+	list, err := store.List(1)
 	require.NoError(t, err, name)
 	require.Empty(t, list, name)
 }
 
+// The level lands where Qoder alerts read it, even when the managed
+// --control-root differs from the default root.
 func TestQoderQuietHookApplies(t *testing.T) {
 	released := admitQoderQuiet(t, true)
-	root := filepath.Join(t.TempDir(), "agent-notifications")
-	out := qoderQuiet(t, root, qoderQuietCall)
+	alerts := qoderAlertStore(t)
+	control := filepath.Join(t.TempDir(), "custom-control")
+	defaultRoot, err := installruntime.ControlRoot()
+	require.NoError(t, err)
+	require.NotEqual(t, defaultRoot, control)
+	out := qoderQuiet(t, control, qoderQuietCall)
 	require.JSONEq(t, `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"Agent Chime: this session is now Quiet."}}`, out)
-	require.Equal(t, sessionquiet.Quiet, sessionquiet.New(root).Level("qoder", "S"))
-	require.Equal(t, sessionquiet.Notify, sessionquiet.New(root).Level("claude", "S"))
+	require.Equal(t, sessionquiet.Quiet, alerts.Level("qoder", "S"))
+	require.Equal(t, sessionquiet.Notify, alerts.Level("claude", "S"))
+	_, err = os.Stat(filepath.Join(control, "sessions"))
+	require.True(t, os.IsNotExist(err), "level written under --control-root")
 	require.Equal(t, 1, *released)
 }
 
 func TestQoderQuietHookWritesNothingElse(t *testing.T) {
 	admitQoderQuiet(t, true)
+	alerts := qoderAlertStore(t)
 	for name, body := range map[string]string{
 		"foreign server":  strings.Replace(qoderQuietCall, `"server_name":"agent-notify"`, `"server_name":"other"`, 1),
 		"foreign tool":    strings.Replace(qoderQuietCall, `"tool_name":"set_session_quiet"}`, `"tool_name":"notify"}`, 1),
@@ -74,15 +100,16 @@ func TestQoderQuietHookWritesNothingElse(t *testing.T) {
 	} {
 		root := filepath.Join(t.TempDir(), "agent-notifications")
 		require.JSONEq(t, qoderCouldNot, qoderQuiet(t, root, body), name)
-		requireNoQoderLevels(t, root, name)
+		requireNoQoderLevels(t, alerts, name)
 	}
 }
 
 func TestQoderQuietHookNeedsReceiptAndLease(t *testing.T) {
 	admitQoderQuiet(t, false)
+	alerts := qoderAlertStore(t)
 	root := filepath.Join(t.TempDir(), "agent-notifications")
 	require.JSONEq(t, qoderCouldNot, qoderQuiet(t, root, qoderQuietCall))
-	requireNoQoderLevels(t, root, "refused binding")
+	requireNoQoderLevels(t, alerts, "refused binding")
 
 	// The real check: no installation under this root, so nothing is created.
 	qoderQuietAdmit = managedQoderQuietLease
@@ -91,6 +118,7 @@ func TestQoderQuietHookNeedsReceiptAndLease(t *testing.T) {
 		_, err := os.Stat(filepath.Join(root, "sessions"))
 		require.True(t, os.IsNotExist(err), root)
 	}
+	requireNoQoderLevels(t, alerts, "real check")
 	var out bytes.Buffer
 	runQoderQuietHook([]string{"--control-root", "relative", "--binding", "B"}, strings.NewReader(qoderQuietCall), &out)
 	require.JSONEq(t, qoderCouldNot, out.String())

@@ -25,7 +25,8 @@ func managedQoderQuietLease(ctx context.Context, control, binding string) (func(
 
 // runQoderQuietHook serves the PostToolUse hook on our set_session_quiet tool.
 // It writes the level only for our server's call under a valid managed
-// receipt, and always ends with one JSON line so a failure never blocks Qoder.
+// receipt (checked against --control-root), and always ends with one JSON line
+// so a failure never blocks Qoder.
 func runQoderQuietHook(args []string, in io.Reader, out io.Writer) {
 	note := "Agent Chime could not change this session's level; tell the user it did not apply."
 	defer func() {
@@ -71,7 +72,9 @@ func runQoderQuietHook(args []string, in io.Reader, out io.Writer) {
 		return
 	}
 	defer release()
-	if sessionquiet.New(control).SetLevel("qoder", call.SessionID, level) == nil {
+	// Write where Qoder alerts (internal/hooks) and the Sessions page read it,
+	// the default store, not under --control-root.
+	if sessionquiet.Open().SetLevel("qoder", call.SessionID, level) == nil {
 		note = "Agent Chime: this session is now " + level.Label() + "."
 	}
 }
