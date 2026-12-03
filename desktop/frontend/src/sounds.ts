@@ -6,6 +6,9 @@ import {icon, type IconName} from "./icons";
 import {debounce} from "./debounce";
 import {esc} from "./esc";
 import {packOf} from "./paths";
+import * as cues from "./cues";
+import {box, message, mustReload, reloadNotice} from "./cues";
+import {allNotes} from "./cuerows";
 import type {Ctx} from "./main";
 
 const events: [string, string, IconName][] = [
@@ -18,10 +21,10 @@ const events: [string, string, IconName][] = [
     ["api_error", "API error", "danger-triangle-linear"],
     ["api_error_overloaded", "API overloaded", "cloud-linear"],
 ];
-const agents: Record<string, string> = {"": "All", claude: "Claude Code", codex: "Codex"};
-const agentIcons: Record<string, IconName> = {"": "boxicons-grid-circle", claude: "claude-code-logo", codex: "codex-logo"};
-const dropped = "Changes not saved yet, including a title being typed, were dropped; make them again if you still want them.";
-const conflict = (reloaded: boolean) => `<strong>Settings changed outside the app.</strong> ${reloaded ? "They have been reloaded. " : ""}${dropped}`;
+const agents: Record<string, string> = {"": "All", claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI"};
+const agentIcons: Record<string, IconName> = {"": "boxicons-grid-circle", claude: "claude-code-logo", codex: "codex-logo", opencode: "bell-linear", cursor: "bell-linear"};
+// Agents that only report events: their tabs are drawn and saved by cues.ts.
+const observed = (a: string | null) => a === "opencode" || a === "cursor";
 
 let agent: string | null = null; // read from storage on the first refresh
 let view: View | null = null, list: SoundInfo[] = [], loadError = "";
@@ -33,7 +36,7 @@ const drafts = new Map<string, Draft>();
 const key = (scope: string, status: string) => `${scope}/${status}`;
 // Titles left unsaved by the last run. Shown only in a notice; only its Save and Discard act on them.
 let recovered: Draft[] = [];
-let queue = Promise.resolve();
+let behind = false; // the settings on hand were read before an observer tab, so they wait to be read again
 let jobs = 0; // saves queued or running
 // A volume not saved yet, shown instead of the stored one so the slider never jumps back.
 let volume: {value: number; scope: string} | null = null;
@@ -43,8 +46,7 @@ export const flush = () => volumeSave.flush();
 // the user made them without seeing the outside edit.
 let screen = 0;
 
-export {esc};
-const message = (e: unknown) => esc(e instanceof Error ? e.message : String(e));
+export {box, esc};
 // Both root placeholders name the same folder, and Windows defaults use backslashes.
 // Windows paths ignore case; elsewhere case is significant.
 const win = navigator.userAgent.includes("Windows");
@@ -57,19 +59,20 @@ const set = (Status: string, Field: string, Value: string | boolean | number): C
 const inherit = (Status: string, Field: string) => ({Status, Field, Inherit: true}) as Change;
 
 // Loads and saves run one at a time, so each save carries the revision the one before returned.
-function enqueue(ctx: Ctx, job: () => Promise<void>) {
-    queue = queue.then(job).catch(e => { notice = {html: message(e), bad: true}; }).then(() => ctx.render());
-}
+const enqueue = (ctx: Ctx, job: () => Promise<void>) => cues.enqueue(ctx, job, n => { notice = n; });
 
 async function load(ctx: Ctx) {
+    // An observer tab has no sounds: the shared settings are read, so a queued save keeps their revision current.
+    const scope = observed(agent) ? "" : agent!;
     try {
-        [view, list] = await Promise.all([App.Load(agent!), App.SoundList(agent!).then(l => l ?? [])]);
+        [view, list] = await Promise.all([App.Load(scope), App.SoundList(scope).then(l => l ?? [])]);
         loadError = "";
         ctx.path = view.Path;
     } catch (e) {
         view = null;
         loadError = message(e);
     }
+    if (scope === agent) behind = false;
 }
 
 // Marks storage while a change is unsaved, so the next start can say if the window closed first.
@@ -101,12 +104,23 @@ function dropRecovered(ctx: Ctx, d: Draft) {
     keepRecovered(ctx);
 }
 
+function choose(a: string) {
+    behind ||= observed(agent) && !observed(a);
+    agent = a;
+}
+
+const observer = (ctx: Ctx) => ctx.observers?.find(o => o.Agent === agent);
+
 function showTab(ctx: Ctx, a: string) {
     volumeSave.flush(); // a volume burst belongs to the tab it was made on
-    agent = a;
-    ctx.remember("agent", agent);
+    const redraw = observed(agent) || observed(a); // neither kind of screen may linger under the other's tab
+    choose(a);
+    ctx.remember("agent", a);
     open = "";
-    enqueue(ctx, () => load(ctx));
+    const seen = observer(ctx);
+    if (seen) cues.open(ctx, seen);
+    else enqueue(ctx, () => load(ctx));
+    if (redraw) ctx.render();
 }
 
 // scope is the agent scope of the controls the user acted on, so a queued save
@@ -127,7 +141,7 @@ function save(ctx: Ctx, scope: string, changes: Change[], made = screen, after?:
             saved = true;
         } catch (e) {
             const text = message(e);
-            if (!/ConfigConflict|ConfigCommitUncertain|ConfigRecoveryRequired/.test(text)) return void (notice = {html: text, bad: true});
+            if (!mustReload(text)) return void (notice = {html: text, bad: true});
             await load(ctx); // never retried: the file is shown as it is now
             // Only now, with the reloaded settings about to be drawn, does the new screen start:
             // anything the user did while it loaded was done on the old one.
@@ -136,8 +150,7 @@ function save(ctx: Ctx, scope: string, changes: Change[], made = screen, after?:
             keepDrafts(ctx);
             volumeSave.cancel();
             volume = null;
-            notice = text.includes("ConfigConflict") ? {html: conflict(!loadError)}
-                : {html: `The save may have reached the file, ${loadError ? "and the settings could not be reloaded" : "so the settings were reloaded"}. Check them before changing anything else. ${dropped} ${text}`, bad: true};
+            notice = reloadNotice(text, !loadError);
         } finally {
             jobs--;
             after?.(saved); // after view is updated, so anything it draws shows the saved settings
@@ -160,15 +173,17 @@ async function play(ctx: Ctx, scope: string, status: string, sound: string) {
 
 /** Called when the engines have been (re)checked. */
 export function refresh(ctx: Ctx) {
-    const shown = tabs(ctx.installs);
     if (agent === null) recover(ctx);
     agent ??= ctx.remember("agent") ?? "";
-    if (!shown.includes(agent)) agent = "";
+    if (!tabs(ctx).includes(agent)) choose("");
+    const seen = observer(ctx);
+    if (seen) cues.open(ctx, seen);
     enqueue(ctx, () => load(ctx));
 }
 
-// An agent gets a tab once its engine is installed.
-const tabs = (installs: Install[] | null) => ["", ...(installs ?? []).filter(i => i.State !== State.Absent).map(i => i.Agent)];
+// An agent gets a tab once its engine is installed, an observer once it is registered.
+const tabs = (ctx: Ctx): string[] => ["", ...(ctx.installs ?? []).filter(i => i.State !== State.Absent).map(i => i.Agent),
+    ...(ctx.observers ?? []).map(o => o.Agent)];
 // The installs the controls act on: the agent's own, or for all agents every one.
 const scoped = (ctx: Ctx) => (ctx.installs ?? []).filter(i => !agent || i.Agent === agent);
 
@@ -178,7 +193,6 @@ function only(over: boolean | undefined, attrs: string) {
 }
 const toggle = (checked: boolean, act: string, label: string) =>
     `<input type="checkbox" switch class="toggle" ${checked ? "checked" : ""} data-act="${act}" ${label}>`;
-export const box = (html: string, bad = false) => `<p class="notice">${icon(bad ? "danger-triangle-linear" : "info-circle-linear")}<span>${html}</span></p>`;
 
 const groupNames: Record<string, string> = {builtin: "Included", system: "System"};
 const packNames: Record<string, string> = {"akx-notifications": "Chimes", "kenney-interface-sounds": "Interface", "uisfx-minimal": "Minimal"};
@@ -245,13 +259,16 @@ function notifyLabel() {
 }
 
 export function render(ctx: Ctx): string {
-    const shown = tabs(ctx.installs);
-    const seg = ctx.installs ? `<fieldset class="seg"><legend>Agent</legend>${shown.map(a =>
+    const seg = ctx.installs ? `<fieldset class="seg"><legend>Agent</legend>${tabs(ctx).map(a =>
         `<label><input type="radio" name="agent" value="${a}" ${a === agent ? "checked" : ""}>${icon(agentIcons[a])}${agents[a]}</label>`).join("")}</fieldset>` : "";
     const head = `<div class="head"><h1>Sounds</h1>${seg}</div>`;
     if (!ctx.installs) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;
+    const seen = observer(ctx);
+    if (seen) return head + (notice ? box(notice.html, notice.bad) : "") + cues.render(seen);
+    const loading = head + `<p class="subtle" role="status">Loading settings…</p>`;
+    if (behind) return loading;
     if (loadError) return head + recoveredBoxes() + (notice ? box(notice.html, notice.bad) : "") + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
-    if (!view) return head + `<p class="subtle" role="status">Loading settings…</p>`;
+    if (!view) return loading;
 
     const installs = scoped(ctx);
     const canPlay = installs.some(i => i.State !== State.Absent), canTest = installs.some(i => i.State === State.Ready);
@@ -261,7 +278,8 @@ export function render(ctx: Ctx): string {
     const level = Math.round((pending ?? (view.SoundEnabled ? view.Volume : 0)) * 100);
     const mute = view.SoundEnabled ? "Mute sound" : "Unmute sound";
     const byStatus = new Map((view.Events ?? []).map(e => [e.Status, e]));
-    return head + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limit ? box(limit) : ""}</div>
+    const notes = agent ? "" : allNotes(ctx.observers ?? []).map(n => box(n)).join("");
+    return head + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limit ? box(limit) : ""}</div>${notes}
       <div class="master">
         <div class="mc"><span class="ctl">${notifyLabel()}${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
         <div class="mc"><span class="ctl"><label for="m-sound">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`)}</span>${toggle(view.SoundEnabled, "sound-master", `id="m-sound"`)}</div>
@@ -277,6 +295,10 @@ export function render(ctx: Ctx): string {
 const shownScope = () => view?.Agent ?? agent!;
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
+    if (observed(agent)) {
+        notice = null;
+        return cues.click(ctx, b);
+    }
     const scope = shownScope();
     if (b.dataset.act === "info") { // runs before the popover opens; reading help keeps the notice
         const pop = document.getElementById("notify-help")!, at = b.parentElement!.getBoundingClientRect();
@@ -328,6 +350,10 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
 
 /** type is the DOM event: "change", "input" (title and volume), or "focusout" and "keydown" (Enter only), which only the title uses. */
 export async function change(ctx: Ctx, t: HTMLInputElement, type: string) {
+    if (observed(agent) && t.name !== "agent") {
+        if (type === "change") notice = null;
+        return cues.change(ctx, t, type);
+    }
     const scope = shownScope();
     const status = t.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
     const ev = view?.Events?.find(e => e.Status === status);

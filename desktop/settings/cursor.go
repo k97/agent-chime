@@ -37,7 +37,7 @@ func SaveCursor(src CursorSource, revision string, changes []CueChange) (_ CueVi
 	for pointer, on := range set {
 		edits.Set[pointer] = json.RawMessage(strconv.FormatBool(on))
 	}
-	if err := apply(env, src.RuntimeRoot, v.Path, d, edits, true); err != nil {
+	if err := apply(env, src.RuntimeRoot, v.Path, d, edits, true, ""); err != nil {
 		return CueView{}, err
 	}
 	v, _, _, err = readCursor(env, src)

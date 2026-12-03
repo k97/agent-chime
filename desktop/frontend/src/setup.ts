@@ -1,12 +1,12 @@
 import {Browser, Clipboard} from "@wailsio/runtime";
 import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
-import {State, type Install} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
+import {ObserverState, State, type Install, type Observer} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
 import {icon} from "./icons";
 import {box, esc} from "./sounds";
 import {repo, version} from "./about";
 import type {Ctx} from "./main";
 
-const names: Record<string, string> = {claude: "Claude Code", codex: "Codex"};
+const names: Record<string, string> = {claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI"};
 const states: Record<string, [build: string, text: string, label: string, ok: boolean]> = {
     [State.Ready]: ["Agent Chime build", "Play and Send test work.", "Ready", true],
     [State.NoHelper]: ["Agent Chime build", "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.", "Limited", false],
@@ -20,20 +20,31 @@ let busy = ""; // the action that is collecting diagnostics
 /** Whether Preferences shows the install as Ready. */
 const ready = (i: Install) => (states[i.State] ?? states[State.Absent])[3];
 
+const managed = (o: Observer) => o.State === ObserverState.ObserverManaged;
+
 /** The engines in one line, for the sidebar and the banner: icon, words and whether all is well. */
-export function engine(installs: Install[] | null): {html: string; ok: boolean} {
+export function engine(installs: Install[] | null, observers: Observer[] | null): {html: string; ok: boolean} {
     if (!installs) return {html: `${icon("refresh-linear")}Checking engines…`, ok: true};
-    const present = installs.filter(i => i.State !== State.Absent);
-    const good = present.filter(ready).length; // the same words as the rows: ready or limited
-    if (!present.length) return {html: `${icon("danger-triangle-linear")}No engine found`, ok: false};
-    if (good === present.length) return {html: `${icon("check-circle-bold")}Engine: ready`, ok: true};
-    return {html: `${icon("danger-triangle-linear")}Engine: ${good ? `${good} ready, ${present.length - good} limited` : "limited"}`, ok: false};
+    const found = installs.filter(i => i.State !== State.Absent);
+    const present = found.length + (observers?.length ?? 0); // a registered observer is an agent set up too
+    const good = found.filter(ready).length + (observers ?? []).filter(managed).length; // the same words as the rows: ready or limited
+    if (!present) return {html: `${icon("danger-triangle-linear")}No engine found`, ok: false};
+    if (good === present) return {html: `${icon("check-circle-bold")}Engine: ready`, ok: true};
+    return {html: `${icon("danger-triangle-linear")}Engine: ${good ? `${good} ready, ${present - good} limited` : "limited"}`, ok: false};
 }
+
+const row = (agent: string, about: string, label: string, ok: boolean) =>
+    `<div class="agent"><strong>${names[agent] ?? agent}</strong><span>${about}</span>
+      <span class="state ${ok ? "ok" : "limited"}">${icon(ok ? "check-circle-bold" : "danger-triangle-linear")}${label}</span></div>`;
 
 function agent(i: Install) {
     const [build, text, label, ok] = states[i.State] ?? states[State.Absent];
-    return `<div class="agent"><strong>${names[i.Agent] ?? i.Agent}</strong><span>${build}<br><span class="subtle">${text}</span></span>
-      <span class="state ${ok ? "ok" : "limited"}">${icon(ok ? "check-circle-bold" : "danger-triangle-linear")}${label}</span></div>`;
+    return row(i.Agent, `${build}<br><span class="subtle">${text}</span>`, label, ok);
+}
+
+function observer(o: Observer) {
+    const ok = managed(o);
+    return row(o.Agent, `<span class="subtle">${ok ? "Plays only your system's default sound." : esc(o.Reason)}</span>`, ok ? "Ready" : "Limited", ok);
 }
 
 // aria-disabled, not disabled: a disabled button would drop keyboard focus while it works.
@@ -42,7 +53,7 @@ const setting = (title: string, text: string, act: string, button: string, off =
       <button class="btn" data-act="${act}" ${off ? `aria-disabled="true"` : ""}>${button}</button></div>`;
 
 export function render(ctx: Ctx): string {
-    const {html, ok} = engine(ctx.installs);
+    const {html, ok} = engine(ctx.installs, ctx.observers);
     let copyLabel = copied ? "Copied" : "Copy";
     if (busy === "copy") copyLabel = "Copying…";
     return `<div class="head"><h1>Preferences</h1><button class="btn cta" data-act="check" ${ctx.checking ? "disabled" : ""}>${icon("refresh-linear")}${ctx.checking ? "Checking…" : "Check again"}</button></div>
@@ -50,7 +61,9 @@ export function render(ctx: Ctx): string {
       <div class="banner ${ok ? "" : "warn"}" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong>
         ${ctx.path ? `<span class="small subtle">Settings file: <span translate="no">${esc(ctx.path)}</span></span>` : ""}</div>
       <h2>Agents</h2>
-      <div class="group" aria-busy="${ctx.checking}">${ctx.installs ? ctx.installs.map(agent).join("") : `<p class="frow subtle" role="status">Looking for installed engines…</p>`}</div>
+      <div class="group" aria-busy="${ctx.checking}">${ctx.installs ? ctx.installs.map(agent).join("") : `<p class="frow subtle" role="status">Looking for installed engines…</p>`}
+        ${(ctx.observers ?? []).map(observer).join("")}${ctx.observersError ? `<p class="frow subtle">${esc(ctx.observersError)}</p>` : ""}</div>
+      <p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>
       <h2>System</h2>
       <div class="group">${setting("System notification settings", mac ? "Focus settings apply automatically." : "", "os", `${icon("square-top-down-linear")}Open`)}</div>
       <h2>Support</h2>

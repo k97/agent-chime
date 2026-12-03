@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/777genius/agent-notifications/internal/config"
@@ -223,5 +224,21 @@ func TestCursorWithoutAFileNeverUsesTheSharedOne(t *testing.T) {
 	wantCode(t, err, config.ConfigOverrideInvalid)
 	if !bytes.Equal(readFile(t, shared.Path), before) {
 		t.Fatal("shared file changed")
+	}
+}
+
+// A refused schema upgrade of Cursor's file never advises saving for all agents: that edits another file.
+func TestCursorUpgradeRefusalNamesOnlyItsFile(t *testing.T) {
+	file := func(pad int) string { return `{"pad":"` + strings.Repeat("x", pad) + `"}` }
+	src := cursorFile(t, file(config.MaxDocumentBytes-len(file(0))-10))
+	before := readFile(t, src.Config)
+	_, err := SaveCursor(src, loadCursor(t, src).Revision, []CueChange{{Field: "enabled"}})
+	wantCode(t, err, config.ConfigInvalid)
+	if !strings.HasPrefix(err.Error(), "per-agent settings need settings schema 2, which refuses this file as it is: fix the file: ") {
+		t.Fatalf("advice: %v", err)
+	}
+	wantPathOnce(t, err, src.Config)
+	if !bytes.Equal(before, readFile(t, src.Config)) {
+		t.Fatal("file rewritten")
 	}
 }
