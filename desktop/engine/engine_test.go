@@ -1,0 +1,297 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+type exitError int
+
+func (e exitError) Error() string { return fmt.Sprintf("exit status %d", int(e)) }
+func (e exitError) ExitCode() int { return int(e) }
+
+type call struct {
+	bin       string
+	env, args []string
+}
+
+// fake records every run and answers with a fixed result.
+func fake(out string, err error) (Runner, *[]call) {
+	calls := &[]call{}
+	return func(ctx context.Context, bin string, env []string, args ...string) (string, error) {
+		if deadline, ok := ctx.Deadline(); !ok || time.Until(deadline) > 10*time.Second {
+			return "", errors.New("run without a 10 s timeout")
+		}
+		*calls = append(*calls, call{bin, env, args})
+		return out, err
+	}, calls
+}
+
+func write(t *testing.T, path string, data []byte) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func registry(t *testing.T, claudeDir string, entries ...map[string]string) {
+	t.Helper()
+	data, err := json.Marshal(map[string]any{"version": 2, "plugins": map[string]any{
+		"claude-notifications-go@claude-notifications-go": entries,
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(claudeDir, "plugins", "installed_plugins.json"), data)
+}
+
+func env(values map[string]string) func(string) string {
+	return func(k string) string { return values[k] }
+}
+
+func rootEnv(root string) []string {
+	return []string{"CLAUDE_PLUGIN_ROOT=" + root, "AGENT_NOTIFICATIONS_ROOT=" + root}
+}
+
+func TestDiscoverNothingInstalled(t *testing.T) {
+	run, calls := fake("", nil)
+	got := Discover("linux", t.TempDir(), env(nil), run)
+	if len(got) != 2 || got[0].Agent != "claude" || got[1].Agent != "codex" {
+		t.Fatalf("installs = %+v", got)
+	}
+	if got[0].State != Absent || got[1].State != Absent || len(*calls) != 0 {
+		t.Fatalf("installs = %+v, calls = %v", got, *calls)
+	}
+}
+
+func TestDiscoverDefaultLocations(t *testing.T) {
+	for _, tc := range []struct{ goos, binary string }{
+		{"linux", "claude-notifications"},
+		{"darwin", "claude-notifications"},
+		{"windows", "claude-notifications-windows-amd64.exe"},
+	} {
+		t.Run(tc.goos, func(t *testing.T) {
+			home, claude := t.TempDir(), t.TempDir()
+			codex := filepath.Join(home, ".codex", "claude-notifications-go")
+			registry(t, filepath.Join(home, ".claude"),
+				map[string]string{"scope": "project", "installPath": t.TempDir()},
+				map[string]string{"scope": "user", "installPath": claude})
+			write(t, filepath.Join(claude, "bin", tc.binary), nil)
+			write(t, filepath.Join(codex, "bin", tc.binary), nil)
+			run, calls := fake("agent-chime-engine 1\r\n", nil)
+			got := Discover(tc.goos, home, env(nil), run)
+			for n, root := range []string{claude, codex} {
+				binary := filepath.Join(root, "bin", tc.binary)
+				if got[n].Root != root || got[n].Binary != binary || got[n].State != Ready {
+					t.Fatalf("install %d = %+v", n, got[n])
+				}
+				c := (*calls)[n]
+				if c.bin != binary || !slices.Equal(c.args, []string{"test-notification", "--probe"}) || !slices.Equal(c.env, rootEnv(root)) {
+					t.Fatalf("probe %d = %+v", n, c)
+				}
+			}
+		})
+	}
+}
+
+func TestDiscoverConfiguredLocations(t *testing.T) {
+	claudeDir, claude, codexHome, override := t.TempDir(), t.TempDir(), t.TempDir(), t.TempDir()
+	registry(t, claudeDir, map[string]string{"scope": "project", "installPath": claude})
+	write(t, filepath.Join(claude, "bin", "claude-notifications"), nil)
+	vars := map[string]string{"CLAUDE_CONFIG_DIR": claudeDir, "CODEX_HOME": codexHome}
+	run, _ := fake("agent-chime-engine 1", nil)
+
+	got := Discover("linux", t.TempDir(), env(vars), run)
+	if got[0].Root != claude || got[0].State != Ready {
+		t.Fatalf("first entry without a user scope: %+v", got[0])
+	}
+	if got[1].Root != filepath.Join(codexHome, "claude-notifications-go") || got[1].State != Absent {
+		t.Fatalf("codex = %+v", got[1])
+	}
+
+	vars["AGENT_CHIME_CLAUDE_ROOT"] = override
+	write(t, filepath.Join(override, "bin", "claude-notifications"), nil)
+	if got := Discover("linux", t.TempDir(), env(vars), run); got[0].Root != override || got[0].State != Ready {
+		t.Fatalf("override: %+v", got[0])
+	}
+}
+
+func TestDiscoverOriginal(t *testing.T) {
+	for name, tc := range map[string]struct {
+		out string
+		err error
+	}{
+		"probe fails":  {"Error: unknown command: test-notification", exitError(1)},
+		"other output": {"hello", nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			write(t, filepath.Join(root, "bin", "claude-notifications"), nil)
+			run, _ := fake(tc.out, tc.err)
+			got := Discover("linux", t.TempDir(), env(map[string]string{"AGENT_CHIME_CLAUDE_ROOT": root}), run)
+			if got[0].State != Original {
+				t.Fatalf("claude = %+v", got[0])
+			}
+		})
+	}
+}
+
+func TestDiscoverUnusableRegistry(t *testing.T) {
+	for name, data := range map[string]string{
+		"malformed":     `{"plugins":`,
+		"wrong shape":   `{"plugins":[]}`,
+		"no entries":    `{"plugins":{"claude-notifications-go@claude-notifications-go":[]}}`,
+		"empty path":    `{"plugins":{"claude-notifications-go@claude-notifications-go":[{"scope":"user"}]}}`,
+		"relative path": `{"plugins":{"claude-notifications-go@claude-notifications-go":[{"scope":"user","installPath":"."}]}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			home := t.TempDir()
+			write(t, filepath.Join(home, ".claude", "plugins", "installed_plugins.json"), []byte(data))
+			run, calls := fake("agent-chime-engine 1", nil)
+			got := Discover("linux", home, env(nil), run)
+			if got[0].State != Absent || got[0].Root != "" || got[0].Binary != "" || len(*calls) != 0 {
+				t.Fatalf("claude = %+v, calls = %v", got[0], *calls)
+			}
+		})
+	}
+}
+
+func TestPlay(t *testing.T) {
+	root := t.TempDir()
+	want := filepath.Join(root, "sounds", "x.mp3")
+	for _, state := range []State{Ready, Original} {
+		for _, sound := range []string{"${CLAUDE_PLUGIN_ROOT}/sounds/x.mp3", "${AGENT_NOTIFICATIONS_ROOT}/sounds/x.mp3"} {
+			run, calls := fake("", nil)
+			i := Install{Agent: "claude", Root: root, Binary: "engine", State: state}
+			if err := i.Play(context.Background(), run, sound, 0.5); err != nil {
+				t.Fatal(err)
+			}
+			c := (*calls)[0]
+			if c.bin != "engine" || !slices.Equal(c.args, []string{"play-sound", want, "--volume", "0.50"}) || !slices.Equal(c.env, rootEnv(root)) {
+				t.Fatalf("%s %s: %+v", state, sound, c)
+			}
+		}
+	}
+	run, calls := fake("", nil)
+	err := Install{Agent: "codex", State: Absent}.Play(context.Background(), run, "x.mp3", 1)
+	if err == nil || !strings.Contains(err.Error(), "absent") || len(*calls) != 0 {
+		t.Fatalf("absent: err = %v, calls = %v", err, *calls)
+	}
+	run, _ = fake("failed to play\n", exitError(1))
+	err = Install{Root: root, State: Ready}.Play(context.Background(), run, "x.mp3", 1)
+	var exit exitError
+	if !errors.As(err, &exit) || !strings.Contains(err.Error(), "failed to play") {
+		t.Fatalf("failure: %v", err)
+	}
+}
+
+func TestSendTest(t *testing.T) {
+	root := t.TempDir()
+	ready := Install{Agent: "codex", Root: root, Binary: "engine", State: Ready, goos: "linux"}
+
+	run, calls := fake("", nil)
+	if err := ready.SendTest(context.Background(), run, "question"); err != nil {
+		t.Fatal(err)
+	}
+	c := (*calls)[0]
+	if c.bin != "engine" || !slices.Equal(c.args, []string{"test-notification", "--agent", "codex", "--status", "question"}) || !slices.Equal(c.env, rootEnv(root)) {
+		t.Fatalf("call = %+v", c)
+	}
+
+	run, _ = fake("desktop notifications are off\n", exitError(3))
+	if err := ready.SendTest(context.Background(), run, "question"); err == nil || err.Error() != "desktop notifications are off" {
+		t.Fatalf("exit 3: %v", err)
+	}
+
+	run, _ = fake("no helper\n", exitError(1))
+	err := ready.SendTest(context.Background(), run, "question")
+	var exit exitError
+	if !errors.As(err, &exit) || !strings.Contains(err.Error(), "no helper") {
+		t.Fatalf("exit 1: %v", err)
+	}
+
+	for _, state := range []State{Original, Absent} {
+		run, calls := fake("", nil)
+		i := ready
+		i.State = state
+		if err := i.SendTest(context.Background(), run, "question"); err == nil || !strings.Contains(err.Error(), string(state)) || len(*calls) != 0 {
+			t.Fatalf("%s: err = %v, calls = %v", state, err, *calls)
+		}
+	}
+}
+
+func TestSendTestNeedsNotifierOnMacOS(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "bin", "claude-notifications"), nil)
+	run, _ := fake("agent-chime-engine 1", nil)
+	i := Discover("darwin", t.TempDir(), env(map[string]string{"AGENT_CHIME_CLAUDE_ROOT": root}), run)[0]
+
+	run, calls := fake("", nil)
+	if err := i.SendTest(context.Background(), run, "question"); err == nil || !strings.Contains(err.Error(), "ClaudeNotifier.app") || len(*calls) != 0 {
+		t.Fatalf("missing notifier: err = %v, calls = %v", err, *calls)
+	}
+	if err := os.Mkdir(filepath.Join(root, "bin", "ClaudeNotifier.app"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := i.SendTest(context.Background(), run, "question"); err != nil || len(*calls) != 1 {
+		t.Fatalf("with notifier: err = %v, calls = %v", err, *calls)
+	}
+}
+
+func TestSounds(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "sounds", "zz-fixture.mp3"), nil)
+	var found []string
+	for _, s := range Sounds(root) {
+		if s.Source == "builtin" {
+			found = append(found, s.Path)
+		}
+	}
+	if !slices.Equal(found, []string{"${AGENT_NOTIFICATIONS_ROOT}/sounds/zz-fixture.mp3"}) {
+		t.Fatalf("bundled = %v", found)
+	}
+	// Without a bundle there are no bundled sounds, not some other root's.
+	for _, root := range []string{"", t.TempDir()} {
+		for _, s := range Sounds(root) {
+			if s.Source == "builtin" {
+				t.Fatalf("root %q lists %s", root, s.Path)
+			}
+		}
+	}
+}
+
+// TestExecHelper is the child process of TestExecRunner.
+func TestExecHelper(t *testing.T) {
+	if os.Getenv("ENGINE_TEST_HELPER") != "1" {
+		return
+	}
+	fmt.Fprint(os.Stdout, "out="+os.Getenv("ENGINE_TEST_VALUE")+";"+os.Getenv("ENGINE_TEST_INHERITED"))
+	fmt.Fprint(os.Stderr, ";err="+os.Args[len(os.Args)-1])
+	os.Exit(3)
+}
+
+func TestExecRunner(t *testing.T) {
+	t.Setenv("ENGINE_TEST_VALUE", "parent")
+	t.Setenv("ENGINE_TEST_INHERITED", "kept")
+	out, err := ExecRunner(context.Background(), os.Args[0],
+		[]string{"ENGINE_TEST_HELPER=1", "ENGINE_TEST_VALUE=given"},
+		"-test.run=^TestExecHelper$", "--", "$HOME; a b")
+	var exit interface{ ExitCode() int }
+	if !errors.As(err, &exit) || exit.ExitCode() != 3 {
+		t.Fatalf("err = %v, out = %q", err, out)
+	}
+	if out != "out=given;kept;err=$HOME; a b" {
+		t.Fatalf("out = %q", out)
+	}
+}
