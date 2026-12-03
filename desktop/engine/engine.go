@@ -190,15 +190,14 @@ type plainError struct {
 func (e plainError) Error() string { return e.msg }
 func (e plainError) Unwrap() error { return e.err }
 
-// failed explains a failed engine run in words: what failed, then why, from the
-// engine's own first line of output when it gave one, never the bare process status.
+// failed explains a failed engine run in plain words only. The engine's own first line
+// of output goes into the cause, for logs and tests, never into the message shown.
 func failed(what, out string, err error) error {
-	line, _, _ := strings.Cut(strings.TrimSpace(out), "\n")
-	switch {
-	case errors.Is(err, context.DeadlineExceeded):
+	if errors.Is(err, context.DeadlineExceeded) {
 		what += " The engine did not answer in time."
-	case strings.TrimSpace(line) != "":
-		what += " The engine said: " + strings.TrimSpace(line)
+	}
+	if line, _, _ := strings.Cut(strings.TrimSpace(out), "\n"); line != "" {
+		err = fmt.Errorf("%w: %s", err, strings.TrimSpace(line))
 	}
 	return plainError{what, err}
 }

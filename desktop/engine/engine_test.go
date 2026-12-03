@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -192,8 +193,9 @@ func TestPlay(t *testing.T) {
 	run, _ = fake("failed to play\n", exitError(1))
 	err = Install{Root: root, State: Ready}.Play(context.Background(), run, "x.mp3", 1)
 	var exit exitError
-	if !errors.As(err, &exit) || err.Error() != "The sound could not be played. The engine said: failed to play" {
-		t.Fatalf("failure: %v", err)
+	// The user sees only plain words; the engine's output stays in the cause.
+	if !errors.As(err, &exit) || err.Error() != "The sound could not be played." || !strings.Contains(errors.Unwrap(err).Error(), "failed to play") {
+		t.Fatalf("failure: %v (cause %v)", err, errors.Unwrap(err))
 	}
 	// No output and a timeout: plain words, the cause still reachable.
 	run, _ = fake("", fmt.Errorf("engine did not finish: %w", context.DeadlineExceeded))
@@ -228,8 +230,8 @@ func TestSendTest(t *testing.T) {
 	run, _ = fake("no helper\n", exitError(1))
 	err := ready.SendTest(context.Background(), run, "question")
 	var exit exitError
-	if !errors.As(err, &exit) || err.Error() != "The test notification could not be sent. The engine said: no helper" {
-		t.Fatalf("exit 1: %v", err)
+	if !errors.As(err, &exit) || err.Error() != "The test notification could not be sent." || !strings.Contains(errors.Unwrap(err).Error(), "no helper") {
+		t.Fatalf("exit 1: %v (cause %v)", err, errors.Unwrap(err))
 	}
 
 	for state, want := range map[State]string{
