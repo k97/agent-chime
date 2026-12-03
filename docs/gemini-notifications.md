@@ -37,7 +37,9 @@ Setup adds two things to your Gemini user `settings.json`:
 - `mcpServers.agent-notify`: runs the installed Agent Notifications binary as `mcp-server --integration gemini`. It sets no `trust`, so Gemini keeps asking before each call.
 - A third owned hook, `agent-notifications-gemini-session-quiet`, on `AfterTool` with matcher `^mcp_agent-notify_set_session_quiet$`.
 
-Setup does not change `hooksConfig`, folder trust or security settings. If `mcpServers.agent-notify` already exists and Agent Chime did not write it, setup stops and names the file; rename or remove that entry, then run setup again. Installs made before this release keep working unchanged. Running setup again adds the entry and the hook. Removal deletes only what the receipt records.
+Setup does not change `hooksConfig`, folder trust or security settings. If `mcpServers.agent-notify` already exists and Agent Chime did not write it, or you changed the one it wrote, setup stops and names the file; rename, restore or remove that entry, then run setup again. Installs made before this release keep working unchanged. Running setup again adds the entry and the hook. Removal deletes only what the receipt records; an entry you changed is left in place and removal says so.
+
+Quiet, from chat and from the app's Sessions page, is supported only with the default control root. With `--control-root` set elsewhere, the level is stored where the app does not look.
 
 This was built from Gemini CLI 0.62.0 source and docs only. Nothing has been run against a real Gemini CLI yet: the `AfterTool` input, the confirmation prompt, subagent session IDs, folder trust and other Gemini versions are unverified.
 

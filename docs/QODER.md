@@ -145,6 +145,8 @@ the managed receipt, binding and channel consent check out; anything else
 changes nothing. No `permissions` rule is added, so Qoder still asks before
 calling the tool.
 
+Quiet, from chat and from the app's Sessions page, is supported only with the default control root.
+
 macOS and Linux managed packages only. Windows packages leave out the server and
 the `PostToolUse` hook: updating or removing a package while a server is running
 from inside it could leave a broken install on Windows. This was never run on
