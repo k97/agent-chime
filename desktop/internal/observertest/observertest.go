@@ -1,0 +1,123 @@
+// Package observertest registers observer agents in temp dirs, for tests only.
+// Nothing it installs is ever executed.
+package observertest
+
+import (
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"runtime"
+	"testing"
+	"time"
+
+	"github.com/777genius/agent-notifications/internal/agentnotify/portable"
+	"github.com/777genius/agent-notifications/internal/installruntime"
+	"github.com/777genius/agent-notifications/internal/observerpolicy"
+	"github.com/777genius/agent-notifications/internal/opencodeinstall"
+)
+
+// OpenCode installs the OpenCode consumer with a fake linux/amd64 engine, so no
+// macOS native step runs. Without desktop it allows webhooks only.
+func OpenCode(t testing.TB, desktop bool) (controlRoot string) {
+	t.Helper()
+	ctx, base := setup(t)
+	source := filepath.Join(base, "source-binary")
+	elf := make([]byte, 128)
+	copy(elf, "\x7fELF\x02\x01")
+	binary.LittleEndian.PutUint16(elf[18:20], 62) // EM_X86_64
+	write(t, source, append(elf, installruntime.WriterProtocolMarker+installruntime.OpenCodeWriterProtocolMarker...), 0o700)
+	controlRoot = filepath.Join(base, "control")
+	err := opencodeinstall.Apply(ctx, opencodeinstall.Request{
+		Action: opencodeinstall.Install, ControlRoot: controlRoot, RuntimeRoot: filepath.Join(base, "runtime"),
+		BinarySource: source, HomeDir: filepath.Join(base, "home"), Desktop: desktop, Webhook: !desktop,
+		GOOS: "linux", GOARCH: "amd64", Renderer: renderer{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return controlRoot
+}
+
+type renderer struct{}
+
+func (renderer) RenderRegistration(executable, controlRoot, origin string) ([]byte, error) {
+	return json.Marshal([]string{executable, controlRoot, origin})
+}
+
+// Cursor registers one Cursor profile whose settings are in config.
+func Cursor(t testing.TB, desktop bool) (controlRoot, config string) {
+	t.Helper()
+	ctx, base := setup(t)
+	controlRoot, config = filepath.Join(base, "control"), filepath.Join(base, "global.json")
+	runtimeRoot := filepath.Join(base, "runtime")
+	if err := os.MkdirAll(runtimeRoot, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// A sibling owns the primary, as another installed agent would.
+	ledger, err := installruntime.Commit(ctx, installruntime.Request{ControlRoot: controlRoot, RuntimeRoot: runtimeRoot,
+		Owner: "existing-installer", ConsumerID: "sibling", Consumer: installruntime.Consumer{Registration: "accepted-peer"},
+		Files: []installruntime.File{{Path: filepath.Join(runtimeRoot, "primary"), Data: []byte("TEST, never executed"), Mode: 0o700}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, config, []byte(`{"schemaVersion":2,"agents":{"cursor":{"notifications":{"desktop":{"enabled":true}}}}}`), 0o600)
+	CursorProfile(t, portable.Binding{Version: 1, Integration: portable.Cursor, InstallationID: "test-installation",
+		BindingID: "test-binding", ScopeID: "user", ComponentID: ledger.ID, Owner: ledger.Owner,
+		ScopeRoot: filepath.Join(base, "profile"), DataRoot: filepath.Join(base, "data"), ControlRoot: controlRoot,
+		GlobalConfig: config, RuntimeRoot: ledger.RuntimeRoot, Primary: "primary"}, desktop)
+	return controlRoot, config
+}
+
+// CursorProfile commits one Cursor binding into an install made by Cursor, with
+// the desktop choice. The choice is shared by every profile.
+func CursorProfile(t testing.TB, b portable.Binding, desktop bool) {
+	t.Helper()
+	ctx := deadline(t)
+	key, consumer, _, err := b.Registration()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := installruntime.ReadPolicySnapshot(ctx, b.ControlRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch, err := observerpolicy.CursorRoute(desktop, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = installruntime.Commit(ctx, installruntime.Request{ControlRoot: b.ControlRoot, RuntimeRoot: b.RuntimeRoot,
+		Owner: b.Owner, ConsumerID: key, Consumer: consumer,
+		ExpectedGeneration: &s.Installation.Ledger.Generation, ExpectedPolicy: &s.Preimage, PolicyFields: patch})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// setup returns a bounded context and an empty temp dir without symlinks in its path.
+func setup(t testing.TB) (context.Context, string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the fixtures need executable file modes and private directories as on Unix")
+	}
+	base, err := installruntime.PhysicalPath(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return deadline(t), base
+}
+
+// deadline is needed because the installation locks refuse a context without one.
+func deadline(t testing.TB) context.Context {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	t.Cleanup(cancel)
+	return ctx
+}
+
+func write(t testing.TB, path string, data []byte, mode os.FileMode) {
+	t.Helper()
+	if err := os.WriteFile(path, data, mode); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -18,13 +18,14 @@ import (
 
 	"github.com/777genius/agent-notifications/internal/desktopinstall"
 	"github.com/777genius/agent-notifications/internal/installruntime"
+	"github.com/777genius/agent-notifications/internal/observerpolicy"
 	"github.com/777genius/agent-notifications/internal/opencodeplugin"
 	uap "github.com/777genius/plugin-kit-ai/install/integrationctl/opencodeplugin"
 )
 
 const (
 	consumerID = desktopinstall.OpenCodeConsumerID
-	pluginName = "agent-notifications.js"
+	pluginName = observerpolicy.OpenCodePlugin
 )
 
 type platform struct {
@@ -34,11 +35,15 @@ type platform struct {
 }
 
 var supportedPlatforms = []platform{
-	{"linux", "amd64", "claude-notifications-linux-amd64", "elf", 62},
-	{"linux", "arm64", "claude-notifications-linux-arm64", "elf", 183},
-	{"darwin", "amd64", "claude-notifications-darwin-amd64", "macho", 0x01000007},
-	{"darwin", "arm64", "claude-notifications-darwin-arm64", "macho", 0x0100000c},
-	{"windows", "amd64", "claude-notifications-windows-amd64.exe", "pe", 0x8664},
+	target("linux", "amd64", "elf", 62),
+	target("linux", "arm64", "elf", 183),
+	target("darwin", "amd64", "macho", 0x01000007),
+	target("darwin", "arm64", "macho", 0x0100000c),
+	target("windows", "amd64", "pe", 0x8664),
+}
+
+func target(goos, goarch, format string, machine uint32) platform {
+	return platform{goos, goarch, observerpolicy.OpenCodeBinary(goos, goarch), format, machine}
 }
 
 func targetPlatform(goos, goarch string) (platform, bool) {
@@ -454,62 +459,17 @@ func (g CurrentGate) Channels(ctx context.Context) (bool, bool) {
 // already-read policy snapshot. It is safe to use inside a setup/native lease
 // callback after the caller revalidates that snapshot under the component lock.
 func ChannelsFromSnapshot(s installruntime.PolicySnapshot, executable, goos, goarch string) (bool, bool) {
-	if !RegisteredFromSnapshot(s, executable, goos, goarch) {
-		return false, false
-	}
-	c := s.Installation.Ledger.Consumers[consumerID]
-	id, owned := installruntime.OwnedFile(s.Installation.Ledger, c.Registration)
-	if c.OpenCode == nil || !c.OpenCode.Valid() || !c.OpenCode.OriginBound || !owned || id.SHA256 != c.OpenCode.BundleSHA256 {
-		return false, false
-	}
-	return policyChannels(s.Fields)
+	return observerpolicy.OpenCodeChannels(s, executable, goos, goarch)
 }
 
 // RegisteredFromSnapshot checks the owned OpenCode command without requiring
 // desktop consent, so explicit permission setup can precede channel enablement.
 func RegisteredFromSnapshot(s installruntime.PolicySnapshot, executable, goos, goarch string) bool {
-	if s.Installation.Recovery {
-		return false
-	}
-	p, supported := targetPlatform(goos, goarch)
-	if !supported {
-		return false
-	}
-	c, ok := s.Installation.Ledger.Consumers[consumerID]
-	if !ok || c.Registration == "" || filepath.Base(c.Registration) != pluginName || len(c.Commands) != 4 ||
-		c.Commands[1] != "opencode-event" || c.Commands[2] != "--protocol" || c.Commands[3] != "1" {
-		return false
-	}
-	executable, err := filepath.EvalSymlinks(executable)
-	if err != nil {
-		return false
-	}
-	command, err := filepath.EvalSymlinks(c.Commands[0])
-	if err != nil || command != executable || command != filepath.Join(c.RuntimeRoot, p.binary) {
-		return false
-	}
-	if id, ok := installruntime.OwnedFile(s.Installation.Ledger, c.Registration); !ok || !id.Exists {
-		return false
-	}
-	if id, ok := installruntime.OwnedFile(s.Installation.Ledger, command); !ok || !id.Exists {
-		return false
-	}
-	return true
+	return observerpolicy.OpenCodeRegistered(s, executable, goos, goarch)
 }
 
 func policyChannels(fields map[string]json.RawMessage) (bool, bool) {
-	var route map[string]json.RawMessage
-	if json.Unmarshal(fields["route"], &route) != nil {
-		return false, false
-	}
-	var channels struct {
-		Desktop *bool `json:"desktop"`
-		Webhook *bool `json:"webhook"`
-	}
-	if json.Unmarshal(route["openCodeNotifications"], &channels) != nil || channels.Desktop == nil || channels.Webhook == nil {
-		return false, false
-	}
-	return *channels.Desktop, *channels.Webhook
+	return observerpolicy.OpenCodePolicy(fields)
 }
 
 func DefaultRequest(action Action) Request {

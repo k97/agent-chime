@@ -1,0 +1,210 @@
+package engine
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/777genius/agent-notifications/desktop/internal/observertest"
+	"github.com/777genius/agent-notifications/internal/agentnotify/portable"
+	"github.com/777genius/agent-notifications/internal/installruntime"
+)
+
+// observed returns the only observer under root.
+func observed(t *testing.T, root string) Observer {
+	t.Helper()
+	got, err := Observers(t.Context(), "linux", "amd64", root)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("Observers = %+v, %v", got, err)
+	}
+	return got[0]
+}
+
+func TestObserversListOnlyWhatIsRegistered(t *testing.T) {
+	got, err := Observers(t.Context(), "linux", "amd64", filepath.Join(t.TempDir(), "none"))
+	if err != nil || got == nil || len(got) != 0 { // not nil: the frontend reads it as a list
+		t.Fatalf("missing control root: %#v, %v", got, err)
+	}
+	root := observertest.OpenCode(t, true)
+	o := observed(t, root)
+	if o.Agent != "opencode" || o.State != ObserverManaged || o.Reason != "" || o.ControlRoot != root ||
+		!strings.HasSuffix(o.Binary, "claude-notifications-linux-amd64") || o.Binary != filepath.Join(o.RuntimeRoot, "claude-notifications-linux-amd64") ||
+		o.Config != filepath.Join(root, "agent-notifications.json") {
+		t.Fatalf("observer = %+v", o)
+	}
+}
+
+func TestOpenCodeWithoutDesktopConsent(t *testing.T) {
+	o := observed(t, observertest.OpenCode(t, false))
+	want := "Desktop notifications weren't allowed when OpenCode was set up. Run its setup again with desktop allowed."
+	if o.State != ObserverNoConsent || o.Reason != want || o.Binary == "" {
+		t.Fatalf("observer = %+v", o)
+	}
+}
+
+func TestOpenCodeBinaryRefusals(t *testing.T) {
+	for name, tamper := range map[string]func(*testing.T, string){
+		"changed": func(t *testing.T, bin string) {
+			data, err := os.ReadFile(bin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(t, bin, append(data, 'x'))
+		},
+		"symlink to a copy": func(t *testing.T, bin string) {
+			data, err := os.ReadFile(bin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			copied := bin + ".copy"
+			write(t, copied, data)
+			if err := errors.Join(os.Remove(bin), os.Symlink(copied, bin)); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"deleted": func(t *testing.T, bin string) {
+			if err := os.Remove(bin); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := observertest.OpenCode(t, true)
+			tamper(t, observed(t, root).Binary)
+			o := observed(t, root)
+			want := "OpenCode is registered but its installation doesn't check out. Run its setup again."
+			if o.Agent != "opencode" || o.State != ObserverDamaged || o.Reason != want || o.Binary != "" {
+				t.Fatalf("observer = %+v", o)
+			}
+			calls := 0
+			run := func(context.Context, string, []byte, ...string) (string, string, error) {
+				calls++
+				return "", "", nil
+			}
+			if _, _, err := o.Run(t.Context(), run, nil, "config", "inspect"); err == nil || calls != 0 {
+				t.Fatalf("Run: err %v, %d calls", err, calls)
+			}
+		})
+	}
+}
+
+func TestObserversRefuseAPublicControlRoot(t *testing.T) {
+	root := observertest.OpenCode(t, true)
+	if err := os.Chmod(root, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	got, err := Observers(t.Context(), "linux", "amd64", root)
+	if err == nil || len(got) != 0 {
+		t.Fatalf("Observers = %+v, %v", got, err)
+	}
+}
+
+func TestCursorObserver(t *testing.T) {
+	root, config := observertest.Cursor(t, true)
+	o := observed(t, root)
+	if o.Agent != "cursor" || o.State != ObserverManaged || o.Reason != "" || o.ControlRoot != root ||
+		o.Config != config || o.RuntimeRoot == "" || o.Binary != "" {
+		t.Fatalf("observer = %+v", o)
+	}
+	if err := os.Remove(config); err != nil {
+		t.Fatal(err)
+	}
+	want := "Cursor CLI is registered but its installation doesn't check out. Run its setup again."
+	if o = observed(t, root); o.State != ObserverDamaged || o.Reason != want {
+		t.Fatalf("without its file: %+v", o)
+	}
+
+	root, _ = observertest.Cursor(t, false)
+	want = "Desktop notifications weren't allowed when Cursor CLI was set up. Run its setup again with desktop allowed."
+	if o = observed(t, root); o.State != ObserverNoConsent || o.Reason != want {
+		t.Fatalf("without consent: %+v", o)
+	}
+}
+
+func TestCursorProfilesCollapseOnlyWhenTheyAgree(t *testing.T) {
+	for name, otherFile := range map[string]bool{"same file": false, "another file": true} {
+		t.Run(name, func(t *testing.T) {
+			root, config := observertest.Cursor(t, true)
+			ledger, _, err := installruntime.ReadOwnership(root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var second portable.Binding
+			for key, c := range ledger.Consumers {
+				if strings.HasPrefix(key, "portable:") {
+					if err := json.Unmarshal([]byte(c.Registration), &second); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			second.BindingID = "second-binding"
+			if otherFile {
+				second.GlobalConfig = filepath.Join(filepath.Dir(config), "other.json")
+				write(t, second.GlobalConfig, []byte(`{"schemaVersion":2}`))
+			}
+			observertest.CursorProfile(t, second, true)
+			o := observed(t, root)
+			if !otherFile {
+				if o.State != ObserverManaged || o.Config != config {
+					t.Fatalf("observer = %+v", o)
+				}
+				return
+			}
+			want := "More than one Cursor profile is set up with different settings. Change them through Cursor setup."
+			if o.State != ObserverDamaged || o.Reason != want || o.Config != "" {
+				t.Fatalf("observer = %+v", o)
+			}
+		})
+	}
+}
+
+func TestObserverRunLimits(t *testing.T) {
+	o := Observer{Binary: "/engine"}
+	for _, c := range []struct {
+		args  []string
+		limit time.Duration
+	}{
+		{[]string{"config", "inspect"}, 10 * time.Second},
+		{[]string{"config", "edit", "--stdin"}, 20 * time.Second},
+	} {
+		run := func(ctx context.Context, bin string, stdin []byte, args ...string) (string, string, error) {
+			deadline, ok := ctx.Deadline()
+			if left := time.Until(deadline); !ok || left > c.limit || left < c.limit-time.Second {
+				t.Errorf("%v: %v left, want %v", args, left, c.limit)
+			}
+			if bin != "/engine" || string(stdin) != "in" || strings.Join(args, " ") != strings.Join(c.args, " ") {
+				t.Errorf("ran %q %q %v", bin, stdin, args)
+			}
+			return "out", "diag", nil
+		}
+		stdout, stderr, err := o.Run(t.Context(), run, []byte("in"), c.args...)
+		if stdout != "out" || stderr != "diag" || err != nil {
+			t.Fatalf("Run = %q, %q, %v", stdout, stderr, err)
+		}
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	killed := func(context.Context, string, []byte, ...string) (string, string, error) {
+		return "", "", exitError(-1)
+	}
+	if _, _, err := o.Run(ctx, killed, nil, "config", "edit"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("an unfinished run must say why: %v", err)
+	}
+}
+
+func TestRunIOKeepsStreamsApart(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs /bin/sh")
+	}
+	stdout, stderr, err := ExecRunnerIO(t.Context(), "/bin/sh", []byte("in"), "-c", "cat; echo err >&2; exit 3")
+	var exit interface{ ExitCode() int }
+	if stdout != "in" || stderr != "err\n" || !errors.As(err, &exit) || exit.ExitCode() != 3 {
+		t.Fatalf("ExecRunnerIO = %q, %q, %v", stdout, stderr, err)
+	}
+}
