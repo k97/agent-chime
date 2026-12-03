@@ -25,7 +25,7 @@
         </Capabilities>
         <Applications>
             <Application
-                Id="io.github.k97.agentchime"
+                Id="AgentChime"
                 Description="Settings for agent notifications"
                 DisplayName="Agent Chime"
                 ExecutableName="agent-chime"
