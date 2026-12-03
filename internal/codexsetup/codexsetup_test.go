@@ -32,6 +32,7 @@ func fakeBundle(t *testing.T) string {
 		"bin/codex-hook-wrapper.cmd":   "@echo off\r\nexit /b 0\r\n",
 		"bin/hook-wrapper.sh":          "#!/bin/sh\nexit 0\n",
 		"sounds/task-complete.mp3":     "not-really-audio",
+		"sounds/packs/demo/cue.wav":    "not-really-audio",
 		"config/config.json":           `{"notifications":{}}`,
 		"portable-package/plugin.json": `{"name":"agent-notify","version":"1.0.0"}`,
 		"portable-package/mcp.json":    `{"mcpServers":{}}`,
@@ -78,7 +79,7 @@ func TestRunCreatesRegistrationAndInstallCopy(t *testing.T) {
 	}
 
 	// Install copy carries runtime assets but not sources.
-	for _, rel := range []string{"bin/codex-hook-wrapper.sh", "bin/codex-hook-wrapper.cmd", "sounds/task-complete.mp3", "portable-package/plugin.json", "portable-package/mcp.json"} {
+	for _, rel := range []string{"bin/codex-hook-wrapper.sh", "bin/codex-hook-wrapper.cmd", "sounds/task-complete.mp3", "sounds/packs/demo/cue.wav", "portable-package/plugin.json", "portable-package/mcp.json"} {
 		if _, err := os.Stat(filepath.Join(res.InstallDir, filepath.FromSlash(rel))); err != nil {
 			t.Errorf("install copy missing %s: %v", rel, err)
 		}
