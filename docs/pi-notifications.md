@@ -80,10 +80,11 @@ deadline; cancellation and endpoint failures do not cause automatic resends.
 
 The extension registers a `set_session_quiet` tool, so you can ask Pi in a chat
 to change how loud alerts are for that chat only. The levels are `notify`,
-`sound_off` (alerts arrive without the desktop sound; a terminal bell may still
-ring on Linux and Windows), `quiet` (done and review alerts stop; questions,
-permission requests and errors still alert, which for Pi means its questions and
-errors) and `mute_all` (nothing alerts, including permission prompts). The tool
+`sound_off` (alerts arrive silently: no desktop sound and, on Linux and Windows,
+no terminal bell), `quiet` (done and review alerts stop; questions, permission
+requests and errors still alert, which for Pi means its questions and errors) and
+`mute_all` (nothing alerts, including permission prompts). Do Not Disturb on its
+own treats the terminal bell as before. The tool
 reports success only after the installed engine confirms the change; an
 extension still loaded from before an update is refused until Pi is reloaded.
 This tool has been tested only against stand-ins and has not been run in a real

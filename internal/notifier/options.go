@@ -12,6 +12,7 @@ type SendOption func(*sendOptions)
 
 type sendOptions struct {
 	muteSound                 bool
+	noBell                    bool
 	noFocus                   bool
 	hookPresentation          *HookPresentation
 	templateData              *TemplateData
@@ -44,9 +45,17 @@ func WithHookPresentation(content HookPresentation) SendOption {
 // WithoutSound delivers the notification without playing the plugin's own audio
 // cue. The banner is still sent, so it reaches the desktop's notification
 // centre and is visible once the user is available again.
-func WithoutSound() SendOption {
-	return func(o *sendOptions) { o.muteSound = true }
-}
+func WithoutSound() SendOption { return withoutSound }
+
+// WithoutSoundOrBell is WithoutSound that also withholds the terminal bell, for
+// a session set to Sound off.
+func WithoutSoundOrBell() SendOption { return withoutSoundOrBell }
+
+// Package-level values, so callers' tests can tell the two options apart.
+var (
+	withoutSound       SendOption = func(o *sendOptions) { o.muteSound = true }
+	withoutSoundOrBell SendOption = func(o *sendOptions) { o.muteSound, o.noBell = true, true }
+)
 
 // WithSessionGate applies a session's quiet level. SendDesktopContext calls read
 // after its notify delay, so a level chosen while waiting counts. SendDesktop,

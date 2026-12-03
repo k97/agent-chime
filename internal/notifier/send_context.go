@@ -70,7 +70,9 @@ func (n *Notifier) SendDesktopContext(ctx context.Context, status analyzer.Statu
 	if !muted && n.cfg.ShouldRespectDisplaySleep() && IsDisplayAsleep() {
 		muted = true
 	}
-	if muted {
+	if gate.Silent {
+		opts = append(opts, WithoutSoundOrBell())
+	} else if muted {
 		opts = append(opts, WithoutSound())
 	}
 	opts = append(opts, func(o *sendOptions) { o.executionContext = ctx })

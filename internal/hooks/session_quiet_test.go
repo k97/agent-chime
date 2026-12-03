@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +12,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/analyzer"
 	"github.com/777genius/agent-notifications/internal/codexsource"
 	"github.com/777genius/agent-notifications/internal/config"
+	"github.com/777genius/agent-notifications/internal/notifier"
 	"github.com/777genius/agent-notifications/internal/sessionname"
 	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/stretchr/testify/assert"
@@ -62,7 +64,19 @@ func TestSoundOffKeepsWebhook(t *testing.T) {
 	h.sessions = quietStore(t, "claude", "test-quiet-2", sessionquiet.SoundOff)
 	h.sendNotifications(analyzer.StatusTaskComplete, "done", "", "test-quiet-2", "/w/api", nil)
 	require.True(t, hook.wasCalled())
-	require.Equal(t, 1, desktop.lastCall().optionCount) // WithoutSound
+	require.Equal(t, 1, desktop.lastCall().optionCount) // WithoutSoundOrBell
+}
+
+// optionID identifies a package-level option value; the option type is opaque here.
+func optionID(o notifier.SendOption) uintptr { return reflect.ValueOf(o).Pointer() }
+
+func TestSoundOffRequestsNoBell(t *testing.T) {
+	h, desktop, _ := quietHandler(t, quietConfig())
+	h.sessions = quietStore(t, "claude", "test-quiet-8", sessionquiet.SoundOff)
+	h.sendNotifications(analyzer.StatusTaskComplete, "done", "", "test-quiet-8", "/w/api", nil)
+	require.Equal(t, 1, desktop.callCount())
+	require.Len(t, desktop.lastCall().opts, 1)
+	assert.Equal(t, optionID(notifier.WithoutSoundOrBell()), optionID(desktop.lastCall().opts[0]))
 }
 
 func TestQuietKeepsPermissionAndDropsDone(t *testing.T) {
