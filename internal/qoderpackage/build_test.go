@@ -5,10 +5,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 
@@ -193,8 +195,11 @@ func TestRejectArchiveCaseAlias(t *testing.T) {
 }
 
 func TestManagedHooksUseExactOwnedRuntimeEntrypoint(t *testing.T) {
-	for _, goos := range []string{"linux", "windows"} {
+	// Chat quiet is not shipped on Windows: a server running inside the UAP tree
+	// could leave update or removal half done (docs/QODER.md).
+	for _, goos := range []string{"linux", "darwin", "windows"} {
 		t.Run(goos, func(t *testing.T) {
+			quiet := goos != "windows"
 			root := t.TempDir()
 			source := filepath.Join(root, "verified binary")
 			if err := os.WriteFile(source, []byte("TEST final executable"), 0700); err != nil {
@@ -222,7 +227,11 @@ func TestManagedHooksUseExactOwnedRuntimeEntrypoint(t *testing.T) {
 			if err = json.Unmarshal(raw, &doc); err != nil {
 				t.Fatal(err)
 			}
-			if len(doc.Hooks) != 8 {
+			events := 7
+			if quiet {
+				events = 8
+			}
+			if _, ok := doc.Hooks["PostToolUse"]; ok != quiet || len(doc.Hooks) != events {
 				t.Fatalf("managed event set differs: %s", raw)
 			}
 			for event, groups := range doc.Hooks {
@@ -241,6 +250,29 @@ func TestManagedHooksUseExactOwnedRuntimeEntrypoint(t *testing.T) {
 					t.Fatalf("managed hook bypassed exact runtime receipt: %+v", hook)
 				}
 			}
+			if !quiet {
+				// The BASE (b0f42ec2) Windows inventory and README, byte for byte.
+				var files []string
+				if err := filepath.WalkDir(got.Root, func(path string, d fs.DirEntry, err error) error {
+					if err == nil && !d.IsDir() {
+						rel, _ := filepath.Rel(got.Root, path)
+						files = append(files, filepath.ToSlash(rel))
+					}
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				sort.Strings(files)
+				wantFiles := []string{".qoder-plugin/plugin.json", "README.md", "THIRD_PARTY_NOTICES.txt", "bin/claude-notifications.exe", "hooks/hooks.json", "plugin.json", "sounds/error.mp3", "sounds/plan-ready.mp3", "sounds/question.mp3", "sounds/review-complete.mp3", "sounds/task-complete.mp3"}
+				if !reflect.DeepEqual(files, wantFiles) {
+					t.Fatalf("windows managed inventory differs from BASE: %v", files)
+				}
+				readme, err := os.ReadFile(filepath.Join(got.Root, "README.md"))
+				if err != nil || string(readme) != "# Agent Chime for Qoder\n\nNative hook notifications: task completion (Stop), unexpected errors (StopFailure),\nquestions (Notification), permission requests (PermissionRequest),\nsubagent completion (SubagentStop), idle teammates (TeammateIdle),\nand plan/question tools (PreToolUse).\nNo MCP observer is installed.\nSee the source docs/QODER.md for configuration and qualification scope.\n" {
+					t.Fatalf("windows README differs from BASE: %q %v", readme, err)
+				}
+				return
+			}
 			// The portable declaration UAP projects; its command must be bundled.
 			raw, err = os.ReadFile(filepath.Join(got.Root, "mcp.json"))
 			if err != nil {
@@ -256,7 +288,7 @@ func TestManagedHooksUseExactOwnedRuntimeEntrypoint(t *testing.T) {
 			if err = json.Unmarshal(raw, &mcp); err != nil {
 				t.Fatal(err)
 			}
-			bundled := map[string]string{"linux": "./bin/claude-notifications", "windows": "./bin/claude-notifications.exe"}[goos]
+			bundled := "./bin/claude-notifications"
 			server, ok := mcp.MCPServers[QuietServer]
 			if mcp.Schema != "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json" || len(mcp.MCPServers) != 1 || !ok || server.Type != "stdio" || server.Command != bundled || !reflect.DeepEqual(server.Args, []string{"mcp-server", "--integration", "qoder"}) {
 				t.Fatalf("managed MCP server differs: %s", raw)

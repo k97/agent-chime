@@ -137,7 +137,9 @@ func Build(req BuildRequest) (Package, error) {
 	jsonFiles := map[string]any{".qoder-plugin/plugin.json": manifest, "plugin.json": standardManifest, "hooks/hooks.json": map[string]any{"hooks": hookGroups}}
 	readme := "No MCP observer is installed.\n"
 	// Only a managed package has a receipt and lease for the quiet hook to check.
-	if req.ManagedControlRoot != "" && req.ManagedExecutable != "" {
+	// Not on Windows: a server running inside the UAP tree could leave update or
+	// removal half done there (docs/QODER.md).
+	if req.ManagedControlRoot != "" && req.ManagedExecutable != "" && req.GOOS != "windows" {
 		hookGroups["PostToolUse"] = []any{map[string]any{"matcher": QuietMatcher, "hooks": []any{map[string]any{"type": "command", "command": req.ManagedExecutable, "args": []string{"qoder-quiet-hook", "--control-root", req.ManagedControlRoot, "--binding", req.Binding}, "name": "agent-notifications-qoder-session-quiet", "timeout": 40}}}}
 		// UAP projects this portable declaration into Qoder's .mcp.json (it removes a
 		// hand-written one) and accepts only a bundled command, so the server runs

@@ -9,9 +9,9 @@ executable. The common installer builds this bundle from the verified release
 executable. UAP manages native package delivery, registration, verification,
 update and removal; the shared runtime ledger records the notification consumer
 and its consent bound to that UAP installation and client binding.
-The managed bundle also ships one MCP server, used only to quiet a session from
-chat (see [Quiet a session from chat](#quiet-a-session-from-chat)); no MCP
-notification observer is installed.
+On macOS and Linux the managed bundle also ships one MCP server, used only to
+quiet a session from chat (see [Quiet a session from chat](#quiet-a-session-from-chat));
+no MCP notification observer is installed.
 
 This UAP lifecycle and common Cursor/Qoder selection were released in v1.49.11
 and remain available in [platform release v1.50.0](PLATFORM_RELEASE_CHANNELS.md).
@@ -35,8 +35,8 @@ Older custom Qoder installations are not adopted or migrated by this flow.
 | `SubagentStop` | subagent task complete | off (opt-in) |
 | `TeammateIdle` | registered observation; no team-completion alert | silent; no verified Qoder-owned team-state source |
 
-Managed installs also register `PostToolUse` for the session quiet tool only;
-it never sends an alert.
+Managed installs on macOS and Linux also register `PostToolUse` for the session
+quiet tool only; it never sends an alert.
 
 `Stop` rides the Go SDK's Qoder transport. The other six events are decoded directly
 as strict hook JSON: the event name inside the payload must match the handler,
@@ -145,7 +145,12 @@ the managed receipt, binding and channel consent check out; anything else
 changes nothing. No `permissions` rule is added, so Qoder still asks before
 calling the tool.
 
-Managed packages only. The package declares the server in its portable
+macOS and Linux managed packages only. Windows packages leave out the server and
+the `PostToolUse` hook: updating or removing a package while a server is running
+from inside it could leave a broken install on Windows. This was never run on
+Windows.
+
+The package declares the server in its portable
 `mcp.json`; UAP turns that into the plugin's `.mcp.json`, pointing at UAP's
 delivered copy of the bundled `bin/claude-notifications`. That path changes on
 every update, so reload Qoder after setup. A session started with

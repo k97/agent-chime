@@ -134,3 +134,41 @@ func TestQoderOldInstallMovesToQuietPackage(t *testing.T) {
 		t.Fatal("native package survived removal")
 	}
 }
+
+// The Windows package keeps the old shape (qoderpackage pins it to BASE), so an
+// old install updated to it still verifies, delivers and removes. This host
+// cannot run a Windows Apply; the shape is exercised with the host binary.
+func TestQoderOldInstallUpdatesToWindowsShape(t *testing.T) {
+	r, ctx := fixture(t)
+	buildPackage = buildOldPackage
+	t.Cleanup(func() { buildPackage = qoderpackage.Build })
+	mustApply(t, ctx, r)
+	r.Action = Update
+	mustApply(t, ctx, r)
+	if mcp, quietHook := installedQuietShape(t, r); mcp != nil || quietHook {
+		t.Fatalf("windows shape gained the quiet pieces: %s %v", mcp, quietHook)
+	}
+	l, _, err := installruntime.ReadOwnership(r.ControlRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec, err := readReceipt(r.ControlRoot, l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	snapshot, err := installruntime.ReadPolicySnapshot(ctx, r.ControlRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, webhook := ChannelsFromSnapshot(snapshot, r.ControlRoot, rec.Executable, rec.Binding); !webhook {
+		t.Fatal("updated receipt does not admit delivery")
+	}
+	if status, err := Inspect(ctx, r); err != nil || status.Status != "installed" || !status.Webhook {
+		t.Fatalf("updated inspection: %+v %v", status, err)
+	}
+	r.Action = Remove
+	mustApply(t, ctx, r)
+	if _, err = os.Stat(rec.PackageRoot); !os.IsNotExist(err) {
+		t.Fatal("native package survived removal")
+	}
+}
