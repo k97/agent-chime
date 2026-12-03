@@ -53,7 +53,7 @@ func SaveOpenCode(ctx context.Context, src OpenCodeSource, run Engine, revision 
 	case v.Revision != revision:
 		return CueView{}, openCodeError(src.Config, config.ConfigConflict)
 	}
-	set, err := cueEdits("opencode", cfg, changes)
+	set, _, err := cueEdits("opencode", "", cfg, changes)
 	if err != nil {
 		return CueView{}, err
 	}
