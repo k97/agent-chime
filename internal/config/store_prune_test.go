@@ -69,8 +69,14 @@ func TestKeepBackupsPrunesOldestOnly(t *testing.T) {
 	for i := 0; i < 4; i++ {
 		old = append(old, edit(0))
 	}
-	if n := len(backupNames(t, path)); n != 4 {
+	// Windows' ReplaceFileW leaves a second backup per commit, so count >= 4.
+	if n := len(backupNames(t, path)); n < 4 {
 		t.Fatalf("KeepBackups 0 kept %d of 4 backups", n)
+	}
+	for _, r := range old {
+		if !exists(t, r.BackupPath) {
+			t.Fatalf("KeepBackups 0 removed %s", r.BackupPath)
+		}
 	}
 	// Order by modification time, not write order: the existing backups are
 	// newer than the one the next commit writes, which must survive anyway.
