@@ -47,13 +47,41 @@ implementation plan comes after the codebase analysis.
 
 These were not asked directly.
 
-- We publish no Linux builds in v1. Linux engine code stays untouched.
+- ~~We publish no Linux builds in v1.~~ Replaced at plan review: unsigned Linux builds ship.
 - Webhooks follow the desktop under "quiet", and are silenced under "mute all".
 - The app has no self-update in v1.
 
+## Findings since the interview (from reading code, nothing compiled)
+
+- "No Linux builds" does not work as assumed: the release channel file needs all five
+  OS/arch rows.
+- Wails needs a Go 1.26 toolchain.
+- Per-session quiet looks feasible for Codex, Claude Code and Pi. OpenCode, Gemini CLI,
+  Qoder and Cursor CLI each need a spike.
+- Cursor's MCP server appears unable to start today.
+- The public installer would reject an existing original Claude install as a custom
+  marketplace.
+- No license record was found for the five bundled MP3s.
+- OpenCode keeps its own settings file; Pi and Cursor use a path recorded at setup.
+
+## Plan review answers (2026-12-03)
+
+The full list is in section 1 of [the plan](agent-chime-plan-2026-12-03.md). The ones
+that change decisions above:
+
+- Linux: we do publish unsigned Linux builds.
+- Chat may set all four quiet levels, including mute all.
+- Milestone 1 covers Claude Code and Codex; app screens for the other five are a TODO.
+
+## Baseline (2026-12-03, Go 1.27.4, untouched code at c3fc2436, isolated environment)
+
+`go test ./internal/config/... ./internal/sounds/... ./cmd/claude-notifications/...` passed.
+No pre-existing failures. Other packages were not run.
+
 ## TODO later
 
-- Quiet by chat for any agent whose proof fails (filled in after the analysis).
+- Quiet by chat for any agent whose proof fails.
+- App screens for Pi, Qoder, OpenCode, Gemini CLI and Cursor CLI.
 
 ## Not in v1
 
