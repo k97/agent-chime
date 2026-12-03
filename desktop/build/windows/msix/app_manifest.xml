@@ -8,7 +8,7 @@
   IgnorableNamespaces="uap3">
   
   <Identity 
-    Name="io.github.k97.agentchime"
+    Name="io.github.k97.agent-chime"
     Publisher="CN=k97"
     Version="0.1.0.0"
     ProcessorArchitecture="arm64" />
