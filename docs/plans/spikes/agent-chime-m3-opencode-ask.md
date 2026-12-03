@@ -2,7 +2,7 @@
 
 Date: 2026-12-04. Step 1 (static reading) is below, followed by the step 2 live run at the end.
 
-**Final verdicts: 1.18.33 PASS. 2.0.21 FAIL: it registers no quiet tool.** Both are explained under "Step 2 results". The table under "Verdicts" is the static one from step 1.
+**Final verdicts: 1.18.33 PASS at API and event level (a pending request through the server API, and the plugin event). The visible permission dialog was not checked and is still for the owner. 2.0.21 FAIL: it registers no quiet tool.** Both are explained under "Step 2 results". The table under "Verdicts" is the static one from step 1.
 
 - OC1 = https://github.com/anomalyco/opencode/blob/v1.18.33 (commit `51ef4be1d3c122f18fefb510dca8d778571f4f18`)
 - OC2 = https://github.com/anomalyco/opencode/blob/v2.0.21 (commit `8a8bd622a3d7dc29ccf30ec17f84e363ed95ed72`)
@@ -45,7 +45,7 @@ async config(cfg) {
 - [R] User key order is preserved ([config/permission.ts#L14-L16](https://github.com/anomalyco/opencode/blob/v1.18.33/packages/core/src/v1/config/permission.ts#L14-L16)) and `fromConfig` follows it ([permission/index.ts#L186-L198](https://github.com/anomalyco/opencode/blob/v1.18.33/packages/opencode/src/permission/index.ts#L186-L198)). **An appended key would turn a user's `"*": "deny"` into a prompt.** Prepended, it only beats the host defaults. Checked with a local copy of `match` plus last-match (user `*` deny/allow, `agent_*` deny, exact key; the appended form does weaken `*` deny). This was not the host.
 - [R] The `hasOwn` guard is required: with it removed, spreading a user's exact key would keep it in first position, where a later user `*` rule would beat it.
 - [R] Per-agent config rules and session rules merge afterwards and still win ([agent.ts#L293](https://github.com/anomalyco/opencode/blob/v1.18.33/packages/opencode/src/agent/agent.ts#L293), `session/tools.ts:87`).
-- [R] Side effect: the key also beats the **built-in** `"*": "deny"` of `explore`, `compaction`, `title` and `summary`, which merge before user rules ([agent.ts#L196-L263](https://github.com/anomalyco/opencode/blob/v1.18.33/packages/opencode/src/agent/agent.ts#L196-L263)). T7 must refuse a child session **before** calling `ask`.
+- [R] The key also beats the **built-in** `"*": "deny"` of `explore`, `compaction`, `title` and `summary`, which merge before user rules ([agent.ts#L196-L263](https://github.com/anomalyco/opencode/blob/v1.18.33/packages/opencode/src/agent/agent.ts#L196-L263)), but those four should not be offered `set_session_quiet` at all: tools are filtered with the merged agent and session rules ([session/llm/request.ts#L208-L214](https://github.com/anomalyco/opencode/blob/v1.18.33/packages/opencode/src/session/llm/request.ts#L208-L214)), and the built-in `"*": "deny"` still matches that tool ID unless a later user or session rule also matches it. The real exposure is `general` and custom subagents, so T7 must refuse a child session **before** calling `ask` (see "The `ask` call").
 - [R] A user `"*": "allow"` (or `"permission": "allow"`) gives no prompt, so with lead (b) nothing is applied (Decision 7 default). A wholly denying rule hides the tool ([permission/index.ts#L204-L214](https://github.com/anomalyco/opencode/blob/v1.18.33/packages/opencode/src/permission/index.ts#L204-L214); the match is on the tool ID, so a deny of `agent_chime_quiet` alone does not hide a tool named `set_session_quiet`, it makes `ask` fail).
 - [R] The hook writes no file. Hook errors are logged and ignored (`plugin/index.ts:246-252`), which then means no prompt.
 
@@ -62,10 +62,28 @@ async config(cfg) {
 
 ### The `ask` call
 
+For Task 7, inside the tool's `execute`. `client` is `input.client` from the plugin factory input. This version was not run; the probe had the simpler form shown under step 2.
+
 ```js
+// The host does not check this argument (see below).
+if (!['notify', 'sound_off', 'quiet', 'mute_all'].includes(level)) throw new Error('unknown level');
+
+// Main sessions only. A child session, or a failed lookup, is refused before anything is asked.
+let info;
+try {
+  const result = await client.session.get({ path: { id: context.sessionID }, signal: context.abort });
+  info = result?.data ?? result;
+} catch {}
+if (info?.id !== context.sessionID || info.parentID !== undefined) return 'This session cannot be quieted from chat, so nothing changed.';
+
 const key = `${context.sessionID}/${context.messageID}/${context.callID}`;
-await context.ask({ permission: 'agent_chime_quiet', patterns: [level], always: [], metadata: { level } });
-if (!context.callID || !asked.delete(key)) return 'OpenCode did not ask you, so nothing changed.';
+let seen = false;
+try {
+  await context.ask({ permission: 'agent_chime_quiet', patterns: [level], always: [], metadata: { level } });
+} finally {
+  seen = asked.delete(key); // also after a rejection, which still propagates
+}
+if (!context.callID || !seen) return 'OpenCode did not ask you, so nothing changed.';
 // apply
 
 // in event(), synchronously, first:
@@ -73,9 +91,11 @@ if (event.type === 'permission.asked' && event.properties.permission === 'agent_
   asked.add(`${event.properties.sessionID}/${event.properties.tool.messageID}/${event.properties.tool.callID}`);
 ```
 
+- The child-session check is the one the repo already uses ([`opencode-plugin/native-v1.mjs:50-53`](../../../opencode-plugin/native-v1.mjs)): call `client.session.get` and reject when `info.parentID !== undefined`. It also compares `info.id`, which refuses an error result that did not throw.
+- The probe had `args: {}`; a `level` argument was never run. [R] The host does not validate non-Zod args: their `parameters` become `Schema.Unknown` ([registry.ts#L132-L137](https://github.com/anomalyco/opencode/blob/v1.18.33/packages/opencode/src/tool/registry.ts#L132-L137)). T7 must use Zod (a new dependency to bundle) or check `level` itself, as above. The four values are those of `internal/sessionquiet/level.go:11-14`.
 - [R] `patterns` must be non-empty: with `[]` the loop never sets `needsAsk` and `ask` resolves with no prompt (`permission/index.ts:70-84`).
 - [R] With `always: []` an "always" reply adds no rule (`permission/index.ts:142-151`).
-- [R] Do not catch the rejection. `ask` is `orDie` (`session/tools.ts:89`); a rejected tool part becomes `status: "error"` ([processor.ts#L186-L203](https://github.com/anomalyco/opencode/blob/v1.18.33/packages/opencode/src/session/processor.ts#L186-L203)). [I] The error survives the Promise bridge to that path.
+- [R] Do not swallow the rejection. `ask` is `orDie` (`session/tools.ts:89`); a rejected tool part becomes `status: "error"` ([processor.ts#L186-L203](https://github.com/anomalyco/opencode/blob/v1.18.33/packages/opencode/src/session/processor.ts#L186-L203)). [I] The error survives the Promise bridge to that path.
 - [R] Rejecting any one request rejects every pending request of that session (`permission/index.ts:121-139`).
 
 ## V2 (2.0.21)
@@ -321,18 +341,30 @@ Controls: add `"permissions": [{"action": "agent_chime_set_session_quiet", "reso
 | 4 prompts again | Pass | After a reply of `always`, the next call raised a new request. |
 | 5 config not written | Pass | `opencode.json` checksum unchanged; no file in the config or project folder mentions `agent_chime_quiet`. |
 
+Representative lines from the probe's log, copied verbatim (the original is in a temporary folder): a rejected call, then an approved one.
+
+```json
+{"step":"execute","sessionID":"ses_dc1f73128ffeK3Auo0dTxbSrz9","messageID":"msg_23e08d0160016utHaqjU0BKoV6","callID":"call_t95mue79"}
+{"step":"permission.asked","p":{"id":"per_23e08f9a6001LphQiQHviazzQV","sessionID":"ses_dc1f73128ffeK3Auo0dTxbSrz9","permission":"agent_chime_quiet","patterns":["quiet"],"metadata":{},"always":[],"tool":{"messageID":"msg_23e08d0160016utHaqjU0BKoV6","callID":"call_t95mue79"}}}
+{"step":"rejected","callID":"call_t95mue79","error":"PermissionRejectedError: The user rejected permission to use this specific tool call."}
+{"step":"execute","sessionID":"ses_dc1f6c518ffesypGffpGQybWsb","messageID":"msg_23e093afe001b5mWzV0KhZF2nb","callID":"call_6alozndz"}
+{"step":"permission.asked","p":{"id":"per_23e0970990013sdo95HLoaPoIe","sessionID":"ses_dc1f6c518ffesypGffpGQybWsb","permission":"agent_chime_quiet","patterns":["quiet"],"metadata":{},"always":[],"tool":{"messageID":"msg_23e093afe001b5mWzV0KhZF2nb","callID":"call_6alozndz"}}}
+{"step":"resolved","callID":"call_6alozndz","seen":true}
+```
+
 | Control | Observed |
 |---|---|
 | No `config` hook | No prompt; `seen: false`; level `normal`; "OpenCode did not ask you, so nothing changed." So the default does not prompt, and the hook is what makes it ask. |
 | User rule `agent_chime_quiet: allow` | The same: no prompt, nothing changed. |
-| User rule `"*": "deny"` | The tool was not offered; no execution; level `normal`. |
+| User rule `"*": "deny"` | The tool did not execute; level `normal`. The model wrote a tool call as plain text. That the tool is not offered rests on the source (`Permission.disabled`), not on this run, and this control does not test key ordering. |
 
-**The user's own OpenCode.** `~/.config/opencode` and `~/.opencode` had no file newer than the start of the run. The database and log under `~/.local/share/opencode` did change: the user's OpenCode desktop service (running since before the test) was the only process holding them, and they contain none of the test's folder name, session IDs or permission name, which are in the temporary database.
+**The user's own OpenCode.** `~/.config/opencode` and `~/.opencode` had no file newer than the start of the run. `opencode.db`, `opencode.db-wal` and `log/opencode.log` under `~/.local/share/opencode` did change. The orchestrator checked them: `lsof` showed only the user's OpenCode desktop service (running since before the test) holding them; `grep` counts for the run folder name, five test session IDs and `agent_chime_quiet` were all 0 in those three files; the same session ID did match in the temporary test database.
 
 **Limits of this PASS.**
-- The prompt was observed through the server API and the plugin event. Nobody looked at the dialog in the terminal UI or the desktop app; that stays on the owner run list.
-- **Auto modes.** `permission.replied` carries only `sessionID`, `requestID` and `reply`. Nothing seen in this run tells an automatic reply from a person's. With a user-chosen auto mode the level is applied without anyone looking. This is an open question for the owner.
-- One model, one machine, one version. A child-session call was not tried; T7 must refuse child sessions before it calls `ask`.
+- **The PASS is at API and event level only.** The prompt was observed as a pending request through the server API and as the plugin event. The "Visible prompt" check above was not run: nobody looked at the dialog in the terminal UI or the desktop app. That is still for the owner to check.
+- The live config added 13 `deny` rules. A config with no `permission` key was never run; by reading, the hook's `?? {}` covers it.
+- **Auto modes.** `permission.replied` carries only `sessionID`, `requestID` and `reply`. Nothing seen in this run tells an automatic reply from a person's. By reading the source, with a user-chosen auto mode the level is applied without anyone looking; no auto mode was run. This is an open question for the owner.
+- One model, one machine, one version. A child-session call was not tried; T7 must refuse child sessions before it calls `ask` (check under "The `ask` call").
 - The probe wrote a stand-in file, not the Agent Chime session store.
 
 ## 2.0.21 verdict
