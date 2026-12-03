@@ -1,59 +1,70 @@
-# Welcome to Your New Wails3 Project!
+# Agent Chime
 
-Congratulations on generating your Wails3 application! This README will guide you through the next steps to get your project up and running.
+Agent Chime (a working name) is a desktop settings app for the notification
+engine in this repository, covering Claude Code and Codex. It edits the
+engine's notification settings, previews sounds, sends a test notification and
+shows the state of each engine install.
 
-## Getting Started
+## Prerequisites
 
-1. Navigate to your project directory in the terminal.
+- Go 1.26.0 or later (see `go.mod` in this folder)
+- Node.js `^20.19.0` or `>=22.12.0`, with npm (CI uses Node 24)
+- Wails CLI 3.1.0:
 
-2. To run your application in development mode, use the following command:
+```bash
+go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+export PATH="$PATH:$(go env GOPATH)/bin"
+```
 
-   ```
-   wails3 dev
-   ```
+## Throwaway profile
 
-   This will start your application and enable hot-reloading for both frontend and backend changes.
+Never test or run a development build against your real profile. On macOS or
+Linux, define this in a bash or zsh shell; it runs one command with a fresh,
+empty home folder. It has not been tried on Windows.
 
-3. To build your application for production, use:
+```bash
+throwaway() {
+  local T="$(mktemp -d)"
+  env -u AGENT_NOTIFICATIONS_CONFIG -u AGENT_CHIME_CLAUDE_ROOT \
+    HOME="$T" USERPROFILE="$T" APPDATA="$T/appdata" LOCALAPPDATA="$T/local" \
+    XDG_CONFIG_HOME="$T/config" XDG_CACHE_HOME="$T/cache" \
+    XDG_DATA_HOME="$T/data" XDG_STATE_HOME="$T/state" \
+    CLAUDE_CONFIG_DIR="$T/claude" CLAUDE_HOME="$T/claude" CODEX_HOME="$T/codex" \
+    GOMODCACHE="$(go env GOMODCACHE)" GOCACHE="$(go env GOCACHE)" \
+    "$@"
+}
+```
 
-   ```
-   wails3 build
-   ```
+The empty profile has no engine installed. To give it a Claude Code engine, run
+`throwaway env AGENT_CHIME_CLAUDE_ROOT=/path/to/test/engine ./bin/agent-chime`,
+where that folder holds `bin/claude-notifications`
+(`claude-notifications-windows-amd64.exe` on Windows). Never point it at your
+real install.
 
-   This will create a production-ready executable in the `build` directory.
+The profile only redirects files. With an engine configured, playing a sound
+and sending a test notification really happen on your machine, and the button
+for system notification settings opens the real ones.
 
-## Exploring Wails3 Features
+## Build and test
 
-Now that you have your project set up, it's time to explore the features that Wails3 offers:
+Run from this folder. Build the frontend first: the Go build embeds
+`frontend/dist`, so `go test` fails without it.
 
-1. **Check out the examples**: The best way to learn is by example. Visit the `examples` directory in the `v3/examples` directory to see various sample applications.
+```bash
+wails3 task common:build:frontend   # npm install, bindings, frontend/dist
+throwaway go test ./...
+wails3 build                        # writes bin/agent-chime (.exe on Windows)
+```
 
-2. **Run an example**: To run any of the examples, navigate to the example's directory and use:
+To open the app:
 
-   ```
-   go run .
-   ```
+```bash
+throwaway ./bin/agent-chime
+```
 
-   Note: Some examples may be under development during the alpha phase.
+## License
 
-3. **Explore the documentation**: Visit the [Wails3 documentation](https://v3.wails.io/) for in-depth guides and API references.
+GPL-3.0-or-later; see [`LICENSE`](../LICENSE).
 
-4. **Join the community**: Have questions or want to share your progress? Join the [Wails Discord](https://discord.gg/JDdSxwjhGf) or visit the [Wails discussions on GitHub](https://github.com/wailsapp/wails/discussions).
-
-## Project Structure
-
-Take a moment to familiarize yourself with your project structure:
-
-- `frontend/`: Contains your frontend code (HTML, CSS, JavaScript/TypeScript)
-- `main.go`: The entry point of your Go backend
-- `app.go`: Define your application structure and methods here
-- `wails.json`: Configuration file for your Wails project
-
-## Next Steps
-
-1. Modify the frontend in the `frontend/` directory to create your desired UI.
-2. Add backend functionality in `main.go`.
-3. Use `wails3 dev` to see your changes in real-time.
-4. When ready, build your application with `wails3 build`.
-
-Happy coding with Wails3! If you encounter any issues or have questions, don't hesitate to consult the documentation or reach out to the Wails community.
+Icons: Solar by 480 Design, CC BY 4.0. Details in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md).

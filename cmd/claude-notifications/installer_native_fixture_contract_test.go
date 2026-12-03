@@ -85,6 +85,7 @@ func TestInstallerNativeFixtureDarwinIsolation(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("requires Darwin compiler and bundle signer")
 	}
+	requireNativeLaunchOptIn(t)
 	unsigned, err := installerNativeCompiled.bytes(compileInstallerNative)
 	if err != nil {
 		t.Fatal(err)

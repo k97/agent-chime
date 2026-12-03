@@ -3,6 +3,7 @@ package installruntime
 import (
 	"context"
 	"crypto/sha256"
+	"debug/macho"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -502,6 +503,9 @@ func TestAttestedNativeProbeBindsFinalExecutable(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("inert POSIX helper fixture")
 	}
+	if runtime.GOOS == "darwin" {
+		requireNativeLaunchOptIn(t) // The probe runs the script inside the .app fixture.
+	}
 	source := nativeFixture(t)
 	executable := filepath.Join(source, "Contents", "MacOS", "terminal-notifier-modern")
 	capabilities := `{"schemaVersion":1,"protocolVersions":[1],"actionKinds":["none","desktop_thread_v1"],"receiptSupport":true,"backend":"macos.usernotifications","explicitFeatureEnabledByDefault":false}`
@@ -812,6 +816,34 @@ func mustRead(t *testing.T, path string) []byte {
 	return data
 }
 
+// exactHeadNotifierBinary returns the newest arm64 release build of the helper, or "".
+// Older SwiftPM builds into a per-arch folder. Newer SwiftPM shares one folder across
+// architectures, where build-app.sh ends on x86_64 and keeps its arm64 copy beside it.
+// Newest wins because a toolchain upgrade leaves the other layout's old build behind.
+func exactHeadNotifierBinary(repo string) (found string) {
+	var newest time.Time
+	for _, relative := range []string{
+		"arm64-apple-macosx/release/terminal-notifier-modern",
+		"out/Products/Release/terminal-notifier-modern",
+		"terminal-notifier-modern-arm64",
+	} {
+		path := filepath.Join(repo, "swift-notifier/.build", relative)
+		info, err := os.Stat(path)
+		if err != nil || !info.ModTime().After(newest) {
+			continue
+		}
+		binary, err := macho.Open(path)
+		if err != nil {
+			continue
+		}
+		if binary.Cpu == macho.CpuArm64 {
+			found, newest = path, info.ModTime()
+		}
+		_ = binary.Close()
+	}
+	return found
+}
+
 func exactHeadNativeApp(t *testing.T, marker string) string {
 	t.Helper()
 	if runtime.GOOS != "darwin" {
@@ -822,9 +854,9 @@ func exactHeadNativeApp(t *testing.T, marker string) string {
 		t.Fatal("missing caller")
 	}
 	repo := filepath.Clean(filepath.Join(filepath.Dir(file), "../.."))
-	bin := filepath.Join(repo, "swift-notifier/.build/arm64-apple-macosx/release/terminal-notifier-modern")
+	bin := exactHeadNotifierBinary(repo)
 	plist := filepath.Join(repo, "swift-notifier/Resources/Info.plist")
-	if _, err := os.Stat(bin); err != nil {
+	if bin == "" {
 		t.Skip("exact-head helper is not built")
 	}
 	root := filepath.Join(t.TempDir(), "ClaudeNotifier.app")

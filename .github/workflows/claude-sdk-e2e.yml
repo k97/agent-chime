@@ -31,6 +31,8 @@ jobs:
     # All platforms require pwsh, which the native Linux CI image does not provide.
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
+    env:
+      AGENT_CHIME_NATIVE_LAUNCH_TESTS: '1'
     strategy:
       fail-fast: false
       matrix:

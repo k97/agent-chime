@@ -111,6 +111,8 @@ jobs:
     # Go 1.25 job budget cancelled active tests on a hosted macOS runner.
     # Keep individual test deadlines and reserve time for post-action cleanup.
     timeout-minutes: 40
+    env:
+      AGENT_CHIME_NATIVE_LAUNCH_TESTS: '1'
 
     strategy:
       fail-fast: false

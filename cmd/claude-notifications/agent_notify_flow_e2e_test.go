@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"debug/macho"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -36,6 +37,9 @@ import (
 )
 
 func TestAgentNotifyIsolatedInstallFlowE2E(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		requireNativeLaunchOptIn(t) // Linux builds no app bundle.
+	}
 	proveConfigurePrimaryOrder(t, "claude")
 	proveConfigurePrimaryOrder(t, "codex")
 	proveConfigureSecondClientFailure(t)
@@ -655,6 +659,34 @@ func sealNativeFlowApp(t *testing.T, root, bundleID string) {
 	}
 }
 
+// exactHeadNotifierBinary returns the newest arm64 release build of the helper, or "".
+// Older SwiftPM builds into a per-arch folder. Newer SwiftPM shares one folder across
+// architectures, where build-app.sh ends on x86_64 and keeps its arm64 copy beside it.
+// Newest wins because a toolchain upgrade leaves the other layout's old build behind.
+func exactHeadNotifierBinary(repo string) (found string) {
+	var newest time.Time
+	for _, relative := range []string{
+		"arm64-apple-macosx/release/terminal-notifier-modern",
+		"out/Products/Release/terminal-notifier-modern",
+		"terminal-notifier-modern-arm64",
+	} {
+		path := filepath.Join(repo, "swift-notifier/.build", relative)
+		info, err := os.Stat(path)
+		if err != nil || !info.ModTime().After(newest) {
+			continue
+		}
+		binary, err := macho.Open(path)
+		if err != nil {
+			continue
+		}
+		if binary.Cpu == macho.CpuArm64 {
+			found, newest = path, info.ModTime()
+		}
+		_ = binary.Close()
+	}
+	return found
+}
+
 func exactHeadNativeFlowApp(t *testing.T) string {
 	t.Helper()
 	_, file, _, ok := runtime.Caller(0)
@@ -662,9 +694,9 @@ func exactHeadNativeFlowApp(t *testing.T) string {
 		t.Fatal("missing caller")
 	}
 	repo := filepath.Clean(filepath.Join(filepath.Dir(file), "../.."))
-	bin := filepath.Join(repo, "swift-notifier/.build/arm64-apple-macosx/release/terminal-notifier-modern")
+	bin := exactHeadNotifierBinary(repo)
 	plist := filepath.Join(repo, "swift-notifier/Resources/Info.plist")
-	if _, err := os.Stat(bin); err != nil {
+	if bin == "" {
 		return ""
 	}
 	root := filepath.Join(t.TempDir(), "ClaudeNotifier.app")
@@ -854,6 +886,7 @@ func TestInertNativeFlowAppCapabilities(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skip("inert native fixture is Darwin-only")
 	}
+	requireNativeLaunchOptIn(t)
 	app := inertNativeFlowApp(t)
 	out, err := exec.Command(filepath.Join(app, "Contents", "MacOS", "terminal-notifier-modern"), "--capabilities-json").CombinedOutput()
 	if err != nil || !bytes.Contains(out, []byte(`"actionKinds"`)) {
