@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -176,5 +177,99 @@ func TestPolicySnapshotConfigOnlyRootHonorsCancellation(t *testing.T) {
 	}
 	if !reflect.DeepEqual(before, policyControlTree(t, base)) {
 		t.Fatal("canceled snapshot changed config-only root")
+	}
+}
+
+// The session-quiet store creates <control root>/sessions before any install.
+// A private sessions directory, with or without config.json, is still fresh.
+func TestPolicySnapshotSessionsRootIsReadOnlyFresh(t *testing.T) {
+	for _, withConfig := range []bool{false, true} {
+		t.Run(fmt.Sprint(withConfig), func(t *testing.T) {
+			base, root := configOnlyPolicyFixture(t)
+			if !withConfig {
+				if err := os.Remove(filepath.Join(root, "config.json")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := EnsurePrivateDirectory(filepath.Join(root, "sessions")); err != nil {
+				t.Fatal(err)
+			}
+			before := policyControlTree(t, base)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			snapshot, err := ReadPolicySnapshot(ctx, root)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if snapshot.Policy.SchemaVersion != 1 || snapshot.Policy.Enabled || snapshot.Preimage.Exists || snapshot.Installation.Enabled || snapshot.Installation.Ledger.ID != "" || len(snapshot.Fields) != 0 {
+				t.Fatalf("sessions root gained managed authority: %+v", snapshot)
+			}
+			if after := policyControlTree(t, base); !reflect.DeepEqual(before, after) {
+				t.Fatalf("snapshot mutated sessions root: before=%v after=%v", before, after)
+			}
+		})
+	}
+}
+
+func TestPolicySnapshotSessionsRootRefusesUnsafeSessions(t *testing.T) {
+	for _, kind := range []string{"sessions-symlink", "sessions-public", "sessions-file", "sessions-and-unknown", "sessions-full-census-and-unknown", "sessions-and-lock-without-config"} {
+		t.Run(kind, func(t *testing.T) {
+			base, root := configOnlyPolicyFixture(t)
+			sessions := filepath.Join(root, "sessions")
+			write := func(name string) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(root, name), nil, 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			private := func() {
+				t.Helper()
+				if err := EnsurePrivateDirectory(sessions); err != nil {
+					t.Fatal(err)
+				}
+			}
+			switch kind {
+			case "sessions-symlink":
+				target := filepath.Join(base, "elsewhere")
+				if err := EnsurePrivateDirectory(target); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(target, sessions); err != nil {
+					t.Skip(err)
+				}
+			case "sessions-public":
+				if runtime.GOOS == "windows" {
+					t.Skip("mode bits do not make a Windows directory public")
+				}
+				private()
+				if err := os.Chmod(sessions, 0o777); err != nil {
+					t.Fatal(err)
+				}
+			case "sessions-file":
+				write("sessions")
+			case "sessions-and-unknown":
+				private()
+				write("TEST-foreign-canary")
+			case "sessions-full-census-and-unknown":
+				private()
+				write("config.json.lock")
+				write("TEST-foreign-canary")
+			case "sessions-and-lock-without-config":
+				private()
+				write("config.json.lock")
+				if err := os.Remove(filepath.Join(root, "config.json")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			before := policyControlTree(t, base)
+			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+			defer cancel()
+			if snapshot, err := ReadPolicySnapshot(ctx, root); err == nil {
+				t.Fatalf("%s became fresh managed absence: %+v", kind, snapshot)
+			}
+			if after := policyControlTree(t, base); !reflect.DeepEqual(before, after) {
+				t.Fatalf("refusal changed %s: before=%v after=%v", kind, before, after)
+			}
+		})
 	}
 }
