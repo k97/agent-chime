@@ -1,0 +1,366 @@
+package sessionquiet
+
+import (
+	"cmp"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"github.com/777genius/agent-notifications/internal/installruntime"
+)
+
+const (
+	// Retention is how long an idle session is remembered.
+	Retention = 30 * 24 * time.Hour
+	// ListLimit is the number of sessions the app shows.
+	ListLimit = 50
+
+	version      = 1
+	maxFileBytes = 4096
+	maxTextRunes = 128
+	maxIDBytes   = 1024
+
+	seenSuffix  = ".seen.json"  // written by delivery paths
+	levelSuffix = ".level.json" // written by chat and the app
+	defaultName = "default.json"
+)
+
+// ErrNoSession means there is no session a level could safely be stored under.
+var ErrNoSession = errors.New("no_session")
+
+var (
+	errNoStore = errors.New("session store is unavailable")
+	errInvalid = errors.New("invalid session file")
+
+	providers   = []string{"claude", "codex", "qoder", "gemini", "cursor", "pi", "opencode"}
+	keyPattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	filePattern = regexp.MustCompile(`^([0-9a-f]{64})\.(seen|level)\.json$`)
+)
+
+// Key names a session's files without storing the raw session ID. Missing and
+// placeholder IDs are refused so that unrelated sessions never share a level.
+func Key(provider, sessionID string) (string, error) {
+	if !slices.Contains(providers, provider) || sessionID == "" || sessionID == "unknown" ||
+		len(sessionID) > maxIDBytes || !utf8.ValidString(sessionID) {
+		return "", ErrNoSession
+	}
+	sum := sha256.Sum256([]byte(provider + "\x00" + sessionID))
+	return hex.EncodeToString(sum[:]), nil
+}
+
+// Info is the display metadata of a session.
+type Info struct{ Name, Branch string }
+
+// Session is one listed session. LastSeen is its latest alert or level change.
+type Session struct {
+	Key, Provider, Name, Branch string
+	LastSeen                    time.Time
+	Level                       Level
+}
+
+// Store reads and writes <control root>/sessions. A nil Store is usable: it
+// reads as Notify and refuses writes.
+type Store struct {
+	Now  func() time.Time
+	root string
+}
+
+// New returns the store under controlRoot. It touches nothing until used.
+func New(controlRoot string) *Store { return &Store{Now: time.Now, root: controlRoot} }
+
+// Open returns the current user's store, or nil if it cannot be located.
+func Open() *Store {
+	root, err := installruntime.ControlRoot()
+	if err != nil {
+		return nil
+	}
+	return New(root)
+}
+
+type seenFile struct {
+	V        int       `json:"v"`
+	Provider string    `json:"provider"`
+	Name     string    `json:"name"`
+	Branch   string    `json:"branch"`
+	LastSeen time.Time `json:"lastSeen"`
+	Start    Level     `json:"start"` // the default when the session was first seen
+}
+
+type levelFile struct {
+	V        int       `json:"v"`
+	Provider string    `json:"provider"`
+	Level    Level     `json:"level"`
+	Updated  time.Time `json:"updated"`
+}
+
+type defaultFile struct {
+	V     int   `json:"v"`
+	Level Level `json:"level"`
+}
+
+type document interface{ valid() bool }
+
+func validRecord(v int, provider string, l Level) bool {
+	_, err := ParseLevel(string(l))
+	return v == version && slices.Contains(providers, provider) && err == nil
+}
+
+func (f *seenFile) valid() bool {
+	return validRecord(f.V, f.Provider, f.Start) && !f.LastSeen.IsZero()
+}
+
+func (f *levelFile) valid() bool {
+	return validRecord(f.V, f.Provider, f.Level) && !f.Updated.IsZero()
+}
+
+func (f *defaultFile) valid() bool {
+	_, err := ParseLevel(string(f.Level))
+	return f.V == version && err == nil
+}
+
+func (s *Store) dir() string { return filepath.Join(s.root, "sessions") }
+
+// check verifies both directories without creating them.
+func (s *Store) check() error {
+	if err := installruntime.CheckPrivateControlRoot(s.root); err != nil {
+		return err
+	}
+	return installruntime.CheckPrivateControlRoot(s.dir())
+}
+
+// load returns fs.ErrNotExist only for an absent file; any other failure means
+// the answer is unknown.
+func (s *Store) load(name string, doc document) error {
+	if err := s.check(); err != nil {
+		return err
+	}
+	data, err := readFile(s.dir(), name)
+	if err != nil {
+		return err
+	}
+	if json.Unmarshal(data, doc) != nil || !doc.valid() {
+		return errInvalid
+	}
+	return nil
+}
+
+func (s *Store) save(name string, doc document) error {
+	data, err := json.Marshal(doc)
+	if err != nil {
+		return err
+	}
+	for _, dir := range []string{s.root, s.dir()} {
+		if err := installruntime.EnsurePrivateDirectory(dir); err != nil {
+			return err
+		}
+	}
+	return writeFile(s.dir(), name, data)
+}
+
+func orNotify(l Level, err error) Level {
+	if err != nil {
+		return Notify
+	}
+	return l
+}
+
+// Level is the effective level of a session. It never fails: any doubt is
+// Notify, so a damaged store cannot silence an agent.
+func (s *Store) Level(provider, sessionID string) Level {
+	key, err := Key(provider, sessionID)
+	if s == nil || err != nil {
+		return Notify
+	}
+	return s.effective(key)
+}
+
+func (s *Store) effective(key string) Level {
+	var chosen levelFile
+	if err := s.load(key+levelSuffix, &chosen); !errors.Is(err, fs.ErrNotExist) {
+		return orNotify(chosen.Level, err)
+	}
+	var seen seenFile
+	if err := s.load(key+seenSuffix, &seen); !errors.Is(err, fs.ErrNotExist) {
+		return orNotify(seen.Start, err)
+	}
+	return s.DefaultLevel()
+}
+
+// DefaultLevel is the level new sessions start at.
+func (s *Store) DefaultLevel() Level {
+	if s == nil {
+		return Notify
+	}
+	var f defaultFile
+	err := s.load(defaultName, &f)
+	return orNotify(f.Level, err)
+}
+
+// SetDefaultLevel changes the level of sessions first seen from now on.
+func (s *Store) SetDefaultLevel(l Level) error {
+	if s == nil {
+		return errNoStore
+	}
+	if _, err := ParseLevel(string(l)); err != nil {
+		return err
+	}
+	return s.save(defaultName, &defaultFile{V: version, Level: l})
+}
+
+// Seen records that a session produced an event.
+func (s *Store) Seen(provider, sessionID string, info Info) error {
+	if s == nil {
+		return errNoStore
+	}
+	key, err := Key(provider, sessionID)
+	if err != nil {
+		return err
+	}
+	var prior seenFile
+	err = s.load(key+seenSuffix, &prior)
+	isNew := errors.Is(err, fs.ErrNotExist)
+	if isNew {
+		prior.Start = s.DefaultLevel()
+	} else if err != nil {
+		return err // overwriting would lose the captured start level
+	}
+	if err := s.save(key+seenSuffix, &seenFile{V: version, Provider: provider, Name: clean(info.Name),
+		Branch: clean(info.Branch), LastSeen: s.Now().UTC(), Start: prior.Start}); err != nil {
+		return err
+	}
+	if isNew {
+		_, _ = s.scan() // pruning is best effort; the session is already recorded
+	}
+	return nil
+}
+
+func clean(text string) string {
+	runes := []rune(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, text))
+	return string(runes[:min(len(runes), maxTextRunes)])
+}
+
+// SetLevel stores the level chosen for a session, seen before or not.
+func (s *Store) SetLevel(provider, sessionID string, l Level) error {
+	if s == nil {
+		return errNoStore
+	}
+	key, err := Key(provider, sessionID)
+	if err != nil {
+		return err
+	}
+	return s.setLevel(key, provider, l)
+}
+
+// SetLevelByKey stores the level of a session that List returned.
+func (s *Store) SetLevelByKey(key string, l Level) error {
+	if s == nil {
+		return errNoStore
+	}
+	if !keyPattern.MatchString(key) {
+		return ErrNoSession
+	}
+	session, err := s.session(key)
+	if session.Provider == "" {
+		return cmp.Or(err, ErrNoSession)
+	}
+	return s.setLevel(key, session.Provider, l)
+}
+
+func (s *Store) setLevel(key, provider string, l Level) error {
+	if _, err := ParseLevel(string(l)); err != nil {
+		return err
+	}
+	return s.save(key+levelSuffix, &levelFile{V: version, Provider: provider, Level: l, Updated: s.Now().UTC()})
+}
+
+// session merges the two files of a key, without the effective level. Provider
+// stays empty if neither is usable; err reports a file that exists but is not.
+func (s *Store) session(key string) (Session, error) {
+	out := Session{Key: key}
+	var failed error
+	var chosen levelFile
+	if err := s.load(key+levelSuffix, &chosen); err == nil {
+		out.Provider, out.LastSeen = chosen.Provider, chosen.Updated
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		failed = err
+	}
+	var seen seenFile
+	if err := s.load(key+seenSuffix, &seen); err == nil {
+		out.Provider, out.Name, out.Branch = seen.Provider, clean(seen.Name), clean(seen.Branch)
+		if seen.LastSeen.After(out.LastSeen) {
+			out.LastSeen = seen.LastSeen
+		}
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		failed = err
+	}
+	return out, failed
+}
+
+// scan returns the live sessions in no particular order and removes expired ones.
+func (s *Store) scan() ([]Session, error) {
+	if err := s.check(); errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(s.dir())
+	if err != nil {
+		return nil, err
+	}
+	keys := map[string]bool{}
+	for _, entry := range entries {
+		if match := filePattern.FindStringSubmatch(entry.Name()); match != nil {
+			keys[match[1]] = true
+		}
+	}
+	cutoff := s.Now().Add(-Retention)
+	var live []Session
+	for key := range keys {
+		session, err := s.session(key)
+		switch {
+		case session.Provider == "": // nothing usable to list or to date
+		case !session.LastSeen.Before(cutoff):
+			live = append(live, session)
+		case err == nil:
+			// shortcut: expiry skips sessions with an unusable file, whose age is
+			// unknown; add an mtime fallback if such files ever pile up.
+			_ = removeFile(s.dir(), key+levelSuffix)
+			_ = removeFile(s.dir(), key+seenSuffix)
+		}
+	}
+	return live, nil
+}
+
+// List returns up to limit sessions, newest first, and prunes expired ones.
+func (s *Store) List(limit int) ([]Session, error) {
+	if s == nil {
+		return nil, nil
+	}
+	sessions, err := s.scan()
+	if err != nil {
+		return nil, err
+	}
+	slices.SortFunc(sessions, func(a, b Session) int {
+		return cmp.Or(b.LastSeen.Compare(a.LastSeen), cmp.Compare(a.Key, b.Key))
+	})
+	sessions = sessions[:max(0, min(limit, len(sessions)))]
+	for i := range sessions {
+		sessions[i].Level = s.effective(sessions[i].Key)
+	}
+	return sessions, nil
+}
