@@ -129,7 +129,7 @@ function render() {
         replacing = false;
     }
     nav.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.dataset.view === current ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-    nav.querySelector("#engine-line")!.innerHTML = setup.engine(ctx.installs).html;
+    nav.querySelector("#engine-line")!.innerHTML = setup.engine(ctx.installs, ctx.observers).html;
     if (!inMain) return;
     const selector = act ? (key ? `[data-key="${key}"] [data-act="${act}"]` : `[data-act="${act}"]`) : name ? `input[name="${name}"][value="${CSS.escape(value ?? "")}"]` : "";
     const next = selector && main.querySelector<HTMLInputElement>(selector) || main;

@@ -20,14 +20,17 @@ let busy = ""; // the action that is collecting diagnostics
 /** Whether Preferences shows the install as Ready. */
 const ready = (i: Install) => (states[i.State] ?? states[State.Absent])[3];
 
+const managed = (o: Observer) => o.State === ObserverState.ObserverManaged;
+
 /** The engines in one line, for the sidebar and the banner: icon, words and whether all is well. */
-export function engine(installs: Install[] | null): {html: string; ok: boolean} {
+export function engine(installs: Install[] | null, observers: Observer[] | null): {html: string; ok: boolean} {
     if (!installs) return {html: `${icon("refresh-linear")}Checking engines…`, ok: true};
-    const present = installs.filter(i => i.State !== State.Absent);
-    const good = present.filter(ready).length; // the same words as the rows: ready or limited
-    if (!present.length) return {html: `${icon("danger-triangle-linear")}No engine found`, ok: false};
-    if (good === present.length) return {html: `${icon("check-circle-bold")}Engine: ready`, ok: true};
-    return {html: `${icon("danger-triangle-linear")}Engine: ${good ? `${good} ready, ${present.length - good} limited` : "limited"}`, ok: false};
+    const found = installs.filter(i => i.State !== State.Absent);
+    const present = found.length + (observers?.length ?? 0); // a registered observer is an agent set up too
+    const good = found.filter(ready).length + (observers ?? []).filter(managed).length; // the same words as the rows: ready or limited
+    if (!present) return {html: `${icon("danger-triangle-linear")}No engine found`, ok: false};
+    if (good === present) return {html: `${icon("check-circle-bold")}Engine: ready`, ok: true};
+    return {html: `${icon("danger-triangle-linear")}Engine: ${good ? `${good} ready, ${present - good} limited` : "limited"}`, ok: false};
 }
 
 const row = (agent: string, about: string, label: string, ok: boolean) =>
@@ -40,7 +43,7 @@ function agent(i: Install) {
 }
 
 function observer(o: Observer) {
-    const ok = o.State === ObserverState.ObserverManaged;
+    const ok = managed(o);
     return row(o.Agent, `<span class="subtle">${ok ? "Plays only your system's default sound." : esc(o.Reason)}</span>`, ok ? "Ready" : "Limited", ok);
 }
 
@@ -50,7 +53,7 @@ const setting = (title: string, text: string, act: string, button: string, off =
       <button class="btn" data-act="${act}" ${off ? `aria-disabled="true"` : ""}>${button}</button></div>`;
 
 export function render(ctx: Ctx): string {
-    const {html, ok} = engine(ctx.installs);
+    const {html, ok} = engine(ctx.installs, ctx.observers);
     let copyLabel = copied ? "Copied" : "Copy";
     if (busy === "copy") copyLabel = "Copying…";
     return `<div class="head"><h1>Preferences</h1><button class="btn cta" data-act="check" ${ctx.checking ? "disabled" : ""}>${icon("refresh-linear")}${ctx.checking ? "Checking…" : "Check again"}</button></div>

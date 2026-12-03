@@ -158,4 +158,7 @@ assert.ok(html.includes("Ollama runs models and sends no notifications of its ow
 ctx.observers = [];
 ctx.observersError = "could not be <read>";
 assert.match(setup.render(ctx), /<p class="frow subtle">could not be &lt;read&gt;<\/p>/);
+// A managed observer counts as an engine: no warning when it is the only agent set up.
+Object.assign(ctx, {installs: [], observers: [seen("opencode")], observersError: ""});
+assert.match(setup.render(ctx), /<div class="banner " id="engine-banner"[^>]*><strong class="status"><svg(?:(?!<\/strong>).)*<\/svg>Engine: ready<\/strong>/s);
 console.log("cue tabs ok");
