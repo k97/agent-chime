@@ -401,11 +401,16 @@ func TestClaudeQuietIsOnlyRequested(t *testing.T) {
 	fake := &quietFake{}
 	s, ctx := quietFixture(t, "claude", fake, nil)
 	for _, meta := range []sdk.Meta{nil, {"sessionId": "S", "threadId": "T"}} {
-		res, isError, text := callQuiet(t, s, ctx, meta, `{"level":"mute_all"}`)
-		require.Equal(t, QuietResult{Status: "requested", Level: "mute_all", Reason: "applied_by_hook"}, res)
-		require.False(t, isError) // PostToolUse runs only after a successful call
-		require.Equal(t, "Requested. The level changes only when the Agent Chime hook confirms it in this chat. If no confirmation appears, tell the user it did not apply.", text)
+		r, err := s.CallTool(ctx, &sdk.CallToolParams{Name: "set_session_quiet", Meta: meta, Arguments: json.RawMessage(`{"level":"mute_all"}`)})
+		require.NoError(t, err)
+		require.False(t, r.IsError) // PostToolUse runs only after a successful call
+		// A client may show only structuredContent, which would drop the warning.
+		require.Nil(t, r.StructuredContent)
+		require.Len(t, r.Content, 1)
+		require.Equal(t, "Requested. The level changes only when the Agent Chime hook confirms it in this chat. If no confirmation appears, tell the user it did not apply.", r.Content[0].(*sdk.TextContent).Text)
 	}
+	require.Equal(t, QuietResult{Status: "requested", Level: "mute_all", Reason: "applied_by_hook"},
+		setSessionQuiet("claude", fake, &sdk.CallToolParamsRaw{Arguments: json.RawMessage(`{"level":"mute_all"}`)}))
 	res, isError, _ := callQuiet(t, s, ctx, nil, `{"level":"loud"}`)
 	require.Equal(t, "invalid_arguments", res.Reason)
 	require.True(t, isError)

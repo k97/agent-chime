@@ -5,10 +5,13 @@ import (
 	"context"
 	"crypto/tls"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"sync"
@@ -20,6 +23,8 @@ import (
 	"github.com/777genius/agent-notifications/internal/agentnotify/mcp"
 	"github.com/777genius/agent-notifications/internal/agentnotify/origin"
 	"github.com/777genius/agent-notifications/internal/notification"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
+	"github.com/stretchr/testify/require"
 )
 
 type backendFunc func(context.Context, agentnotify.Payload, origin.Context, notification.Deadline) agentnotify.Receipt
@@ -140,6 +145,8 @@ func TestQuietSessionIDIsCarriedAndBounded(t *testing.T) {
 	})))
 	o := testOrigin("thread")
 	o.QuietSessionID = strings.Repeat("s", 256)
+	c.Quiet = sessionquiet.New(filepath.Join(t.TempDir(), "control"))
+	require.NoError(t, c.Quiet.SetLevel("codex", o.QuietSessionID, sessionquiet.Quiet))
 	if r := c.Notify(context.Background(), testPayload(), o, testDeadline()); r.Status != "submitted" {
 		t.Fatalf("bounded quiet ID refused: %+v", r)
 	}
@@ -165,13 +172,84 @@ func TestQuietSessionIDIsCarriedAndBounded(t *testing.T) {
 	}
 }
 
-// The daemon rejects unknown fields, so a call without a quiet ID must keep the
-// earlier wire form.
-func TestEmptyQuietSessionIDStaysOffTheWire(t *testing.T) {
+// sentOrigins returns the origin of a notify and of a status call exactly as the
+// client encodes them.
+func sentOrigins(t *testing.T, quiet *sessionquiet.Store, o origin.Context) []string {
+	t.Helper()
+	frames := make(chan []byte, 2)
+	c := Client{Quiet: quiet, Dial: func(context.Context) (net.Conn, error) {
+		client, server := net.Pipe()
+		go func() {
+			defer func() { _ = server.Close() }()
+			var sent struct{ Origin json.RawMessage }
+			var size [4]byte
+			_, err := io.ReadFull(server, size[:])
+			body := make([]byte, binary.BigEndian.Uint32(size[:]))
+			if err == nil {
+				_, err = io.ReadFull(server, body)
+			}
+			if err != nil || json.Unmarshal(body, &sent) != nil {
+				sent.Origin = nil
+			}
+			frames <- sent.Origin
+		}()
+		return client, nil
+	}}
+	c.Notify(context.Background(), testPayload(), o, testDeadline())
+	notified := string(<-frames)
+	_, _ = c.Status(context.Background(), o)
+	return []string{notified, string(<-frames)}
+}
+
+// An older daemon rejects the unknown field, so only a quieted session sends it.
+func TestQuietSessionIDIsSentOnlyForAQuietedSession(t *testing.T) {
 	o := testOrigin("thread")
-	frame, err := marshalFrame(request{Version: 1, Method: "status", Origin: &o})
-	if err != nil || bytes.Contains(frame, []byte("QuietSessionID")) {
-		t.Fatalf("empty quiet ID on the wire: %s %v", frame, err)
+	earlier, err := json.Marshal(o)
+	if err != nil || bytes.Contains(earlier, []byte("QuietSessionID")) {
+		t.Fatalf("empty quiet ID is encoded: %s %v", earlier, err)
+	}
+	o.QuietSessionID = "S"
+	for _, tc := range []struct {
+		name            string
+		level, fallback sessionquiet.Level
+		nilStore        bool
+		damaged, sent   bool
+	}{
+		{name: "nil store", nilStore: true},
+		{name: "empty store"},
+		{name: "notify", level: sessionquiet.Notify},
+		{name: "sound off", level: sessionquiet.SoundOff, sent: true},
+		{name: "quiet", level: sessionquiet.Quiet, sent: true},
+		{name: "mute all", level: sessionquiet.MuteAll, sent: true},
+		{name: "quiet by default", fallback: sessionquiet.Quiet, sent: true},
+		{name: "notify over quiet default", level: sessionquiet.Notify, fallback: sessionquiet.Quiet},
+		{name: "damaged", level: sessionquiet.MuteAll, damaged: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "control")
+			store := sessionquiet.New(root)
+			if tc.level != "" {
+				require.NoError(t, store.SetLevel("codex", "S", tc.level))
+			}
+			if tc.fallback != "" {
+				require.NoError(t, store.SetDefaultLevel(tc.fallback))
+			}
+			if tc.damaged {
+				key, err := sessionquiet.Key("codex", "S")
+				require.NoError(t, err)
+				require.NoError(t, os.WriteFile(filepath.Join(root, "sessions", key+".level.json"), []byte("damaged"), 0600))
+			}
+			if tc.nilStore {
+				store = nil
+			}
+			for _, got := range sentOrigins(t, store, o) {
+				if tc.sent {
+					require.Contains(t, got, `"QuietSessionID":"S"`)
+				} else {
+					require.Equal(t, string(earlier), got)
+				}
+			}
+		})
 	}
 }
 

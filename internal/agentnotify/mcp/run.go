@@ -300,12 +300,13 @@ func setSessionQuiet(kind string, store QuietPort, params *sdk.CallToolParamsRaw
 }
 
 func quietToolResult(r QuietResult) *sdk.CallToolResult {
-	raw, _ := json.Marshal(r)
-	text := string(raw)
+	// No structuredContent here: a client that shows only that would lose the
+	// warning and could read "applied_by_hook" as success.
 	if r.Status == "requested" {
-		text = "Requested. The level changes only when the Agent Chime hook confirms it in this chat. If no confirmation appears, tell the user it did not apply."
+		return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: "Requested. The level changes only when the Agent Chime hook confirms it in this chat. If no confirmation appears, tell the user it did not apply."}}}
 	}
-	return &sdk.CallToolResult{IsError: r.Status == "rejected", Content: []sdk.Content{&sdk.TextContent{Text: text}}, StructuredContent: r}
+	raw, _ := json.Marshal(r)
+	return &sdk.CallToolResult{IsError: r.Status == "rejected", Content: []sdk.Content{&sdk.TextContent{Text: string(raw)}}, StructuredContent: r}
 }
 
 func quietSchema() map[string]any {
