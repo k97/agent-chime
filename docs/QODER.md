@@ -9,8 +9,8 @@ executable. The common installer builds this bundle from the verified release
 executable. UAP manages native package delivery, registration, verification,
 update and removal; the shared runtime ledger records the notification consumer
 and its consent bound to that UAP installation and client binding.
-On macOS and Linux a managed bundle set up with `--chat-quiet` also ships one
-MCP server, used only to quiet a session from chat (see
+On macOS and Linux a managed bundle with chat quiet also ships one MCP server,
+used only to quiet a session from chat (see
 [Quiet a session from chat](#quiet-a-session-from-chat)); no MCP notification
 observer is installed.
 
