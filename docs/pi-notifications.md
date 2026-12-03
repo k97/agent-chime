@@ -76,6 +76,18 @@ turns a headless or remote session into a desktop target. Normal one-shot exit
 drains an already admitted terminal webhook within its original bounded delivery
 deadline; cancellation and endpoint failures do not cause automatic resends.
 
+## Quiet one chat
+
+The extension registers a `set_session_quiet` tool, so you can ask Pi in a chat
+to change how loud alerts are for that chat only. The levels are `notify`,
+`sound_off` (alerts arrive without the desktop sound; a terminal bell may still
+ring on Linux and Windows), `quiet` (completion alerts stop; questions and errors
+still alert) and `mute_all` (nothing alerts). The tool
+reports success only after the installed engine confirms the change; an
+extension still loaded from before an update is refused until Pi is reloaded.
+This tool has been tested only against stand-ins and has not been run in a real
+Pi.
+
 ## Sound and channel settings
 
 Use the installed executable and configuration path shown by setup. The common

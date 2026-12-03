@@ -135,6 +135,9 @@ func dispatchEarlyCommand() bool {
 	if len(os.Args) > 1 && os.Args[1] == "pi-event" {
 		os.Exit(runPiEvent(os.Args[2:], os.Stdin, os.Stdout, resolveInstalledPiConsumer))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "pi-quiet" {
+		os.Exit(runPiQuiet(os.Args[2:], os.Stdin, os.Stdout, authorizePiQuiet))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "installer-progress" {
 		os.Exit(installerProgressMain(os.Args[2:], os.Stdout, os.Stderr))
 	}
@@ -222,7 +225,7 @@ func printUsage() {
 	fmt.Println("  agent-notifications handle-hook <HookName>")
 	fmt.Println("  agent-notifications daemon")
 	fmt.Println("  agent-notifications notify [--context-file PATH] [--help]")
-	fmt.Println("  agent-notifications mcp-server --integration codex|claude [--help]")
+	fmt.Println("  agent-notifications mcp-server --integration codex|claude|gemini [--help]")
 	fmt.Println("  agent-notifications windows-hooks [--exe <path>]")
 	fmt.Println("  agent-notifications version")
 	fmt.Println("  agent-notifications config <path|inspect|init|edit|preflight-update>")
