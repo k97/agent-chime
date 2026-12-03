@@ -15,9 +15,15 @@ restore() {
 }
 trap restore EXIT
 
-# Task skips the frontend build while dist exists and its sources are unchanged.
-rm -rf frontend/dist
-VITE_AGENTATION=1 wails3 task darwin:build OUTPUT=bin/agent-chime-dev
+# Task refuses to embed agentation on any path, so this one build happens outside it. The
+# checked Task build first installs dependencies and generates bindings.
+env -u VITE_AGENTATION wails3 task common:build:frontend
+VITE_AGENTATION=1 PRODUCTION=true npm --prefix frontend run -s build
+# Mirrors darwin:build:native (build/darwin/Taskfile.yml); keep the two in sync.
+mkdir -p bin
+GOOS=darwin CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=12.0 CGO_CFLAGS=-mmacosx-version-min=12.0 \
+	CGO_LDFLAGS=-mmacosx-version-min=12.0 \
+	go build -tags production -trimpath -buildvcs=false -ldflags="-w -s" -o bin/agent-chime-dev
 
 # Compiled under the asset name appicon, so Info.dev.plist needs no change.
 cp -R build/appicon-dev.icon "$tmp/appicon.icon"

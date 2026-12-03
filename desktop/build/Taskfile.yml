@@ -87,7 +87,7 @@ tasks:
     # Never up to date while dist holds the dev-only agentation build (PolyForm Shield), whatever
     # the checksums say, so a dist left by an interrupted dev-bundle.sh is always rebuilt.
     status:
-      - npm run -s check:dist
+      - '{{.PACKAGE_MANAGER}} run check:dist'
     deps:
       - task: install:frontend:deps
       - task: generate:bindings
@@ -100,9 +100,9 @@ tasks:
       - task: frontend:run
         vars:
           SCRIPT: '{{if eq .DEV "true"}}build:dev{{else}}build{{end}}'
-      # Every build that embeds dist depends on this task. Only the dev bundle's own output
-      # (dev-bundle.sh passes OUTPUT=bin/agent-chime-dev) may embed agentation.
-      - '{{if eq .OUTPUT (printf "%s/%s-dev" .BIN_DIR .APP_NAME)}}echo "agentation allowed: dev bundle output"{{else}}npm run -s check:dist{{end}}'
+      # Every build that embeds dist depends on this task, so none may embed agentation. There is
+      # no opt-out: dev-bundle.sh builds its agentation frontend and binary outside Task.
+      - '{{.PACKAGE_MANAGER}} run check:dist'
     env:
       PRODUCTION: '{{if eq .DEV "true"}}false{{else}}true{{end}}'
 
