@@ -29,8 +29,8 @@ type receipt struct {
 	Specs        []geminihooks.HookSpec `json:"specs"`
 	Owned        *geminihooks.Receipt   `json:"owned"`
 	// Server owns the quiet MCP entry. Receipts without it have only the first
-	// two hook specs: installs made before chat quiet existed, and installs set
-	// up without `--chat-quiet`.
+	// two hook specs: installs made before chat quiet existed, and installs never
+	// set up with `--chat-quiet` (setup keeps an existing server).
 	Server *nativeconfig.Receipt `json:"server,omitempty"`
 }
 
@@ -122,8 +122,6 @@ func readReceipt(root string, l installruntime.Ledger) (receipt, []byte, error) 
 }
 
 // validReceipt accepts the contract with the quiet server or without it.
-// Receipts without it have only the first two hook specs: installs made before
-// chat quiet existed, and installs set up without `--chat-quiet`.
 func validReceipt(r receipt, binary, root string) bool {
 	specs := hookSpecs(binary, root, r.Binding)
 	if r.Server == nil {
