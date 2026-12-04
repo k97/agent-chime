@@ -389,11 +389,12 @@ quiet tool. A subagent (child) session cannot be quieted, and nothing is asked.
 
 To make OpenCode ask, the plugin adds the permission rule
 `"agent_chime_quiet": "ask"` while OpenCode loads its settings. It goes first,
-so your own permission rules still win, and it is never written to your config
-file. If one of your rules allows it (`"agent_chime_quiet": "allow"`,
+so your own permission rules still win, and the plugin never writes it to your
+config file. If one of your rules allows it (`"agent_chime_quiet": "allow"`,
 `"*": "allow"` or `"permission": "allow"`), OpenCode does not ask, and the tool
 changes nothing. If a rule denies `agent_chime_quiet`, the tool call fails, and
-nothing changes. Answering "always" does not stick: the next call asks again.
+nothing changes. A `"*": "deny"` rule hides the tool instead. Answering "always"
+does not stick: the next call asks again.
 
 Limits:
 
@@ -402,13 +403,14 @@ Limits:
   app's auto-accept), the prompt is answered without you and the level is set.
   The plugin cannot tell an automatic answer from yours. This comes from
   reading OpenCode's source; no auto mode was run.
-- This tool itself has not been run against OpenCode. A test plugin with the
-  same ask-and-observe logic was checked through OpenCode 1.18.33's server API
-  with a local model. Its tool took no arguments and wrote a stand-in file. The
-  permission request was raised, and the file changed only after approval. The
-  `level` argument, the child-session check, the `opencode-quiet` command and
-  the real session store were not part of that run. Nobody has yet looked at
-  the dialog in the terminal UI or the desktop app.
+- This tool itself has not been run against OpenCode. A test plugin with an
+  earlier form of the same ask-and-observe logic (its record did not include the
+  level) was checked through OpenCode 1.18.33's server API with a local model.
+  Its tool took no arguments and wrote a stand-in file. The permission request
+  was raised, and the file changed only after approval. The `level` argument,
+  the child-session check, the `opencode-quiet` command and the real session
+  store were not part of that run. Nobody has yet looked at the dialog in the
+  terminal UI or the desktop app.
 
 ## Privacy, duplicate notifications and limits
 

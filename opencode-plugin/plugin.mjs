@@ -30,8 +30,9 @@ const startupWarning = (generation) => {
   };
 };
 
-// Quiet from chat, V1 only. Only on host versions where a live run showed the tool's
-// ask raising a permission prompt (docs/plans/spikes/agent-chime-m3-opencode-ask.md).
+// Quiet from chat, V1 only. Only on host versions where a live run of a probe plugin,
+// with an earlier form of this ask-and-observe logic, raised a permission prompt
+// (see docs/plans/spikes/agent-chime-m3-opencode-ask.md).
 const quietHosts = ['1.18.33'];
 const quietLevels = { notify: 'Notify', sound_off: 'Sound off', quiet: 'Quiet', mute_all: 'Mute all' };
 function quietHooks(client, owned) {
