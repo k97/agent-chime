@@ -341,8 +341,11 @@ func read(env config.EnvSnapshot, root, agent string) (View, config.Document, *c
 
 // desktopOn reports the event's own desktop switch, statuses.<x>.desktop.enabled.
 func desktopOn(cfg *config.Config, status string) bool {
-	desktop := cfg.Statuses[status].Desktop
-	return desktop == nil || desktop.Enabled == nil || *desktop.Enabled
+	return channelOn(cfg.Statuses[status].Desktop)
+}
+
+func channelOn(c *config.StatusChannelConfig) bool {
+	return c == nil || c.Enabled == nil || *c.Enabled
 }
 
 // lookup follows keys through raw JSON as encoding/json reads it. Known field
@@ -373,7 +376,7 @@ func members(raw json.RawMessage, key string) []json.RawMessage {
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
 		return nil
 	}
-	fold := slices.Contains([]string{"agents", "notifications", "desktop", "webhook", "statuses", "enabled", "sound", "systemSound", "volume", "preset", "format",
+	fold := slices.Contains([]string{"agents", "notifications", "desktop", "webhook", "statuses", "enabled", "sound", "systemSound", "volume", "preset", "format", "url", "chat_id",
 		"notifyOnlyWhenUnfocused", "notifyDelaySeconds", "respectDisplaySleep", "clickToFocus", "replaceNotificationsPerSession", "terminalBell",
 		"suppressForSubagents", "notifyOnSubagentStop", "suppressQuestionAfterTaskCompleteSeconds", "suppressQuestionAfterAnyNotificationSeconds",
 		"notifyOnTextResponse", "notifyOnAgentInitiatedTurns", "teamMode", "suppressFilters"}, key)

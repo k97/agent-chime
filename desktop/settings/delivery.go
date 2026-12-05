@@ -17,6 +17,7 @@ type Delivery struct {
 	Path, Revision, Agent string
 	Fields                []Field
 	Rules                 []config.SuppressFilter // agent "" only
+	Webhook               *Webhook                // agent "" only
 }
 
 type Field struct {
@@ -27,7 +28,8 @@ type Field struct {
 
 // DeliveryChange sets one field, or removes the agent's override. For agent ""
 // the keys "rule.add" (a config.SuppressFilter) and "rule.remove" (an index
-// into the rules as the earlier changes left them) edit the mute rules.
+// into the rules as the earlier changes left them) edit the mute rules, and the
+// "webhook." keys edit the webhook.
 type DeliveryChange struct {
 	Key     string
 	Value   json.RawMessage
@@ -83,11 +85,14 @@ var deliveryFields = []deliveryField{
 	{"agentStartedAlerts", []string{"notifyOnAgentInitiatedTurns"}, claudeOnly, desktopSystems,
 		func(c *config.Config) any { return c.ShouldNotifyOnAgentInitiatedTurns() }, isBool},
 	{"teamMode", []string{"teamMode"}, claudeOnly, desktopSystems,
-		func(c *config.Config) any { return c.GetTeamMode() },
-		func(v string) bool { return slices.Contains([]string{`"always"`, `"wait-all"`, `"never"`}, v) }},
+		func(c *config.Config) any { return c.GetTeamMode() }, oneOf(`"always"`, `"wait-all"`, `"never"`)},
 }
 
 func isBool(v string) bool { return v == "true" || v == "false" }
+
+func oneOf(values ...string) func(string) bool {
+	return func(v string) bool { return slices.Contains(values, v) }
+}
 
 func intUpTo(limit int) func(string) bool {
 	return func(v string) bool {
@@ -160,6 +165,7 @@ func readDelivery(env config.EnvSnapshot, root, agent, goos string) (Delivery, c
 	}
 	if agent == "" {
 		v.Rules = cfg.Notifications.SuppressFilters
+		v.Webhook = webhookView(json.RawMessage(d.Bytes()), cfg)
 	}
 	return v, d, cfg, nil
 }
@@ -195,6 +201,13 @@ func saveDeliveryWith(env config.EnvSnapshot, root, agent, goos, revision, other
 				return Delivery{}, err
 			}
 			rulesChanged = true
+			continue
+		}
+		if pointer, valid, ok := webhookTarget(c.Key); ok && agent == "" && !c.Inherit {
+			if !valid(string(bytes.TrimSpace(c.Value))) {
+				return Delivery{}, fmt.Errorf("unsupported value of %s", c.Key) // never the value: it may be the address
+			}
+			edits.Set[pointer] = c.Value
 			continue
 		}
 		i := slices.IndexFunc(deliveryFields, func(f deliveryField) bool { return f.key == c.Key && f.shown(agent, goos) })
@@ -239,6 +252,9 @@ func saveDeliveryWith(env config.EnvSnapshot, root, agent, goos, revision, other
 		} else if edits.Set[pointer], err = json.Marshal(rules); err != nil {
 			return Delivery{}, err
 		}
+	}
+	if err := finishWebhook(json.RawMessage(d.Bytes()), cfg.Notifications.Webhook, edits.Set); err != nil {
+		return Delivery{}, err
 	}
 	if err := apply(env, root, v.Path, d, edits, agent != "", otherwise); err != nil {
 		return Delivery{}, err
