@@ -5,6 +5,7 @@ import {type Install, type Observer} from "../bindings/github.com/777genius/agen
 import {icon, type IconName} from "./icons";
 import * as sounds from "./sounds";
 import * as sessions from "./sessions";
+import * as delivery from "./delivery";
 import * as setup from "./setup";
 import * as about from "./about";
 
@@ -18,12 +19,13 @@ export interface Ctx {
     render(): void;
     check(): void;
     remember(key: string, value?: string): string | null;
+    focus?: string; // a selector the next render focuses, for a control the user acted on that goes away
 }
 
 // WebView2 has no native switch; size its checkboxes instead.
 document.documentElement.classList.toggle("no-switch", !("switch" in HTMLInputElement.prototype));
 
-const views = {sounds, sessions, setup, about};
+const views = {sounds, sessions, delivery, setup, about};
 type ViewName = keyof typeof views;
 const nav = document.querySelector("nav")!, main = document.querySelector("main")!;
 
@@ -99,7 +101,7 @@ function rescueDrag(bar: Element) {
 
 nav.id = "nav";
 nav.innerHTML = `<button class="side" data-act="sidebar" aria-label="Sidebar" aria-controls="nav">${icon("panel-left-linear")}</button>
-    ${navItem("sounds", "Sounds", "bell-linear", "bell-bold")}${navItem("sessions", "Sessions", "session-prompt")}${navItem("setup", "Preferences", "settings-linear", "settings-bold")}${navItem("about", "About", "info-circle-linear", "info-circle-bold")}
+    ${navItem("sounds", "Sounds", "bell-linear", "bell-bold")}${navItem("sessions", "Sessions", "session-prompt")}${navItem("delivery", "Delivery", "cloud-linear")}${navItem("setup", "Preferences", "settings-linear", "settings-bold")}${navItem("about", "About", "info-circle-linear", "info-circle-bold")}
     <div class="foot small subtle"><button class="status" data-act="engine" id="engine-line"></button></div>`;
 
 // An icon with no bold form is the same selected or not.
@@ -123,6 +125,8 @@ function render() {
     const inMain = !!f && main.contains(f) && f !== main;
     const key = f?.closest<HTMLElement>("[data-key]")?.dataset.key, act = f?.dataset.act, name = f?.name, value = f?.value;
     const caret = f?.type === "text" ? [f.selectionStart, f.selectionEnd] : null;
+    const hint = ctx.focus; // used by this render only, so it never fires on a later one
+    ctx.focus = undefined;
     replacing = true; // Chromium fires focusout on the removed field; that is not the user leaving it
     try {
         main.innerHTML = views[current].render(ctx);
@@ -133,7 +137,7 @@ function render() {
     nav.querySelector("#engine-line")!.innerHTML = setup.engine(ctx.installs, ctx.observers).html;
     if (!inMain) return;
     const selector = act ? (key ? `[data-key="${key}"] [data-act="${act}"]` : `[data-act="${act}"]`) : name ? `input[name="${name}"][value="${CSS.escape(value ?? "")}"]` : "";
-    const next = selector && main.querySelector<HTMLInputElement>(selector) || main;
+    const next = hint && main.querySelector<HTMLInputElement>(hint) || selector && main.querySelector<HTMLInputElement>(selector) || main;
     next.focus();
     if (caret && next instanceof HTMLInputElement) next.setSelectionRange(caret[0], caret[1]); // keep typing where it was
 }
@@ -148,6 +152,7 @@ async function check() {
     ctx.checking = false;
     sounds.refresh(ctx);
     setup.refresh(ctx);
+    if (current === "delivery") delivery.open(ctx);
     render();
 }
 
@@ -160,8 +165,12 @@ nav.addEventListener("click", e => {
     const engine = (e.target as Element).closest("[data-act=engine]");
     const b = (e.target as Element).closest<HTMLElement>("[data-view]");
     if (!b && !engine) return;
+    if (current === "sounds") sounds.flush(); // a volume burst is saved before another view reads the file
     current = engine ? "setup" : b!.dataset.view as ViewName;
     ctx.remember("view", current);
+    // Each reads its settings again: the other may have saved since.
+    if (current === "sounds" && ctx.installs) sounds.refresh(ctx);
+    if (current === "delivery") delivery.open(ctx);
     render();
     reloadSessions();
     if (engine) main.querySelector<HTMLElement>("#engine-banner")!.focus(); // also scrolls it into view

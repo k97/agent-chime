@@ -22,8 +22,8 @@ const events: [string, string, IconName][] = [
     ["api_error", "API error", "danger-triangle-linear"],
     ["api_error_overloaded", "API overloaded", "cloud-linear"],
 ];
-const agents: Record<string, string> = {"": "All", claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", pi: "Pi", qoder: "Qoder"};
-const agentIcons: Record<string, IconName> = {"": "boxicons-grid-circle", claude: "claude-code-logo", codex: "codex-logo", opencode: "opencode-logo", cursor: "cursor-logo", pi: "pi-logo", qoder: "qoder-logo"};
+export const agents: Record<string, string> = {"": "All", claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", pi: "Pi", qoder: "Qoder"};
+export const agentIcons: Record<string, IconName> = {"": "boxicons-grid-circle", claude: "claude-code-logo", codex: "codex-logo", opencode: "opencode-logo", cursor: "cursor-logo", pi: "pi-logo", qoder: "qoder-logo"};
 // Agents that only report events: their tabs are drawn and saved by cues.ts.
 const observed = (a: string | null) => a === "opencode" || a === "cursor";
 // Observers with a sounds tab: they have no engine, so any engine plays for them and none sends their test.
