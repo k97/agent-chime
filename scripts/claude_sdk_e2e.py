@@ -38,7 +38,7 @@ BASE = "5a33c8f75e1f323dcd43bd83623db22032bad239"
 # hooks.json event -> the handle-hook arguments registered under it.
 HOOKS = {"PreToolUse": ("PreToolUse", "SessionQuietPre"), "PostToolUse": ("SessionQuietPost",),
          "Notification": ("Notification",), "Stop": ("Stop",), "SubagentStop": ("SubagentStop",),
-         "TeammateIdle": ("TeammateIdle",)}
+         "TeammateIdle": ("TeammateIdle",), "UserPromptSubmit": ("UserPromptSubmit",)}
 MODULE = "github.com/777genius/agent-notifications/cmd/claude-notifications"
 PLACEHOLDER = "agent-notifications-sdk-placeholder"
 

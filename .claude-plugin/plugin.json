@@ -1,7 +1,7 @@
 {
     "name": "claude-notifications-go",
     "displayName": "Agent Chime",
-    "version": "1.51.5",
+    "version": "2.0.0",
     "description": "Agent Chime: desktop notifications for Claude and Codex CLI (Go implementation)",
     "author": {
         "name": "Agent Chime",

@@ -80,6 +80,7 @@ func main() {
 		if len(os.Args) == 3 && os.Args[2] == "--all" {
 			fmt.Println(installruntime.LocalWriterProtocolMarker)
 			fmt.Println(installruntime.OpenCodeWriterProtocolMarker)
+			fmt.Println(installruntime.WindowsWriterProtocolMarker)
 		}
 	case "internal-install-runtime":
 		if err := installRuntime(os.Args[2:], os.Stdout); err != nil {
@@ -247,6 +248,7 @@ func printUsage() {
 	fmt.Println("Commands:")
 	fmt.Println("  handle-hook <HookName>  Handle a Claude hook event")
 	fmt.Println("                          HookName: PreToolUse, Stop, SubagentStop, Notification,")
+	fmt.Println("                          TeammateIdle, UserPromptSubmit,")
 	fmt.Println("                          SessionQuietPre, SessionQuietPost (session quiet level)")
 	fmt.Println("  daemon                  Run the notification daemon (Linux only)")
 	fmt.Println("                          For click-to-focus support on desktop notifications")

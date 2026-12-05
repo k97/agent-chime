@@ -5,10 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.0.0] - Unreleased
+
+### Added
+- Windows: retained desktop callback generations and the installed cold-callback proof. The route stays disabled (`windowscallback.Qualified` is false) until the installed shipping callback evidence is accepted, so setup refuses the Windows local route and navigation status reports `unsupported_platform`.
 
 ### Changed
 - The MCP server is renamed to `agent-chime`, so its tool names change too (for example `mcp__agent-chime__notify`). `setup-notifications configure` and `setup-codex` move only an unedited `agent-notifications` or `agent_notifications` entry that an earlier run of theirs wrote, and Gemini setup moves only its unedited `agent-notify` chat-quiet entry. Qoder packages built from this release declare `agent-chime`. The installer downloads the original project's releases, built before the rename, so its plugin keeps the old name. Old names stay accepted by setup and by the Gemini CLI and Qoder quiet hooks; the Claude Code quiet hooks match tool names with `agent-chime` or `agent-notifications` (hyphen or underscore), not `agent-notify`. Permission allow rules you wrote for old tool names must be added again for the new ones. After configure, `setup-codex` or Gemini setup has moved an entry, an older engine stops instead of changing it.
+- Windows: the private installer lock directory (owner-only DACL, no foreign write access) is part of the retained desktop callback and applies only once that callback is qualified. While it is gated off, the installer lock keeps its previous behaviour and existing installations are not refused over their lock directory permissions.
+- Windows: `--context-file` is now accepted on Windows (it was unsupported before). This applies independently of the callback gate.
+
+## [1.51.6] - 2026-12-03
+
+### Fixed
+- macOS / Ghostty: click-to-focus can now be enabled for most Claude Code notifications. The plugin only focused the exact Ghostty tab when it had captured that tab's terminal ID, and it only tried on plan, question and permission hooks, where it also required "claude" in the tab title. Claude Code now sets topic titles such as "✳ Plan a trip", so most sessions never got an ID and the click did nothing ("Ghostty click disabled: no verified terminal ID"). A new `UserPromptSubmit` hook now captures the frontmost Ghostty terminal when you submit a prompt. The tab title is not checked, but Ghostty must be frontmost and the tab's working directory must match the session's (for `claude -w` worktree sessions, the repository root). The hook never sends a notification, takes no duplicate-detection lock and only stores the terminal ID. It never overwrites an ID that is already stored, skips the AppleScript call unless Ghostty is the frontmost app, and never waits for a binary download or update. It does nothing on Linux, and on Windows it only starts the hook executable. The existing capture on plan, question and permission hooks is unchanged ([#114](https://github.com/777genius/agent-notifications/issues/114)).
+- macOS: declare `NSAppleEventsUsageDescription` in the notifier app's `Info.plist`. Without it macOS denies Apple Events from the app without a prompt and without recording the request, so the notifier never appears under Privacy & Security > Automation and Ghostty exact-tab focus falls back to window-level focus ([#113](https://github.com/777genius/agent-notifications/issues/113)).
+- Setup: on Btrfs the setup state directory is now identified by its subvolume UUID and ID, so a device renumbering after a reboot no longer makes a setup created by this version look foreign. Setups created by earlier versions have no recorded subvolume and keep the exact `dev:ino` rule. Only a recorded subvolume identity relaxes the device check; legacy markers without one keep the exact `dev:ino` rule, and snapshots are still rejected ([#585](https://github.com/777genius/agent-notifications/issues/585), thanks to [@ViolinKaine](https://github.com/ViolinKaine) in [#693](https://github.com/777genius/agent-notifications/pull/693)).
+- Setup wizard: when the Claude profile's `skills/` directory is a symlink (shared dotfiles), the MCP server is now registered directly instead of aborting the whole wizard. Nothing is ever written through the symlink, and uninstall still removes the registration if the profile later becomes a symlink ([#697](https://github.com/777genius/agent-notifications/issues/697), [#699](https://github.com/777genius/agent-notifications/pull/699)).
+- Cursor on Linux: source qualification now also covers the Azure kernel `7.0.0-1020`. Its evidence identity is permanent and stored in your Cursor install state.
 
 ## [1.51.5] - 2026-11-25
 

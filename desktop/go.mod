@@ -6,7 +6,8 @@ require github.com/wailsapp/wails/v3 v3.1.0
 
 require (
 	git.sr.ht/~jackmordaunt/go-toast v1.1.2 // indirect
-	github.com/777genius/plugin-kit-ai/install/integrationctl v0.1.1-0.20261106113838-982e7a619b32 // indirect
+	github.com/777genius/plugin-kit-ai/install/integrationctl v0.1.1-0.20261128135754-aeb3c5e3580e // indirect
+	github.com/777genius/plugin-kit-ai/install/integrationctl/agentplugins v0.0.0-20261128135754-aeb3c5e3580e // indirect
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
 	github.com/esiqveland/notify v0.14.0 // indirect

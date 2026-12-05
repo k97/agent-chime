@@ -54,11 +54,12 @@ func TestPluginHooksUseExecFormWrapper(t *testing.T) {
 			{"ExitPlanMode|AskUserQuestion", "PreToolUse"},
 			{"^mcp__.*agent[-_](chime|notifications)__notify$", "SessionQuietPre"},
 		},
-		"PostToolUse":  {{"^mcp__.*agent[-_](chime|notifications)__set_session_quiet$", "SessionQuietPost"}},
-		"Notification": {{"permission_prompt", "Notification"}},
-		"Stop":         {{"", "Stop"}},
-		"SubagentStop": {{"", "SubagentStop"}},
-		"TeammateIdle": {{"", "TeammateIdle"}},
+		"PostToolUse":      {{"^mcp__.*agent[-_](chime|notifications)__set_session_quiet$", "SessionQuietPost"}},
+		"Notification":     {{"permission_prompt", "Notification"}},
+		"Stop":             {{"", "Stop"}},
+		"SubagentStop":     {{"", "SubagentStop"}},
+		"TeammateIdle":     {{"", "TeammateIdle"}},
+		"UserPromptSubmit": {{"", "UserPromptSubmit"}},
 	}
 	if len(settings.Hooks) != len(expected) {
 		t.Fatalf("hook events = %d, want %d", len(settings.Hooks), len(expected))
