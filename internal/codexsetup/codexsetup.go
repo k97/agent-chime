@@ -56,6 +56,10 @@ type Options struct {
 	Remove bool
 	// ControlRoot overrides shared runtime state for isolated tests.
 	ControlRoot string
+	// RuntimeRoot is recorded as the shared runtime root when none is recorded
+	// yet, so later agents need not keep their engine in the Codex folder.
+	// Empty records the install directory. Hooks always use the install directory.
+	RuntimeRoot string
 	// Reservation is required when the managed ledger already holds a pending
 	// mutation. Ordinary hook-only setup leaves it nil so a reservation is not
 	// published.
@@ -515,7 +519,7 @@ func Run(opts Options) (Result, error) {
 		commands = append(commands, posix, windows)
 	}
 	_, err = installruntime.Commit(ctx, installruntime.Request{
-		ControlRoot: opts.ControlRoot, Owner: "existing-installer", RuntimeRoot: destination,
+		ControlRoot: opts.ControlRoot, Owner: "existing-installer", RuntimeRoot: destination, SharedRuntimeRoot: opts.RuntimeRoot,
 		RemoveConsumer: opts.Remove, ConsumerID: "codex:" + hooksPath, Consumer: installruntime.Consumer{Registration: hooksPath, Commands: commands},
 		Reservation: opts.Reservation, Native: native, Files: files, ConfigPaths: []string{hooksPath}, Prepare: prepare,
 	})
