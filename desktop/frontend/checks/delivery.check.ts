@@ -162,26 +162,45 @@ html = delivery.render(ctx);
 assert.match(html, /id="d-delaySeconds"[^>]* value="0"[^>]*aria-describedby="c-delaySeconds w-delaySeconds"/);
 assert.match(html, /id="w-delaySeconds">Not saved\. Use a whole number from 0 to 25\.</);
 
-// A number being typed survives a redraw from a save that finishes meanwhile, and goes once it is saved.
+// A number being typed survives a redraw from a save that finishes meanwhile. The redrawn field starts with
+// the typed text, so the browser sends no change on leaving it: focusout, or Enter, saves it, and only once.
 const shown = (key: string) => delivery.render(ctx).match(new RegExp(`id="d-${key}"[^>]* value="([^"]*)"`))![1];
-delivery.change(ctx, control("field", "questionCooldownAfterTask", {value: "20"}), "change");
-delivery.change(ctx, control("field", "questionCooldownAfterAny", {value: "9"}), "input");
+const number = (key: string, value: string, type: string) => delivery.change(ctx, control("field", key, {value}), type);
+const redraw = async () => (delivery.change(ctx, control("field", "replaceBanner", {checked: true}), "change"), await settle());
+number("questionCooldownAfterTask", "20", "input");
+number("questionCooldownAfterTask", "20", "change");
+number("questionCooldownAfterAny", "9", "input");
 await settle();
 assert.equal(shown("questionCooldownAfterAny"), "9", "typed digits kept over the redraw");
-delivery.change(ctx, control("field", "questionCooldownAfterAny", {value: "9"}), "change");
-await settle();
-stored.questionCooldownAfterAny = 3; // as if edited outside: the next save's answer shows it, not the value typed earlier
-delivery.change(ctx, control("field", "replaceBanner", {checked: false}), "change");
-await settle();
-assert.equal(shown("questionCooldownAfterAny"), "3");
-// Typed out of range: not saved, and the stored value is shown with the range.
 calls.length = 0;
-delivery.change(ctx, control("field", "delaySeconds", {value: "99"}), "input");
-delivery.change(ctx, control("field", "delaySeconds", {value: "99"}), "change");
+number("questionCooldownAfterAny", "9", "focusout");
 await settle();
-assert.equal(sent("SaveDelivery").length, 0);
-assert.equal(shown("delaySeconds"), "0");
-assert.match(delivery.render(ctx), /Not saved\. Use a whole number from 0 to 25\./);
+assert.deepEqual(sent("SaveDelivery").map(c => c[3]), [[{Key: "questionCooldownAfterAny", Value: 9, Inherit: false}]]);
+calls.length = 0;
+number("questionCooldownAfterAny", "8", "input");
+number("questionCooldownAfterAny", "8", "change");
+number("questionCooldownAfterAny", "8", "focusout");
+number("questionCooldownAfterAny", "6", "input");
+number("questionCooldownAfterAny", "6", "keydown");
+number("questionCooldownAfterAny", "6", "focusout");
+number("questionCooldownAfterTask", "20", "focusout"); // nothing typed there
+await settle();
+assert.deepEqual(sent("SaveDelivery").map(c => (c[3] as any[])[0].Value), [8, 6]);
+// Once saved, the typed text goes: a later answer from the file shows.
+stored.questionCooldownAfterAny = 3;
+await redraw();
+assert.equal(shown("questionCooldownAfterAny"), "3");
+// Out of range, or junk that reads as "", redrawn and then left: not saved; the stored value shows, with the range.
+for (const value of ["99", ""]) {
+    number("delaySeconds", value, "input");
+    await redraw();
+    calls.length = 0;
+    number("delaySeconds", value, "focusout");
+    await settle();
+    assert.equal(sent("SaveDelivery").length, 0, value);
+    assert.equal(shown("delaySeconds"), "0", value);
+    assert.match(delivery.render(ctx), /Not saved\. Use a whole number from 0 to 25\./, value);
+}
 // Typed on one tab, never shown on another, nor back on the first after leaving it.
 delivery.change(ctx, control("field", "delaySeconds", {value: "5"}), "input");
 tab("claude");
@@ -256,12 +275,32 @@ assert.equal(ctx.focus, '[data-key="teamMode"] [data-act="field"]');
 await settle();
 assert.deepEqual(sent("SaveDelivery"), [["SaveDelivery", "claude", `r${rev - 1}`, [{Key: "teamMode", Inherit: true}]]]);
 assert.doesNotMatch(delivery.render(ctx), /Use default/);
+// Edited and put back as it was: leaving it saves nothing, and Use default then shows the value All gives.
+overridden.claude.add("questionCooldownAfterTask");
+tab("claude");
+await settle();
+calls.length = 0;
+number("questionCooldownAfterTask", "28", "input");
+number("questionCooldownAfterTask", "20", "input");
+number("questionCooldownAfterTask", "20", "focusout");
+await settle();
+assert.equal(sent("SaveDelivery").length, 0);
+number("questionCooldownAfterTask", "28", "input");
+number("questionCooldownAfterTask", "20", "input"); // put back, and not left
+stored.questionCooldownAfterTask = 12; // what All gives once the override is gone
+delivery.click(ctx, button("inherit", "questionCooldownAfterTask"));
+await settle();
+assert.deepEqual(sent("SaveDelivery").map(c => c[3]), [[{Key: "questionCooldownAfterTask", Inherit: true}]]);
+assert.equal(shown("questionCooldownAfterTask"), "12");
 
 // A save refused because the file changed reloads it and says the change was dropped; nothing is retried.
 rev++; // an edit outside the app
 calls.length = 0;
+number("questionCooldownAfterTask", "4", "input"); // being typed: dropped with the rest, never saved over the new file
 delivery.change(ctx, control("field", "teamMode", {value: "never"}), "change");
 delivery.change(ctx, control("field", "textReplyAlerts", {checked: false}), "change");
+await settle();
+number("questionCooldownAfterTask", "4", "focusout");
 await settle();
 assert.deepEqual(calls.map(c => c[0]), ["SaveDelivery", "LoadDelivery"]);
 assert.match(delivery.render(ctx), /<strong>Settings changed outside the app\.<\/strong> They have been reloaded\. Changes not saved yet(?:(?!<\/p>).)*were dropped/);

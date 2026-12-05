@@ -18,7 +18,8 @@ let loadError = "", refused = "";
 let notice: {html: string; bad?: boolean} | null = null;
 let draft = emptyDraft; // replaced, never changed in place, so a save can tell whether it was edited since
 // Numbers typed on the shown tab and not saved yet, by field: a redraw shows them, not the stored value.
-const typed = new Map<string, string>();
+// sent marks one already being saved, so leaving the field after its change does not save it again.
+const typed = new Map<string, {text: string; sent?: boolean}>();
 // A conflict reload starts a new screen; changes made on an older one are dropped.
 let screen = 0;
 
@@ -87,7 +88,7 @@ export function render(ctx: Ctx): string {
     const seen = ctx.observers?.find(o => o.Agent === agent);
     if (seen && seen.State !== ObserverState.ObserverManaged) return top + box(esc(seen.Reason));
     if (loadError) return top + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
-    return top + deliveryHTML(views.get(agent) ?? null, {agent, name: agents[agent], observers: ctx.observers ?? [], mac, draft, refused, typed: Object.fromEntries(typed)});
+    return top + deliveryHTML(views.get(agent) ?? null, {agent, name: agents[agent], observers: ctx.observers ?? [], mac, draft, refused, typed: Object.fromEntries(Array.from(typed, ([k, e]) => [k, e.text]))});
 }
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
@@ -97,6 +98,7 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
     const rules = views.get(agent!)?.Rules ?? [];
     switch (b.dataset.act) {
         case "inherit": // the button goes away: focus moves to the field
+            typed.delete(key); // the field shows the inherited value, not text typed over the override
             ctx.focus = `[data-key="${key}"] [data-act="field"]`;
             return save(ctx, () => ({Key: key, Inherit: true}) as DeliveryChange); // no Value at all
         case "rule-add": {
@@ -121,10 +123,10 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
     }
 }
 
-/** type is the DOM event; fields save on change, the add row's text fields are kept on input. */
+/** type is the DOM event; switches and menus save on change, numbers go to number(), the add row's text is kept on input. */
 export function change(ctx: Ctx, t: HTMLInputElement, type: string) {
     const act = t.dataset.act, key = t.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
-    if (type === "input" && act === "field" && key in limits) return void typed.set(key, t.value);
+    if (act === "field" && key in limits) return number(ctx, key, t.value, type);
     if (type === "input" && (act === "d-name" || act === "d-folder")) {
         draft = {...draft, [act.slice(2)]: t.value};
         const add = t.closest(".addrule")?.querySelector<HTMLButtonElement>('[data-act="rule-add"]');
@@ -147,17 +149,28 @@ export function change(ctx: Ctx, t: HTMLInputElement, type: string) {
         case "d-branch":
             draft = {...draft, branch: t.value};
             return ctx.render();
-        case "field": {
-            const max = limits[key];
-            if (max === undefined) return save(ctx, set(key, key === "teamMode" ? t.value : t.checked));
-            // Junk in a number field reads as "", which Number turns into 0: the text is checked.
-            if (!/^\d+$/.test(t.value) || Number(t.value) > max) {
-                typed.delete(key); // the stored value is shown again, with the range
-                refused = key;
-                return void setTimeout(() => ctx.render()); // after focus has moved on, so Tab is not undone
-            }
-            const value = t.value;
-            return save(ctx, set(key, Number(value)), () => { if (typed.get(key) === value) typed.delete(key); });
-        }
+        case "field":
+            return save(ctx, set(key, key === "teamMode" ? t.value : t.checked));
     }
+}
+
+// A number is kept on input and saved when the field is left with text typed in it. A redraw rebuilds the
+// field with that text, after which the browser sends no change, so focusout and Enter save it too. main.ts
+// passes on no focusout from a field a redraw removes, so a half-typed number is never saved.
+function number(ctx: Ctx, key: string, text: string, type: string) {
+    if (type === "input") return void typed.set(key, {text});
+    const entry = typed.get(key);
+    if ((type !== "change" && !entry) || (entry?.sent && entry.text === text)) return; // nothing typed, or already being saved
+    notice = null;
+    refused = "";
+    if (text === String(views.get(agent!)?.Fields?.find(f => f.Key === key)?.Value)) return void typed.delete(key); // as the file has it
+    // Junk in a number field reads as "", which Number turns into 0: the text is checked.
+    if (!/^\d+$/.test(text) || Number(text) > limits[key]) {
+        typed.delete(key); // the stored value is shown again, with the range
+        refused = key;
+        return void setTimeout(() => ctx.render()); // after focus has moved on, so Tab is not undone
+    }
+    const sent = {text, sent: true};
+    typed.set(key, sent);
+    save(ctx, set(key, Number(text)), () => { if (typed.get(key) === sent) typed.delete(key); });
 }
