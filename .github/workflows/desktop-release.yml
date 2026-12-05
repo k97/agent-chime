@@ -13,7 +13,9 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-15
+    # macOS 26: Wails compiles the Liquid Glass icon (build/appicon.icon) only with actool 26+, and
+    # otherwise silently ships the legacy .icns that macOS draws inside a border.
+    runs-on: macos-26
     timeout-minutes: 45
     defaults:
       run:
@@ -44,8 +46,19 @@ jobs:
           go test ./...
       - name: Build the universal app
         run: |
+          actool="$(/usr/bin/actool --version | plutil -extract 'com\.apple\.actool\.version.short-bundle-version' raw -o - -)"
+          if ! [ "${actool%%.*}" -ge 26 ] 2>/dev/null; then echo "::error::actool '$actool' cannot compile the app icon; it needs Xcode 26 or later"; exit 1; fi
+          rm -f build/darwin/Assets.car # only a catalog compiled by this build may ship
           wails3 task darwin:package:universal RELEASE=true
           if grep -rilE 'agentation|react-dom' frontend/dist; then exit 1; fi
+      - name: Require the compiled app icon
+        run: |
+          car=bin/agent-chime.app/Contents/Resources/Assets.car
+          info="$(xcrun assetutil --info "$car" 2>&1 || true)" # captured: grep -q would end the pipe early under pipefail
+          if [ ! -s "$car" ] || ! grep -qF '"Name" : "appicon"' <<< "$info"; then
+            echo "::error::$car is missing or has no appicon, so macOS would show the legacy icon in a border. wails3 generate icons skips the asset catalog without failing when actool is older than 26."
+            exit 1
+          fi
       - name: Sign and notarize
         env:
           CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}

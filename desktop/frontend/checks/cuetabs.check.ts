@@ -29,7 +29,7 @@ Object.assign(globalThis, {
 });
 const fake = `data:text/javascript,export const App = globalThis.App, Browser = globalThis.Browser, Clipboard = {};
     export const ObserverState = {ObserverManaged: "managed"};
-    export const State = {Ready: "ready", NoHelper: "no-helper", Original: "original", Absent: "absent"};`;
+    export const State = {Ready: "ready", NoHelper: "no-helper", Original: "original", Absent: "absent", NotDownloaded: "not-downloaded"};`;
 registerHooks({
     resolve(specifier, context, next) {
         if (specifier.includes("/bindings/") || specifier === "@wailsio/runtime") return {url: fake, shortCircuit: true};
@@ -161,9 +161,21 @@ assert.ok(html.includes("Ollama runs models and sends no notifications of its ow
 ctx.observers = [];
 ctx.observersError = "could not be <read>";
 assert.match(setup.render(ctx), /<p class="frow subtle">could not be &lt;read&gt;<\/p>/);
-// A managed observer counts as an engine: no warning when it is the only agent set up.
-Object.assign(ctx, {installs: [], observers: [seen("opencode")], observersError: ""});
-assert.match(setup.render(ctx), /<div class="banner " id="engine-banner"[^>]*><strong class="status"><svg(?:(?!<\/strong>).)*<\/svg>Engine: ready<\/strong>/s);
+// Observers alone are not a ready engine: Sounds still needs Claude Code or Codex to play, so warn and name them.
+const engineLine = (installs: object[], observers: object[]) => setup.engine(installs as any, observers as any);
+for (const installs of [[], [{Agent: "claude", State: "absent"}, {Agent: "codex", State: "absent"}]]) {
+    Object.assign(ctx, {installs, observers: [seen("opencode")], observersError: ""});
+    assert.match(setup.render(ctx), /<div class="banner warn" id="engine-banner"[^>]*><strong class="status"><svg(?:(?!<\/strong>).)*<\/svg>Engine: OpenCode only<\/strong>/s);
+    const line = engineLine(installs, [seen("opencode"), seen("cursor", "no-consent")]);
+    assert.equal(line.ok, false);
+    assert.ok(line.html.startsWith(engineLine([], []).html.replace("No engine found", "")), "the warning icon");
+    assert.match(line.html, /Engine: OpenCode, Cursor CLI \(limited\) only$/);
+    assert.doesNotMatch(line.html, /ready/i);
+}
+// Other cases unchanged: an engine and a managed observer are ready.
+assert.deepEqual(engineLine([{Agent: "claude", State: "ready"}], [seen("opencode")]).ok, true);
+assert.match(engineLine([{Agent: "claude", State: "ready"}], [seen("opencode")]).html, /Engine: ready$/);
+assert.match(engineLine([], []).html, /No engine found$/);
 // Observer agents alone, set up fully or limited: All still edits sounds and does not say nothing is set up.
 for (const state of ["managed", "no-consent"]) {
     Object.assign(ctx, {installs: [{Agent: "claude", State: "absent"}], observers: [seen("cursor", state)]});
@@ -173,6 +185,22 @@ for (const state of ["managed", "no-consent"]) {
     assert.match(html, /<div class="master">/, state);
     assert.doesNotMatch(html, /No engine found/, state);
     assert.match(html, /Play and Send test need the Claude Code or Codex engine/, state);
+}
+// A native Codex plugin whose program is not downloaded yet, with OpenCode and no Claude Code engine.
+Object.assign(ctx, {installs: [{Agent: "claude", State: "absent"}, {Agent: "codex", State: "not-downloaded"}], observers: [seen("opencode")]});
+{
+    const line = setup.engine(ctx.installs, ctx.observers);
+    assert.equal(line.ok, false);
+    assert.match(line.html, /Engine: 1 ready, 1 limited$/);
+    html = setup.render(ctx);
+    assert.match(html, /<strong>Codex<\/strong>(?:(?!class="agent").)*hasn't been downloaded yet(?:(?!class="agent").)*>Limited<\/span>/s);
+    assert.doesNotMatch(html, /<strong>Codex<\/strong>(?:(?!class="agent").)*Not installed/s);
+    pick("");
+    await settle();
+    html = sounds.render(ctx);
+    assert.deepEqual([...html.matchAll(/name="agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "codex", "opencode"]);
+    assert.match(html, /Codex engine's program, which hasn't been downloaded yet/);
+    assert.doesNotMatch(html, /isn't installed|No engine found/);
 }
 // Pi and Qoder are observers with sound tabs of their own.
 Object.assign(ctx, {installs: [{Agent: "claude", State: "ready"}], observers: [seen("pi"), seen("qoder")], path: ""});

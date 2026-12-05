@@ -1,5 +1,6 @@
 // Run: node checks/cues.check.ts (Node 23.6+ strips the types). Outside tsconfig: no @types/node.
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {allNotes, cueHTML} from "../src/cuerows.ts";
 
 const view = {Agent: "opencode", Path: "/c/agent-notifications.json", Revision: "r", DesktopEnabled: true, SystemSound: false,
@@ -20,6 +21,12 @@ assert.match(allNotes([{...seen, Agent: "cursor"}])[0], /uses another settings f
 
 // The pinned switches and labels, each switch showing its stored value.
 assert.match(html, /OpenCode plays only your system's default sound\. Sound files, volume and titles can't be changed for it\./);
+// The note is one spaced block above whatever follows it, for every observer tab that shows it.
+assert.match(readFileSync(new URL("../src/style.css", import.meta.url), "utf8"), /^\.intro \{ margin-bottom: 16px; \}$/m);
+for (const [agent, state] of [["opencode", "managed"], ["cursor", "managed"], ["opencode", "no-consent"]]) {
+    const page = cueHTML(view.Agent === agent ? view : {...view, Agent: agent}, {...seen, Agent: agent, State: state});
+    assert.match(page, /^<div class="intro"><p class="subtle">(?:(?!<\/div>).)*<\/p><\/div><(?:div class="master"|p class="notice")/s, `${agent} ${state}`);
+}
 for (const text of ["Notifications", "System sound", "Task complete", "Question", "Permission request", "Error"]) assert.ok(html.includes(`>${text}</label>`), text);
 assert.match(html, /<input[^>]* checked [^>]*data-act="cue-notify"/);
 assert.doesNotMatch(html, /<input[^>]* checked [^>]*data-act="cue-sound"/);

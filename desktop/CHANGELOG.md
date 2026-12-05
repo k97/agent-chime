@@ -7,6 +7,21 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Fixed
+
+- The app icon shows in the current macOS style again, not as an older icon
+  inside a grey border.
+- Without an installed engine, Sounds no longer marks every included sound as
+  "File missing"; it shows the sound's name under "Needs the engine". A missing
+  file of your own is still flagged.
+- With only OpenCode, Cursor CLI, Pi or Qoder set up, the sidebar no longer says
+  "Engine: ready"; it warns and names what is set up, such as "Engine: OpenCode only".
+- Codex installed as a native Codex plugin is no longer shown as "Not installed".
+  Its sounds can be edited and are listed. Until Codex first runs the plugin and
+  downloads the engine's program, the app says so and Play and Send test stay off.
+- The note on the OpenCode and Cursor CLI tabs of Sounds no longer touches the
+  switches below it.
+
 ## [0.1.0-alpha.2] - 2026-12-05
 
 Second alpha. The app itself is unchanged from `0.1.0-alpha.1`; this release adds

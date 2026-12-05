@@ -403,3 +403,87 @@ func TestExecRunner(t *testing.T) {
 		t.Fatalf("out = %q", out)
 	}
 }
+
+// codexPlugin lays out a native Codex plugin install as Codex keeps it: version
+// folders in its plugin cache, enabled in config.toml, no engine binary yet.
+func codexPlugin(t *testing.T, codexHome string, enabled string, versions ...string) {
+	t.Helper()
+	write(t, filepath.Join(codexHome, "config.toml"), []byte(`model = "x"
+
+[marketplaces.claude-notifications-go]
+source = "https://example.test"
+
+[plugins."claude-notifications-go@claude-notifications-go"]
+enabled = `+enabled+` # set by Codex
+
+[hooks.state."claude-notifications-go@claude-notifications-go:hooks/hooks.json:stop:0:0"]
+enabled = false
+`))
+	for _, v := range versions {
+		dir := filepath.Join(codexHome, "plugins", "cache", "claude-notifications-go", "claude-notifications-go", v)
+		write(t, filepath.Join(dir, ".codex-plugin", "plugin.json"), []byte(`{"name":"claude-notifications-go","version":"`+v+`","hooks":"./hooks/hooks-codex.json"}`))
+		write(t, filepath.Join(dir, "sounds", "task-complete.mp3"), nil)
+		write(t, filepath.Join(dir, "bin", "codex-hook-wrapper.sh"), nil)
+	}
+}
+
+func TestDiscoverCodexPlugin(t *testing.T) {
+	home := t.TempDir()
+	codexHome := filepath.Join(home, ".codex")
+	codexPlugin(t, codexHome, "true", "1.9.0", "1.51.6", "1.10.0", "notes")
+	newest := filepath.Join(codexHome, "plugins", "cache", "claude-notifications-go", "claude-notifications-go", "1.51.6")
+	run, calls := fake("", nil)
+
+	// The plugin is there, its program is not: installed, but nothing to run.
+	got := Discover("darwin", home, env(nil), run)[1]
+	if got.Root != newest || got.State != NotDownloaded || len(*calls) != 0 {
+		t.Fatalf("codex = %+v, calls %v", got, *calls)
+	}
+	if err := got.Play(context.Background(), run, "${AGENT_NOTIFICATIONS_ROOT}/sounds/task-complete.mp3", 1); err == nil || len(*calls) != 0 {
+		t.Fatalf("Play = %v, calls %v", err, *calls)
+	}
+	if err := got.SendTest(context.Background(), run, "question"); err == nil || !strings.Contains(err.Error(), "downloads") || len(*calls) != 0 {
+		t.Fatalf("SendTest = %v, calls %v", err, *calls)
+	}
+	if hooked, how := Registration("codex", home, env(nil)); !hooked || how != "plugin enabled in config.toml" {
+		t.Fatalf("Registration = %v, %q", hooked, how)
+	}
+
+	// With its program downloaded, the probe decides: an upstream build is Original.
+	write(t, filepath.Join(newest, "bin", "claude-notifications"), nil)
+	if got = Discover("darwin", home, env(nil), run)[1]; got.Root != newest || got.State != Original || len(*calls) != 1 || (*calls)[0].bin != filepath.Join(newest, "bin", "claude-notifications") {
+		t.Fatalf("downloaded: %+v, calls %v", got, *calls)
+	}
+
+	// An engine set up in CODEX_HOME/claude-notifications-go keeps precedence while its binary is there.
+	setup := filepath.Join(codexHome, "claude-notifications-go")
+	write(t, filepath.Join(setup, "sounds", "x.mp3"), nil)
+	if got = Discover("darwin", home, env(nil), run)[1]; got.Root != newest {
+		t.Fatalf("setup folder without binary: %+v", got)
+	}
+	write(t, filepath.Join(setup, "bin", "claude-notifications"), nil)
+	if got = Discover("darwin", home, env(nil), run)[1]; got.Root != setup {
+		t.Fatalf("setup folder with binary: %+v", got)
+	}
+}
+
+func TestCodexPluginRegistration(t *testing.T) {
+	for _, tc := range []struct {
+		enabled string
+		hooked  bool
+		how     string
+	}{
+		{"true", true, "plugin enabled in config.toml"},
+		{"false", false, "plugin disabled in config.toml"},
+	} {
+		home := t.TempDir()
+		codexPlugin(t, filepath.Join(home, ".codex"), tc.enabled, "1.51.6")
+		if hooked, how := Registration("codex", home, env(nil)); hooked != tc.hooked || how != tc.how {
+			t.Errorf("enabled = %s: %v, %q", tc.enabled, hooked, how)
+		}
+	}
+	// No plugin and no hooks: today's words.
+	if hooked, how := Registration("codex", t.TempDir(), env(nil)); hooked || how != "no engine hooks in hooks.json" {
+		t.Errorf("nothing: %v, %q", hooked, how)
+	}
+}

@@ -20,8 +20,8 @@ const notice = (html: string) => `<p class="notice"><span>${html}</span></p>`;
 /** The screen below the heading. Without a managed agent and its settings it has no controls. */
 export function cueHTML(view: CueView | null, seen: Seen): string {
     const [name, guide] = agents[seen.Agent] ?? [esc(seen.Agent), ""];
-    const intro = `<p class="subtle">${name} plays only your system's default sound. Sound files, volume and titles can't be changed for it.</p>`
-        + (seen.Agent === "cursor" ? `<p class="subtle">Checked with Cursor CLI before the Grok Build rename; newer releases are not yet verified.</p>` : "");
+    const intro = `<div class="intro"><p class="subtle">${name} plays only your system's default sound. Sound files, volume and titles can't be changed for it.</p>`
+        + (seen.Agent === "cursor" ? `<p class="subtle">Checked with Cursor CLI before the Grok Build rename; newer releases are not yet verified.</p>` : "") + `</div>`;
     const link = guide ? `<button class="linkbtn" data-url="${docs}${guide}">${name} setup guide</button>` : `${name} setup guide`;
     if (seen.State !== "managed") return intro + notice(`${esc(seen.Reason)} See the ${link}.`);
     if (!view || view.Agent !== seen.Agent) return intro + `<p class="subtle" role="status">Loading settings…</p>`;

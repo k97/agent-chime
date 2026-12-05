@@ -53,7 +53,7 @@ func report(system, webview string, installs []engine.Install, observers []engin
 	versions := make([]string, len(installs))
 	var wait sync.WaitGroup
 	for n, i := range installs {
-		if i.State == engine.Absent {
+		if i.State == engine.Absent || i.State == engine.NotDownloaded {
 			continue
 		}
 		wait.Add(1)
@@ -86,8 +86,12 @@ func report(system, webview string, installs []engine.Install, observers []engin
 			problem("older engine, so Send test is unavailable")
 		case engine.NoHelper:
 			problem("the notification helper is not installed")
+		case engine.NotDownloaded:
+			problem("the engine's program hasn't been downloaded yet; Codex downloads it the first time it runs the plugin")
 		}
-		engines = append(engines, "  Version: "+versions[n])
+		if versions[n] != "" {
+			engines = append(engines, "  Version: "+versions[n])
+		}
 		hooked, hooks := engine.Registration(i.Agent, home, getenv)
 		engines = append(engines, "  Hooks: "+hooks)
 		if !hooked {
