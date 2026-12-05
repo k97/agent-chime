@@ -373,7 +373,10 @@ func members(raw json.RawMessage, key string) []json.RawMessage {
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
 		return nil
 	}
-	fold := slices.Contains([]string{"agents", "notifications", "desktop", "webhook", "statuses", "enabled", "sound", "systemSound", "volume", "preset", "format"}, key)
+	fold := slices.Contains([]string{"agents", "notifications", "desktop", "webhook", "statuses", "enabled", "sound", "systemSound", "volume", "preset", "format",
+		"notifyOnlyWhenUnfocused", "notifyDelaySeconds", "respectDisplaySleep", "clickToFocus", "replaceNotificationsPerSession", "terminalBell",
+		"suppressForSubagents", "notifyOnSubagentStop", "suppressQuestionAfterTaskCompleteSeconds", "suppressQuestionAfterAnyNotificationSeconds",
+		"notifyOnTextResponse", "notifyOnAgentInitiatedTurns", "teamMode", "suppressFilters"}, key)
 	var out []json.RawMessage
 	for dec.More() {
 		t, err := dec.Token()
