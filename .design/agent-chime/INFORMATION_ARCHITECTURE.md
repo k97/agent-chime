@@ -23,8 +23,8 @@ It is not a view and has no sidebar.
 
 - **Primary:** left sidebar, six items at most. A view appears only once its milestone ships.
 - **Secondary:** agent tabs at the top of Sounds (`All agents`, then each installed agent) and of
-  Delivery (`All`, Claude Code, Codex, Qoder, Pi). Mute rules and webhooks are on Delivery's
-  `All` tab only.
+  Delivery (`All`; Claude Code and Codex only when installed; Qoder and Pi only when registered).
+  Mute rules and webhooks are on Delivery's `All` tab only.
 - **Utility:** footer of the sidebar: settings file path, engine status.
 - **Narrow window:** sidebar collapses to icons below 720 px. No mobile layout.
 

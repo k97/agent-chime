@@ -42,12 +42,17 @@ The `:root` block of the mockup is the source; Task 6 copies it into `style.css`
 | Settings groups | A small heading over a bordered group of rows: label and caption left, control right; the control wraps below when narrow |
 | Webhook address | `<input type="password">`, always empty; the masked stored address is its placeholder |
 | Launch screen | Fills the window while the app starts, with no sidebar: the app icon at 128 px (`desktop/frontend/src/assets/icon-light.svg` or `icon-dark.svg`), "Agent Chime" in the view title style, "Starting…" in subtle text and an indeterminate `<progress>` in the accent colour |
+| Webhook events | Native `<details>` as the last row of the Webhooks group, summary "Choose events" with the system's own triangle, closed at first and kept open across redraws once opened. Summary in the row name style (500), 56 px high, `--hover` on hover, `--line` above it and between the event rows, focus ring drawn inward because the group clips; each row is the event icon, name and switch |
 | Buttons | `<button>` |
 
 ## Overrides
 
 On an agent tab an overridden control carries "Only <agent> · Use default" beneath its label.
-The mockup shows this on an event row; volume and the master switches use the same line.
+The mockup shows this on an event row of Sounds and on Delivery fields; volume and the master
+switches use the same line. On Delivery any field of an agent tab can carry it, whether a switch,
+number or menu, and it sits below the field's caption when there is one. "Use default" removes the
+agent's value, so the row shows the value of `All` again. Mute rules and webhooks are on `All`
+only and have no override.
 
 ## Icons
 
@@ -72,6 +77,8 @@ idle and Bold when selected. Credit line, shown in the app and in third-party no
 | session_limit_reached | `hourglass-linear` |
 | api_error | `danger-triangle-linear` |
 | api_error_overloaded | `cloud-linear` |
+| agent_error ("Agent error", Delivery webhook events) | `danger-triangle-linear` |
+| agent_stopping ("Agent stopped", Delivery webhook events) | `check-circle-linear` |
 | Play, row menu | `play-bold`, `menu-dots-bold` |
 | Notices, states | `info-circle-linear`, `check-circle-bold`, `danger-triangle-linear` |
 | Volume, check again, open settings | `volume-loud-linear`, `refresh-linear`, `square-top-down-linear` |

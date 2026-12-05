@@ -134,6 +134,11 @@
   .sub { padding: 0 17px; }
   h2 + .sub { margin: 0 0 8px; }
   .group + .sub { margin-top: 8px; }
+  .events { border-top: 1px solid var(--line); }
+  .events summary { padding: 17px 16px; font-weight: 500; cursor: pointer; transition: background-color var(--fast); }
+  .events summary:hover { background: var(--hover); }
+  .events summary:focus-visible { outline-offset: -3px; } /* the group clips an outer ring */
+  .events > .frow { border-top: 1px solid var(--line); }
   .addrule { justify-content: flex-start; align-items: flex-end; }
   .addrule label { display: grid; gap: 2px; flex: 1 1 130px; min-width: 0; }
   .addrule :is(select, input) { width: 100%; min-width: 0; min-height: 32px; }
@@ -226,7 +231,8 @@ Object.assign(state, {
   dover: { claude: { delaySeconds: 5, teamMode: "wait-all" }, codex: {}, qoder: {}, pi: {} },
   rules: [{ event: "question", branch: "name", name: "release-notes", folder: "" }, { event: "", branch: "none", name: "", folder: "scratch" }],
   draft: { event: "", branch: "any", name: "", folder: "" },
-  hook: { preset: "slack", format: "json", chat: "", masked: "https://hooks.slack.com/…", enabled: true, events: {} },
+  hook: { preset: "slack", format: "json", chat: "", enabled: true, events: {} },
+  eventsOpen: false,
 });
 const $ = (s, r = document) => r.querySelector(s);
 const on = id => $("#" + id).checked;
@@ -310,11 +316,11 @@ function webhooks() {
   return `<h2>Webhooks</h2>
     <div class="group">
       ${line("service", "Service", menu("hook-preset", "Service", [["slack", "Slack"], ["discord", "Discord"], ["telegram", "Telegram"], ["lark", "Lark"], ["custom", "Custom"]], h.preset))}
-      ${line("address", "Address", `<input type="password" data-act="hook-url" aria-label="Webhook address" autocomplete="off" placeholder="${h.masked}">`)}
+      ${line("address", "Address", `<input type="password" data-act="hook-url" aria-label="Webhook address" autocomplete="off" placeholder="https://hooks.slack.com/…">`)}
       ${h.preset === "telegram" ? line("chat", "Chat ID", `<input type="text" data-act="hook-chat" aria-label="Chat ID" value="${esc(h.chat)}">`) : ""}
       ${h.preset === "custom" ? line("format", "Format", menu("hook-format", "Format", [["json", "JSON"], ["text", "Text"]], h.format)) : ""}
       ${line("enabled", "Enabled", toggle(h.enabled && !needsChat, "Webhooks enabled", "hook-enabled", needsChat ? "disabled" : ""))}
-      ${list.map(event).join("")}
+      <details class="events" ${state.eventsOpen ? "open" : ""}><summary data-act="events">Choose events</summary>${list.map(event).join("")}</details>
     </div>
     <p class="sub small subtle">Claude Code, Codex and Qoder send everything above. Pi and Gemini CLI send without your custom headers or payload fields. Cursor CLI sends plain JSON to the address. Pi, Gemini CLI and Cursor CLI send webhooks only if webhooks were chosen when they were set up. OpenCode keeps its own settings.</p>`;
 }
@@ -384,6 +390,7 @@ function render() {
   const f = document.activeElement, key = f?.closest?.("[data-key]")?.dataset.key, act = f?.dataset?.act, name = f?.name, val = f?.value, id = f?.id;
   $(".window").classList.toggle("starting", on("s-start"));
   $("#splash").innerHTML = on("s-start") ? `${appIcon(128)}<h1>Agent Chime</h1><p class="subtle">Starting…</p><progress aria-label="Starting Agent Chime"></progress>` : "";
+  state.eventsOpen = $(".events")?.open ?? state.eventsOpen; // read before the page is redrawn
   $("#main").innerHTML = views[state.view]();
   $("#engine-line").innerHTML = on("s-original") ? `${icon("danger-triangle-linear")}Engine: 1 of 2 ready` : `${icon("check-circle-bold")}Engine: ready`;
   const sel = act ? (key ? `[data-key="${key}"] [data-act="${act}"]` : `[data-act="${act}"]`) : name ? `input[name="${name}"][value="${val}"]` : id === "vol" ? "#vol" : null;

@@ -18,7 +18,7 @@ Open `index.html` and choose Delivery, or tick "Starting screen". These are macO
 
 ![Delivery, narrow window, Claude Code tab](shots/delivery-claude-narrow-dark.png)
 
-![Custom webhook, a named branch rule being added, one event off](shots/delivery-webhook-custom-dark.png)
+![Custom webhook with Choose events open, a named branch rule being added, one event off](shots/delivery-webhook-custom-dark.png)
 
 ![Launch screen, light](shots/launch-light.png)
 
@@ -27,12 +27,25 @@ Open `index.html` and choose Delivery, or tick "Starting screen". These are macO
 :::question
 Is this the Delivery page to build?
 
-- [ ] Yes, build it like this
+- [x] Yes, build it like this
 - [ ] Yes, with the changes in my comments
 - [ ] No, try again
 
 Recommended: Yes, build it like this
 :::
+
+**Answered by the owner on 2026-12-05 (Plannotator):**
+
+- Is this the Delivery page to build? "Yes, build it like this".
+- The webhook events: "Fold the events under a "Choose events" line that opens on click".
+
+The All tab renders above were retaken after the events were folded.
+
+**Still open (not answered):**
+
+- Whether to download the two Solar icons. Delivery keeps `cloud-linear`, and nothing was downloaded.
+- Whether the launch screen is right.
+- How long the launch screen stays.
 
 :::question
 Is this the launch screen to build?
