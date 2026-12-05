@@ -38,6 +38,10 @@ The `:root` block of the mockup is the source; Task 6 copies it into `style.css`
 | Agent tabs, quiet levels | Radio group styled as a segmented control (the web view has no native one) |
 | Choose file… | Native open dialog through Wails |
 | Title and Send test | Row that expands under the event; a native menu cannot hold a text field |
+| Number | `<input type="number">` with the unit written after it |
+| Settings groups | A small heading over a bordered group of rows: label and caption left, control right; the control wraps below when narrow |
+| Webhook address | `<input type="password">`, always empty; the masked stored address is its placeholder |
+| Launch screen | Fills the window while the app starts, with no sidebar: the app icon at 128 px (`desktop/frontend/src/assets/icon-light.svg` or `icon-dark.svg`), "Agent Chime" in the view title style, "Starting…" in subtle text and an indeterminate `<progress>` in the accent colour |
 | Buttons | `<button>` |
 
 ## Overrides
@@ -56,8 +60,10 @@ idle and Bold when selected. Credit line, shown in the app and in third-party no
 | Use | Icon |
 | --- | --- |
 | Sounds | `bell-linear` / `bell-bold` |
-| Setup | `settings-linear` / `settings-bold` |
+| Preferences | `settings-linear` / `settings-bold` |
 | Sessions (M2) | `chat-round-line-linear` / `-bold` |
+| Delivery | `cloud-linear`, idle and selected. `tuning-2-linear` / `-bold` are wanted but not yet approved for download |
+| About | `info-circle-linear` / `info-circle-bold` |
 | task_complete | `check-circle-linear` |
 | review_complete | `eye-linear` |
 | question | `question-circle-linear` |

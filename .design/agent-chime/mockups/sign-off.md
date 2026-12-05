@@ -1,5 +1,64 @@
 # Agent Chime: design and build sign-off
 
+## Delivery view and launch screen (2026-12-05)
+
+Open `index.html` and choose Delivery, or tick "Starting screen". These are macOS WebKit renders with invented data.
+
+![Delivery, All tab, light](shots/delivery-all-light.png)
+
+![Delivery, All tab, dark](shots/delivery-all-dark.png)
+
+![Delivery, Claude Code tab, light](shots/delivery-claude-light.png)
+
+![Delivery, Claude Code tab, dark](shots/delivery-claude-dark.png)
+
+![Delivery at window height](shots/delivery-window-light.png)
+
+![Delivery, narrow window, All tab](shots/delivery-all-narrow-light.png)
+
+![Delivery, narrow window, Claude Code tab](shots/delivery-claude-narrow-dark.png)
+
+![Custom webhook, a named branch rule being added, one event off](shots/delivery-webhook-custom-dark.png)
+
+![Launch screen, light](shots/launch-light.png)
+
+![Launch screen, dark](shots/launch-dark.png)
+
+:::question
+Is this the Delivery page to build?
+
+- [ ] Yes, build it like this
+- [ ] Yes, with the changes in my comments
+- [ ] No, try again
+
+Recommended: Yes, build it like this
+:::
+
+:::question
+Is this the launch screen to build?
+
+It uses the app's own icon, the name, "Starting…" and the system's progress bar.
+
+- [ ] Yes, build it like this
+- [ ] Yes, with the changes in my comments
+- [ ] No, try again
+
+Recommended: Yes, build it like this
+:::
+
+:::question
+May I download two more Solar icons (`tuning-2-linear` and `tuning-2-bold`) for Delivery?
+
+Until then Delivery uses the cloud icon, which "API overloaded" also uses.
+
+- [ ] Yes, download them
+- [ ] No, keep the cloud
+
+Recommended: Yes, download them
+:::
+
+## First design round
+
 Open the mockup (`index.html`, the third file here), or look at the macOS WebKit renders:
 
 ![Sounds, light](shots/light.png)

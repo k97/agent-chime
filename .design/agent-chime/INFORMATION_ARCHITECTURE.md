@@ -9,18 +9,23 @@ One window, no URLs. Views are switched from a sidebar.
 
 - Sounds (default view) — M1
 - Sessions — M2
-- Library — M3
-- Noise — M3
-- Webhooks — M3
-- Setup — M1 as a status panel, M3 as install and update
+- Delivery — when to notify, mute rules and webhooks
+- Preferences — M1 as a status panel, M3 as install and update
 - About and credits — M3
+- Library — M3; its place in the sidebar is decided when it ships
+
+Sidebar order: Sounds, Sessions, Delivery, Preferences, About.
+
+While the app starts, a launch screen fills the window: the app icon, the name and a progress bar.
+It is not a view and has no sidebar.
 
 ## Navigation Model
 
 - **Primary:** left sidebar, six items at most. A view appears only once its milestone ships.
-- **Secondary:** agent tabs at the top of Sounds, Noise and Webhooks (`All agents`, then each
-  installed agent).
-- **Utility:** footer of the sidebar: settings file path, engine status, About.
+- **Secondary:** agent tabs at the top of Sounds (`All agents`, then each installed agent) and of
+  Delivery (`All`, Claude Code, Codex, Qoder, Pi). Mute rules and webhooks are on Delivery's
+  `All` tab only.
+- **Utility:** footer of the sidebar: settings file path, engine status.
 - **Narrow window:** sidebar collapses to icons below 720 px. No mobile layout.
 
 ## Content Hierarchy
@@ -35,7 +40,13 @@ One window, no URLs. Views are switched from a sidebar.
 1. Live and recent sessions with their level.
 2. Default level for new sessions.
 
-### Setup
+### Delivery
+1. When to notify: only the controls that the tab's agent obeys on this system.
+2. On `All`: the settings only Claude Code, Codex and Qoder share, then mute rules, then webhooks.
+3. "Only <agent>" and "Use default" on an agent tab, as on Sounds.
+4. "Open settings file" for everything without a control.
+
+### Preferences
 1. Which agents are installed and whether their engine is the Agent Chime build.
 2. What to do when it is not.
 
@@ -57,7 +68,7 @@ One window, no URLs. Views are switched from a sidebar.
 2. Or in Sessions: switch the row's level.
 
 ### First run
-1. Setup finds agents.
+1. Preferences finds agents.
    - If no engine is found: show the install step.
    - If the original engine is found: sounds can be edited and played; Send test needs
      the Agent Chime build.
@@ -76,9 +87,9 @@ One window, no URLs. Views are switched from a sidebar.
 
 | Component | Used on | Behavior differences |
 | --- | --- | --- |
-| Agent tabs | Sounds, Noise, Webhooks | Unsupported controls are not rendered |
-| Event row | Sounds, Webhooks | Webhooks shows only the on/off switch |
-| Level switch | Sessions, Setup default | Same four values |
+| Agent tabs | Sounds, Delivery | Unsupported controls are not rendered |
+| Event row | Sounds, Delivery webhooks | Webhooks shows only the on/off switch |
+| Level switch | Sessions, Preferences default | Same four values |
 | Inline notice | All | Conflicts, missing engine, platform limits |
 
 ## Content Growth Plan
