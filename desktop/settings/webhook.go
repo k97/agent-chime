@@ -73,13 +73,17 @@ func webhookView(raw json.RawMessage, cfg *config.Config) *Webhook {
 
 var variable = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\}`)
 
-// maskAddress keeps the scheme and host of a stored address, or the whole of one
-// that is only a variable name. Any other part may be the secret.
+// plainHost is a host name or bracketed IPv6 address without a zone, and an
+// optional port. url.Parse accepts much more, which may be a pasted secret.
+var plainHost = regexp.MustCompile(`^(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*\])(?::[0-9]*)?$`)
+
+// maskAddress keeps the http(s) scheme and host of a stored address, or the whole
+// of one that is only a variable name. Any other part may be the secret.
 func maskAddress(raw string) string {
 	if raw == "" || variable.FindString(raw) == raw {
 		return raw
 	}
-	if u, err := url.Parse(raw); err == nil && u.Scheme != "" && u.Host != "" {
+	if u, err := url.Parse(raw); err == nil && (u.Scheme == "http" || u.Scheme == "https") && plainHost.MatchString(u.Host) {
 		return u.Scheme + "://" + u.Host + "/…"
 	}
 	return "…"

@@ -23,6 +23,30 @@ func TestMaskAddress(t *testing.T) {
 		"u:secret@example.invalid/x":         "…",
 		"//example.invalid/secret":           "…",
 		"https://example.invalid/%zz/secret": "…",
+		// A host the parser accepts but that is no host name may hold the secret.
+		"https://example.invalid&token=secret":      "…",
+		"https://example.invalid;jsessionid=secret": "…",
+		"https://example.invalid=secret":            "…",
+		"https://example.invalid$secret":            "…",
+		"https://example.invalid,secret":            "…",
+		"https://example.invalid!secret":            "…",
+		"https://example.invalid'secret":            "…",
+		"https://example.invalid(secret":            "…",
+		"https://example.invalid)secret":            "…",
+		"https://example.invalid*secret":            "…",
+		"https://example.invalid+secret":            "…",
+		"https://example.invalid_secret":            "…",
+		"https://[::1%25secret]/x":                  "…",
+		"https://[secret!]/x":                       "…",
+		"https://[::1]secret/x":                     "…",
+		"https://example.invalid:secret/x":          "…",
+		// Only the engine's schemes are shown; any other may be the secret.
+		"secret://example.invalid/x":        "…",
+		"ftp://example.invalid/secret":      "…",
+		"HTTP://Example.invalid/secret":     "http://Example.invalid/…",
+		"http://127.0.0.1:8080/secret":      "http://127.0.0.1:8080/…",
+		"https://[2001:db8::1]:8443/secret": "https://[2001:db8::1]:8443/…",
+		"https://a-b.example.invalid":       "https://a-b.example.invalid/…",
 	} {
 		if got := maskAddress(raw); got != want {
 			t.Errorf("%q: %q, want %q", raw, got, want)
