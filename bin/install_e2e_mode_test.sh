@@ -25,7 +25,7 @@ done < <(declare -F)
 curl() {
     printf 'preflight\n' >> "$SCRIPT_DIR/calls"
     case "$*" in
-        *redirect_url*) printf 'https://github.com/777genius/agent-notifications/releases/tag/v0.0.0\n' ;;
+        *redirect_url*) printf 'https://github.com/k97/agent-chime/releases/tag/v0.0.0\n' ;;
         *http_code*) printf '404' ;;
         *) return 0 ;;
     esac
@@ -90,7 +90,7 @@ cat > "$SANDBOX/public-transport/curl" <<'CURL'
 log="$(dirname "$0")/requests"
 printf '%s\n' "$*" >> "$log"
 case "$*" in
-    *redirect_url*) printf 'https://github.com/777genius/agent-notifications/releases/tag/v0.0.0\n' ;;
+    *redirect_url*) printf 'https://github.com/k97/agent-chime/releases/tag/v0.0.0\n' ;;
     *http_code*) printf '404' ;;
     *'https://github.com'*) exit 0 ;;
     *) echo 'unexpected transport request' >&2; exit 97 ;;

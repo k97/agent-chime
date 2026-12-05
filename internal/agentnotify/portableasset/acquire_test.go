@@ -106,3 +106,14 @@ func TestChecksumForBinaryMode(t *testing.T) {
 		t.Fatalf("%s %v", got, err)
 	}
 }
+
+func TestFetchDefaultsToAgentChimeReleases(t *testing.T) {
+	var asked string
+	_, _ = Fetch(context.Background(), FetchRequest{
+		Version: "1.43.0", GOOS: "linux", GOARCH: "amd64", DestParent: t.TempDir(),
+		Get: func(_ context.Context, rawURL string) ([]byte, error) { asked = rawURL; return nil, os.ErrNotExist },
+	})
+	if want := "https://github.com/k97/agent-chime/releases/download/v1.43.0/checksums.txt"; asked != want {
+		t.Fatalf("asked %q, want %q", asked, want)
+	}
+}

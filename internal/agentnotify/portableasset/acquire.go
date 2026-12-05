@@ -17,7 +17,7 @@ import (
 const (
 	// DefaultReleaseDownloadRoot is the GitHub release download directory.
 	// Exact identity is v{version}/AssetName, not "latest".
-	DefaultReleaseDownloadRoot = "https://github.com/777genius/agent-notifications/releases/download"
+	DefaultReleaseDownloadRoot = "https://github.com/k97/agent-chime/releases/download"
 	maxChecksumsSize           = 64 << 10
 )
 
