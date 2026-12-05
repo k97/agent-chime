@@ -11,7 +11,6 @@ import (
 
 	"github.com/777genius/agent-notifications/internal/codexsetup"
 	"github.com/777genius/agent-notifications/internal/config"
-	"github.com/777genius/agent-notifications/internal/installruntime"
 )
 
 // Env says where setup reads and writes. "" means the real default.
@@ -29,18 +28,11 @@ const timeout = 60 * time.Second
 
 // Codex sets up, updates or repairs the Codex hooks from e.Bundle.
 func Codex(ctx context.Context, e Env) (Report, error) {
-	control := e.ControlRoot
-	if control == "" {
-		var err error
-		if control, err = installruntime.ControlRoot(); err != nil {
-			return Report{}, err
-		}
-	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	_, noHelper := os.Stat(filepath.Join(e.Bundle, "bin", "ClaudeNotifier.app"))
 	res, err := codexsetup.Run(codexsetup.Options{
-		PluginRoot: e.Bundle, CodexHome: e.CodexHome, ControlRoot: control, RuntimeRoot: filepath.Join(control, "runtime"),
+		PluginRoot: e.Bundle, CodexHome: e.CodexHome, ControlRoot: e.ControlRoot,
 		RequireNative: noHelper == nil, Context: ctx,
 	})
 	r := Report{InstallDir: res.InstallDir, HooksPath: res.HooksPath, BackupPath: res.BackupPath, Warnings: res.Warnings}

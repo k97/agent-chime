@@ -168,6 +168,20 @@ func TestCodexSetUpOnEmptyHome(t *testing.T) {
 	record(t, e.ControlRoot)
 }
 
+// Readers of the record (the engine's configure step, the portable engine
+// lookup) find the engine under its runtime root, so it is the Codex folder.
+func TestCodexSetUpRecordsCodexFolderAsRuntimeRoot(t *testing.T) {
+	e := testEnv(t)
+	r := setUp(t, e)
+	l := record(t, e.ControlRoot)
+	if consumer := l.Consumers["codex:"+r.HooksPath].RuntimeRoot; canonical(t, l.RuntimeRoot) != canonical(t, consumer) {
+		t.Fatalf("record runtime root %s, Codex consumer root %s", l.RuntimeRoot, consumer)
+	}
+	if _, err := installruntime.OwnedNotificationCommand(l, l.RuntimeRoot); err != nil {
+		t.Fatalf("no engine under the record's runtime root: %v", err)
+	}
+}
+
 func TestCodexSetUpKeepsForeignHooks(t *testing.T) {
 	e := testEnv(t)
 	writeFile(t, filepath.Join(e.CodexHome, "hooks.json"), foreignHooks)
@@ -202,10 +216,22 @@ func TestCodexSetUpLeavesNoBundlePath(t *testing.T) {
 	paths := []string{e.Bundle, canonical(t, e.Bundle)}
 	for _, root := range []string{e.CodexHome, e.ControlRoot, settingsPath(t)} {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-			if err != nil || !d.Type().IsRegular() {
+			if err != nil {
 				return err
 			}
-			data := readFile(t, path)
+			var data []byte
+			switch {
+			case d.Type()&fs.ModeSymlink != 0:
+				target, err := os.Readlink(path)
+				if err != nil {
+					return err
+				}
+				data = []byte(target)
+			case d.Type().IsRegular():
+				data = readFile(t, path)
+			default:
+				return nil
+			}
 			for _, p := range paths {
 				if bytes.Contains(data, []byte(p)) {
 					t.Errorf("%s names the bundle path %s", path, p)
@@ -257,13 +283,20 @@ func TestCodexSetUpAfterOpenCode(t *testing.T) {
 
 func TestOpenCodeAfterCodex(t *testing.T) {
 	e := testEnv(t)
-	setUp(t, e)
-	runtimeRoot := filepath.Join(e.ControlRoot, "runtime")
-	if err := observertest.OpenCodeAt(t, e.ControlRoot, runtimeRoot, false); err != nil {
+	r := setUp(t, e)
+	before := record(t, e.ControlRoot).RuntimeRoot
+	// An empty runtime root makes OpenCode adopt the recorded one.
+	if err := observertest.OpenCodeAt(t, e.ControlRoot, "", false); err != nil {
 		t.Fatalf("OpenCode after Codex: %v", err)
 	}
-	if got := record(t, e.ControlRoot).RuntimeRoot; got != canonical(t, runtimeRoot) {
-		t.Errorf("runtime root %s, want %s", got, runtimeRoot)
+	l := record(t, e.ControlRoot)
+	if l.RuntimeRoot != before {
+		t.Errorf("runtime root changed from %s to %s", before, l.RuntimeRoot)
+	}
+	for _, id := range []string{desktopinstall.OpenCodeConsumerID, "codex:" + r.HooksPath} {
+		if _, ok := l.Consumers[id]; !ok {
+			t.Errorf("consumer %s missing from %v", id, l.Consumers)
+		}
 	}
 }
 

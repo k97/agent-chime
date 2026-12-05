@@ -143,9 +143,6 @@ type Request struct {
 	ExpectedGeneration                          *uint64
 	Files                                       []File
 	ConfigPaths                                 []string
-	// SharedRuntimeRoot, when set, is recorded as the installation's runtime root
-	// instead of RuntimeRoot, only if none is recorded yet. The consumer keeps RuntimeRoot.
-	SharedRuntimeRoot string
 	// AdapterConfigPaths excludes external adapter documents from asset
 	// ownership without using the host's own lock filename. ConfigPaths must
 	// supply separate installer coordination identities. Per-file CAS still
@@ -449,14 +446,6 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 	if filepath.IsAbs(r.RuntimeRoot) && !r.RevokeGemini && !r.RevokeCopilotVSCode && !r.RevokeCursor {
 		r.RuntimeRoot, err = CanonicalPath(r.RuntimeRoot)
 		if err != nil {
-			return Ledger{}, err
-		}
-	}
-	if r.SharedRuntimeRoot != "" {
-		if !filepath.IsAbs(r.SharedRuntimeRoot) {
-			return Ledger{}, fmt.Errorf("absolute shared runtime root required")
-		}
-		if r.SharedRuntimeRoot, err = CanonicalPath(r.SharedRuntimeRoot); err != nil {
 			return Ledger{}, err
 		}
 	}
@@ -852,9 +841,6 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 	next.Owner = r.Owner
 	if next.RuntimeRoot == "" {
 		next.RuntimeRoot = r.RuntimeRoot
-		if r.SharedRuntimeRoot != "" {
-			next.RuntimeRoot = r.SharedRuntimeRoot
-		}
 	}
 	policy, policyFields, policyBefore, err := readPolicyForUpdate(root)
 	if err != nil {
