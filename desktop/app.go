@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/777genius/agent-notifications/desktop/engine"
 	"github.com/777genius/agent-notifications/desktop/settings"
+	"github.com/777genius/agent-notifications/desktop/setup"
+	"github.com/777genius/agent-notifications/internal/codexsetup"
 	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/sounds"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -28,6 +31,8 @@ type App struct {
 	updates     bool                // set before the app runs: this build can update itself
 	sessions    *sessionquiet.Store // nil means the user's own, see store
 	controlRoot string              // "" means installruntime.ControlRoot()
+	run         engine.Runner       // nil means engine.ExecRunner; tests never run an engine
+	setupMu     sync.Mutex          // one setup or remove at a time; never a.mu, which Installs takes
 }
 
 var errNoEngine = errors.New("no engine found: see Preferences")
@@ -36,11 +41,18 @@ var errNoEngine = errors.New("no engine found: see Preferences")
 // frontend never waits on it before drawing the window.
 func (a *App) Installs() []engine.Install {
 	home, _ := os.UserHomeDir()
-	found := engine.Discover(runtime.GOOS, home, os.Getenv, engine.ExecRunner)
+	found := engine.Discover(runtime.GOOS, home, os.Getenv, a.runner())
 	a.mu.Lock()
 	a.installs = found
 	a.mu.Unlock()
 	return found
+}
+
+func (a *App) runner() engine.Runner {
+	if a.run == nil {
+		return engine.ExecRunner
+	}
+	return a.run
 }
 
 // find returns the agent's install, or for all agents ("") the first that wants accepts.
@@ -139,7 +151,7 @@ func (a *App) Play(agent, sound string, volume float64) error {
 	if err != nil {
 		return err
 	}
-	return i.Play(context.Background(), engine.ExecRunner, sound, volume)
+	return i.Play(context.Background(), a.runner(), sound, volume)
 }
 
 // SendTest sends a test notification; all agents use the first ready engine. When
@@ -153,7 +165,7 @@ func (a *App) SendTest(agent, status string) error {
 		if err != nil {
 			return err
 		}
-		return i.SendTest(context.Background(), engine.ExecRunner, status)
+		return i.SendTest(context.Background(), a.runner(), status)
 	}
 	return errors.New("No engine found. Send test needs the Agent Chime build: see Preferences.")
 }
@@ -173,4 +185,95 @@ func (a *App) OpenOSSettings() error {
 		return errors.New("no notification settings to open on this system")
 	}
 	return exec.Command(name, args...).Run()
+}
+
+// Actions says what Preferences offers for an agent's setup. SetUp is "setup",
+// "update", "repair" or "" with Reason saying why not. Folder is the agent's
+// folder in use: an app opened from Finder does not see a CODEX_HOME set only
+// in a shell. Notice is shown beside the button before Set up runs.
+type Actions struct {
+	SetUp                  string
+	Remove                 bool
+	Reason, Folder, Notice string
+}
+
+// SetupResult is what a setup or remove did, in plain words.
+type SetupResult struct {
+	Message, NextStep string
+	Warnings          []string
+}
+
+// Actions reads files only: it runs no engine.
+func (a *App) Actions(agent string) (Actions, error) {
+	if agent != "codex" {
+		return Actions{}, fmt.Errorf("setting up %q is not supported yet", agent)
+	}
+	home, _ := os.UserHomeDir()
+	dir := engine.AgentDir("codex", home, os.Getenv)
+	act := Actions{Folder: dir, Remove: codexsetup.HasManagedHooks(dir)}
+	installed, bundled := engine.PluginVersion(filepath.Join(dir, codexsetup.InstallDirName)), engine.PluginVersion(bundleDir())
+	plugin, _ := engine.PluginEnabled(filepath.Join(dir, "config.toml"))
+	switch {
+	case plugin:
+		act.Reason = "A Codex plugin named claude-notifications-go is enabled. Disable it in Codex first, or you may get every notification twice."
+	case !act.Remove:
+		act.SetUp = "setup"
+	case engine.Newer(installed, bundled): // never a downgrade
+		act.Reason = "A newer engine is installed."
+	case engine.Newer(bundled, installed):
+		act.SetUp = "update"
+	default: // also an engine or helper gone missing
+		act.SetUp = "repair"
+	}
+	if act.SetUp != "" {
+		act.Notice = helperNotice(a.controlRoot)
+	}
+	return act, nil
+}
+
+// SetUp sets up, updates or repairs the agent's hooks from the bundle inside the app.
+func (a *App) SetUp(agent string) (SetupResult, error) {
+	a.setupMu.Lock()
+	defer a.setupMu.Unlock()
+	act, err := a.Actions(agent) // again: the screen can be stale
+	if err != nil {
+		return SetupResult{}, err
+	}
+	if act.SetUp == "" {
+		return SetupResult{}, errors.New(act.Reason)
+	}
+	bundle := bundleDir()
+	if bundle == "" {
+		return SetupResult{}, errors.New("This copy of Agent Chime has no engine inside. Download it again.")
+	}
+	r, err := setup.Codex(context.Background(), setup.Env{Bundle: bundle, CodexHome: act.Folder, ControlRoot: a.controlRoot})
+	a.Installs()
+	if err != nil {
+		return SetupResult{}, err
+	}
+	return setupResult(r), nil
+}
+
+func setupResult(r setup.Report) SetupResult {
+	warnings := r.Warnings
+	if r.SettingsProblem != "" {
+		warnings = append(warnings, r.SettingsProblem)
+	}
+	return SetupResult{Message: "Codex is set up.", NextStep: "In Codex, open /hooks, trust the Agent Chime entries, then start a new session.", Warnings: warnings}
+}
+
+// Remove removes the hooks Agent Chime set up for the agent, keeping the settings file.
+func (a *App) Remove(agent string) (SetupResult, error) {
+	a.setupMu.Lock()
+	defer a.setupMu.Unlock()
+	act, err := a.Actions(agent)
+	if err != nil {
+		return SetupResult{}, err
+	}
+	err = setup.RemoveCodex(context.Background(), setup.Env{CodexHome: act.Folder, ControlRoot: a.controlRoot})
+	a.Installs()
+	if err != nil {
+		return SetupResult{}, err
+	}
+	return SetupResult{Message: "Agent Chime's hooks are removed from Codex."}, nil
 }

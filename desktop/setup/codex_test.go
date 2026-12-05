@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/777genius/agent-notifications/desktop/internal/observertest"
+	"github.com/777genius/agent-notifications/desktop/internal/setuptest"
 	"github.com/777genius/agent-notifications/internal/codexsetup"
 	"github.com/777genius/agent-notifications/internal/config"
 	"github.com/777genius/agent-notifications/internal/desktopinstall"
@@ -30,7 +31,7 @@ func testEnv(t *testing.T) Env {
 	t.Helper()
 	testenv.Set(t, t.TempDir())
 	base := canonical(t, t.TempDir())
-	return Env{Bundle: testBundle(t), CodexHome: filepath.Join(base, "codex"), ControlRoot: filepath.Join(base, "control")}
+	return Env{Bundle: setuptest.Bundle(t), CodexHome: filepath.Join(base, "codex"), ControlRoot: filepath.Join(base, "control")}
 }
 
 func canonical(t *testing.T, path string) string {
@@ -303,7 +304,7 @@ func TestOpenCodeAfterCodex(t *testing.T) {
 func TestCodexSetUpOverExistingCopy(t *testing.T) {
 	e := testEnv(t)
 	setUp(t, e)
-	e.Bundle = testBundle(t)
+	e.Bundle = setuptest.Bundle(t)
 	stub, _ := filepath.Glob(filepath.Join(e.Bundle, "bin", "claude-notifications-*"))
 	if len(stub) != 1 {
 		t.Fatalf("stub %v", stub)

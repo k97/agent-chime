@@ -1,4 +1,5 @@
-package setup
+// Package setuptest assembles engine bundles for setup tests, for tests only.
+package setuptest
 
 import (
 	"os"
@@ -9,15 +10,13 @@ import (
 	"github.com/777genius/agent-notifications/internal/installruntime"
 )
 
-// testBundle assembles an engine bundle from the repository's own files with a
+// Bundle assembles an engine bundle from the repository's own files with a
 // stub engine and no ClaudeNotifier.app, so setup stages and registers no
 // native helper. The stub is never executed.
-func testBundle(t *testing.T) string {
+func Bundle(t testing.TB) string {
 	t.Helper()
-	repo, err := filepath.Abs(filepath.Join("..", ".."))
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, file, _, _ := runtime.Caller(0)
+	repo := filepath.Join(filepath.Dir(file), "..", "..", "..")
 	bundle := t.TempDir()
 	for _, rel := range []string{
 		".claude-plugin/plugin.json", "bin/hook-wrapper.sh", "bin/codex-hook-wrapper.sh", "bin/install.sh",

@@ -45,7 +45,7 @@ func (a *App) Diagnostics(webview string) string {
 	}
 	home, _ := os.UserHomeDir()
 	observers, observersErr := a.Observers()
-	return report(system+", "+runtime.GOARCH, webview, installs, observers, observersErr, home, os.Getenv, engine.ExecRunner)
+	return report(system+", "+runtime.GOARCH, webview, installs, observers, observersErr, home, os.Getenv, a.runner())
 }
 
 func report(system, webview string, installs []engine.Install, observers []engine.Observer, observersErr error, home string, getenv func(string) string, run engine.Runner) string {
