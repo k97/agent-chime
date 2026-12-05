@@ -147,6 +147,7 @@ async function check() {
     ctx.observersError = observers.status === "fulfilled" ? "" : String(observers.reason?.message ?? observers.reason);
     ctx.checking = false;
     sounds.refresh(ctx);
+    setup.refresh(ctx);
     render();
 }
 

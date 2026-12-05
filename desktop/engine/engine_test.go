@@ -12,6 +12,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/777genius/agent-notifications/desktop/internal/codexrecord"
+	"github.com/777genius/agent-notifications/internal/config"
 )
 
 type exitError int
@@ -404,33 +407,10 @@ func TestExecRunner(t *testing.T) {
 	}
 }
 
-// codexPlugin lays out a native Codex plugin install as Codex keeps it: version
-// folders in its plugin cache, enabled in config.toml, no engine binary.
-func codexPlugin(t *testing.T, codexHome string, enabled string, versions ...string) {
-	t.Helper()
-	write(t, filepath.Join(codexHome, "config.toml"), []byte(`model = "x"
-
-[marketplaces.claude-notifications-go]
-source = "https://example.test"
-
-[plugins."claude-notifications-go@claude-notifications-go"]
-enabled = `+enabled+` # set by Codex
-
-[hooks.state."claude-notifications-go@claude-notifications-go:hooks/hooks.json:stop:0:0"]
-enabled = false
-`))
-	for _, v := range versions {
-		dir := filepath.Join(codexHome, "plugins", "cache", "claude-notifications-go", "claude-notifications-go", v)
-		write(t, filepath.Join(dir, ".codex-plugin", "plugin.json"), []byte(`{"name":"claude-notifications-go","version":"`+v+`","hooks":"./hooks/hooks-codex.json"}`))
-		write(t, filepath.Join(dir, "sounds", "task-complete.mp3"), nil)
-		write(t, filepath.Join(dir, "bin", "codex-hook-wrapper.sh"), nil)
-	}
-}
-
 func TestDiscoverCodexPlugin(t *testing.T) {
 	home := t.TempDir()
 	codexHome := filepath.Join(home, ".codex")
-	codexPlugin(t, codexHome, "true", "1.9.0", "1.51.6", "1.10.0", "notes")
+	codexrecord.Plugin(t, codexHome, true, "1.9.0", "1.51.6", "1.10.0", "notes")
 	newest := filepath.Join(codexHome, "plugins", "cache", "claude-notifications-go", "claude-notifications-go", "1.51.6")
 	run, calls := fake("", nil)
 
@@ -469,21 +449,66 @@ func TestDiscoverCodexPlugin(t *testing.T) {
 
 func TestCodexPluginRegistration(t *testing.T) {
 	for _, tc := range []struct {
-		enabled string
+		enabled bool
 		hooked  bool
 		how     string
 	}{
-		{"true", true, "plugin enabled in config.toml"},
-		{"false", false, "plugin disabled in config.toml"},
+		{true, true, "plugin enabled in config.toml"},
+		{false, false, "plugin disabled in config.toml"},
 	} {
 		home := t.TempDir()
-		codexPlugin(t, filepath.Join(home, ".codex"), tc.enabled, "1.51.6")
+		codexrecord.Plugin(t, filepath.Join(home, ".codex"), tc.enabled)
 		if hooked, how := Registration("codex", home, env(nil)); hooked != tc.hooked || how != tc.how {
-			t.Errorf("enabled = %s: %v, %q", tc.enabled, hooked, how)
+			t.Errorf("enabled = %v: %v, %q", tc.enabled, hooked, how)
 		}
 	}
 	// No plugin and no hooks: today's words.
 	if hooked, how := Registration("codex", t.TempDir(), env(nil)); hooked || how != "no engine hooks in hooks.json" {
 		t.Errorf("nothing: %v, %q", hooked, how)
+	}
+}
+
+func TestNewer(t *testing.T) {
+	for _, tc := range []struct {
+		bundled, installed string
+		want               bool
+	}{
+		{"2.0.0", "1.51.6", true},
+		{"2.0.0", "2.0.0", false},
+		{"2.0.0", "2.1.0", false},
+		{"2.0.0", "", false},
+		{"2.0.10", "2.0.9", true},
+		{"", "1.0.0", false},
+	} {
+		if got := Newer(tc.bundled, tc.installed); got != tc.want {
+			t.Errorf("Newer(%q, %q) = %v", tc.bundled, tc.installed, got)
+		}
+	}
+}
+
+func TestPluginVersion(t *testing.T) {
+	if got := PluginVersion(filepath.Join("..", "..")); got != config.ConsumerVersion {
+		t.Fatalf("PluginVersion = %q, want %q", got, config.ConsumerVersion)
+	}
+	if got := PluginVersion(t.TempDir()); got != "" {
+		t.Fatalf("no plugin.json: %q", got)
+	}
+}
+
+// A config.toml the user also edits: a comment after enabled and other tables.
+func TestPluginEnabled(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.toml")
+	for _, value := range []string{"true", "false"} {
+		write(t, path, []byte(`model = "x"
+
+[plugins."claude-notifications-go@claude-notifications-go"]
+enabled = `+value+` # set by Codex
+
+[hooks.state."claude-notifications-go@claude-notifications-go:hooks/hooks.json:stop:0:0"]
+enabled = false
+`))
+		if enabled, listed := PluginEnabled(path); !listed || enabled != (value == "true") {
+			t.Errorf("enabled = %s: %v, %v", value, enabled, listed)
+		}
 	}
 }

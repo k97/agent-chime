@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -13,9 +15,13 @@ import (
 	"testing"
 
 	"github.com/777genius/agent-notifications/desktop/engine"
+	"github.com/777genius/agent-notifications/desktop/internal/codexrecord"
 	"github.com/777genius/agent-notifications/desktop/internal/observertest"
+	"github.com/777genius/agent-notifications/desktop/internal/setuptest"
 	"github.com/777genius/agent-notifications/desktop/settings"
+	"github.com/777genius/agent-notifications/desktop/setup"
 	"github.com/777genius/agent-notifications/internal/config"
+	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/logging"
 	"github.com/777genius/agent-notifications/internal/sounds"
 	"github.com/777genius/agent-notifications/internal/testenv"
@@ -296,21 +302,10 @@ func TestCodexPluginNotDownloaded(t *testing.T) {
 	home := t.TempDir()
 	testenv.Set(t, home)
 	codexHome := filepath.Join(home, ".codex")
-	plugin := filepath.Join(codexHome, "plugins", "cache", "claude-notifications-go", "claude-notifications-go", "1.51.6")
-	for path, data := range map[string]string{
-		filepath.Join(codexHome, "config.toml"):                             "[plugins.\"claude-notifications-go@claude-notifications-go\"]\nenabled = true\n",
-		filepath.Join(plugin, ".codex-plugin", "plugin.json"):               `{"name":"claude-notifications-go","version":"1.51.6","hooks":"./hooks/hooks-codex.json"}`,
-		filepath.Join(plugin, "bin", "codex-hook-wrapper.sh"):               "",
-		filepath.Join(plugin, "sounds", "task-complete.mp3"):                "x",
-		filepath.Join(plugin, "sounds", "question.mp3"):                     "x",
-		filepath.Join(plugin, "sounds", "plan-ready.mp3"):                   "x",
-		filepath.Join(plugin, "sounds", "review-complete.mp3"):              "x",
-		filepath.Join(plugin, "sounds", "error.mp3"):                        "x",
-		filepath.Join(home, ".claude", "plugins", "installed_plugins.json"): `{}`,
-	} {
-		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte(data), 0o600)); err != nil {
-			t.Fatal(err)
-		}
+	plugin := filepath.Join(codexHome, "plugins", "cache", "claude-notifications-go", "claude-notifications-go", codexrecord.Version)
+	codexrecord.Plugin(t, codexHome, true)
+	if err := errors.Join(os.MkdirAll(filepath.Join(home, ".claude", "plugins"), 0o700), os.WriteFile(filepath.Join(home, ".claude", "plugins", "installed_plugins.json"), []byte(`{}`), 0o600)); err != nil {
+		t.Fatal(err)
 	}
 	getenv := func(k string) string { return map[string]string{"CODEX_HOME": codexHome}[k] }
 	run := func(context.Context, string, []string, ...string) (string, error) {
@@ -362,5 +357,267 @@ func writeSound(t *testing.T, root, name string) {
 	path := filepath.Join(root, "sounds", filepath.FromSlash(name))
 	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, []byte("x"), 0o600)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// setupApp isolates the environment and gives an App with a temp record and a
+// runner that refuses, so refreshing the installs after setup runs no stub. The
+// bundle is the repository's own, as AGENT_CHIME_ENGINE_BUNDLE.
+func setupApp(t *testing.T) (app *App, codexHome, bundle string) {
+	t.Helper()
+	root, err := installruntime.CanonicalPath(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	testenv.Set(t, root)
+	bundle = setuptest.Bundle(t)
+	t.Setenv("AGENT_CHIME_ENGINE_BUNDLE", bundle)
+	run := func(context.Context, string, []string, ...string) (string, error) {
+		return "", errors.New("no engine runs in tests")
+	}
+	return &App{controlRoot: filepath.Join(root, "control"), run: run}, os.Getenv("CODEX_HOME"), bundle
+}
+
+// bundleVersion makes the bundle look newer or older than what it installed.
+func bundleVersion(t *testing.T, bundle, version string) {
+	t.Helper()
+	path := filepath.Join(bundle, ".claude-plugin", "plugin.json")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed := strings.Replace(string(data), `"version": "`+config.ConsumerVersion+`"`, `"version": "`+version+`"`, 1)
+	if changed == string(data) {
+		t.Fatal("no version in the bundle's plugin.json")
+	}
+	if err := os.WriteFile(path, []byte(changed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const noBundleText = "This copy of Agent Chime has no engine inside. Download it again."
+
+// dropHooks is the user emptying their hooks.json by hand: the engine Agent
+// Chime installed stays, which Remove would have deleted.
+func dropHooks(t *testing.T, codexHome string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(codexHome, "hooks.json"), []byte(`{"hooks":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func breakBundleVersion(t *testing.T, bundle string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(bundle, ".claude-plugin", "plugin.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const pluginReason = "A Codex plugin named claude-notifications-go is enabled. Disable it in Codex first, or you may get every notification twice."
+
+func TestActions(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before func(t *testing.T, app *App, codexHome, bundle string)
+		want   Actions
+	}{
+		"no hooks, plugin off": {func(t *testing.T, _ *App, codexHome, _ string) { codexrecord.Plugin(t, codexHome, false) }, Actions{SetUp: "setup"}},
+		"hooks, same version (no helper: a test cannot stage one)": {func(t *testing.T, app *App, _, _ string) { mustSetUp(t, app) }, Actions{SetUp: "repair", Remove: true}},
+		"hooks, installed older": {func(t *testing.T, app *App, _, bundle string) {
+			mustSetUp(t, app)
+			bundleVersion(t, bundle, "99.0.0")
+		}, Actions{SetUp: "update", Remove: true}},
+		"hooks, installed newer": {func(t *testing.T, app *App, _, bundle string) {
+			mustSetUp(t, app)
+			bundleVersion(t, bundle, "1.0.0")
+		}, Actions{Remove: true, Reason: "A newer engine is installed."}},
+		"hooks, engine missing": {func(t *testing.T, app *App, codexHome, _ string) {
+			mustSetUp(t, app)
+			if err := os.Remove(filepath.Join(codexHome, "claude-notifications-go", "bin", "claude-notifications")); err != nil {
+				t.Fatal(err)
+			}
+		}, Actions{SetUp: "repair", Remove: true}},
+		"no hooks, installed newer": {func(t *testing.T, app *App, codexHome, bundle string) {
+			mustSetUp(t, app)
+			dropHooks(t, codexHome)
+			bundleVersion(t, bundle, "1.0.0")
+		}, Actions{Reason: "A newer engine is installed."}},
+		"hooks, bundle version unreadable": {func(t *testing.T, app *App, _, bundle string) {
+			mustSetUp(t, app)
+			breakBundleVersion(t, bundle)
+		}, Actions{Remove: true, Reason: noBundleText}},
+		"no hooks, no bundle, engine installed": {func(t *testing.T, app *App, codexHome, _ string) {
+			mustSetUp(t, app)
+			dropHooks(t, codexHome)
+			t.Setenv("AGENT_CHIME_ENGINE_BUNDLE", filepath.Join(t.TempDir(), "missing"))
+		}, Actions{Reason: noBundleText}},
+		"plugin enabled, no hooks": {func(t *testing.T, _ *App, codexHome, _ string) { codexrecord.Plugin(t, codexHome, true) }, Actions{Reason: pluginReason}},
+		"plugin enabled and our hooks": {func(t *testing.T, app *App, codexHome, _ string) {
+			mustSetUp(t, app)
+			codexrecord.Plugin(t, codexHome, true)
+		}, Actions{Remove: true, Reason: pluginReason}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, codexHome, bundle := setupApp(t)
+			tc.before(t, app, codexHome, bundle)
+			tc.want.Folder = codexHome
+			if got, err := app.Actions("codex"); err != nil || got != tc.want {
+				t.Fatalf("Actions = %+v, %v\nwant %+v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func mustSetUp(t *testing.T, app *App) {
+	t.Helper()
+	got, err := app.SetUp("codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Message+" "+got.NextStep != "Codex is set up. In Codex, open /hooks, trust the Agent Chime entries, then start a new session." {
+		t.Fatalf("SetUp = %+v", got)
+	}
+}
+
+func TestRemove(t *testing.T) {
+	app, codexHome, _ := setupApp(t)
+	mustSetUp(t, app)
+	if _, err := app.Remove("codex"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := app.Actions("codex"); err != nil || got != (Actions{SetUp: "setup", Folder: codexHome}) {
+		t.Fatalf("Actions after Remove = %+v, %v", got, err)
+	}
+	if _, err := app.Remove("claude"); err == nil {
+		t.Fatal("Remove(claude) succeeded")
+	}
+}
+
+func TestSetUpBlockedByPlugin(t *testing.T) {
+	app, codexHome, _ := setupApp(t)
+	codexrecord.Plugin(t, codexHome, true)
+	if _, err := app.SetUp("codex"); err == nil || err.Error() != pluginReason {
+		t.Fatalf("SetUp = %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(codexHome, "hooks.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("hooks.json: %v", err)
+	}
+}
+
+func TestSetUpNamesStaleLock(t *testing.T) {
+	app, codexHome, _ := setupApp(t)
+	lock := filepath.Join(codexHome, ".claude-notifications-setup.lock")
+	if err := os.WriteFile(lock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.SetUp("codex"); err == nil || !strings.Contains(err.Error(), lock) {
+		t.Fatalf("SetUp = %v", err)
+	}
+}
+
+func TestSetUpWithoutBundle(t *testing.T) {
+	app, _, _ := setupApp(t)
+	t.Setenv("AGENT_CHIME_ENGINE_BUNDLE", filepath.Join(t.TempDir(), "missing"))
+	if _, err := app.SetUp("codex"); err == nil || err.Error() != "This copy of Agent Chime has no engine inside. Download it again." {
+		t.Fatalf("SetUp = %v", err)
+	}
+}
+
+// Set up never overwrites an engine it cannot tell is older, hooks or not.
+func TestSetUpNeverDowngrades(t *testing.T) {
+	for name, tc := range map[string]struct {
+		drop   bool
+		bundle func(t *testing.T, bundle string)
+		want   string
+	}{
+		"newer installed, hooks dropped": {true, func(t *testing.T, b string) { bundleVersion(t, b, "1.0.0") }, "A newer engine is installed."},
+		"newer installed, hooks kept":    {false, func(t *testing.T, b string) { bundleVersion(t, b, "1.0.0") }, "A newer engine is installed."},
+		"bundle version unreadable":      {false, breakBundleVersion, noBundleText},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, codexHome, bundle := setupApp(t)
+			mustSetUp(t, app)
+			if tc.drop {
+				dropHooks(t, codexHome)
+			}
+			installed := filepath.Join(codexHome, "claude-notifications-go")
+			before := tree(t, installed)
+			tc.bundle(t, bundle)
+			if _, err := app.SetUp("codex"); err == nil || err.Error() != tc.want {
+				t.Fatalf("SetUp = %v", err)
+			}
+			if after := tree(t, installed); !maps.Equal(before, after) {
+				t.Fatal("the installed engine changed")
+			}
+		})
+	}
+}
+
+// tree maps each file under root to its contents and mode.
+func tree(t *testing.T, root string) map[string]string {
+	t.Helper()
+	found := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		found[path] = info.Mode().String() + " " + string(data)
+		return err
+	})
+	if err != nil || len(found) == 0 {
+		t.Fatalf("installed engine: %d files, %v", len(found), err)
+	}
+	return found
+}
+
+func TestSetUpRefusesOtherAgents(t *testing.T) {
+	app, _, _ := setupApp(t)
+	if _, err := app.SetUp("claude"); err == nil {
+		t.Fatal("SetUp(claude) succeeded")
+	}
+	if _, err := app.Actions("claude"); err == nil {
+		t.Fatal("Actions(claude) succeeded")
+	}
+}
+
+// The notice is decided from the identifier of the record's active helper; a
+// record holding the original's signed helper cannot be made here.
+func TestHelperNotice(t *testing.T) {
+	const notice = "Another notification helper is active on this Mac. Set up replaces it with Agent Chime's for every agent set up there."
+	for id, want := range map[string]string{"io.github.k97.agent-chime.notifier": "", "com.example.other.notifier": notice, "": notice} {
+		if got := noticeFor(id); got != want {
+			t.Errorf("noticeFor(%q) = %q", id, got)
+		}
+	}
+	// The helper's own Info.plist reads as ours; unreadable ones read as "".
+	if got := plistID(filepath.Join("..", "swift-notifier", "Resources", "Info.plist")); got != helperID {
+		t.Errorf("swift-notifier Info.plist = %q", got)
+	}
+	dir := t.TempDir()
+	for name, data := range map[string]string{"binary": "bplist00\x01\x02", "nokey": `<plist><dict><key>CFBundleName</key><string>x</string></dict></plist>`} {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := plistID(path); got != "" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if got := plistID(filepath.Join(dir, "missing")); got != "" {
+		t.Errorf("missing: %q", got)
+	}
+	// No helper in the record: no notice.
+	app, _, _ := setupApp(t)
+	if got, err := app.Actions("codex"); err != nil || got.Notice != "" {
+		t.Fatalf("Actions = %+v, %v", got, err)
+	}
+	// Setup's warnings and a settings problem both reach the result.
+	got := setupResult(setup.Report{Warnings: []string{"w"}, SettingsProblem: "p"})
+	if !slices.Equal(got.Warnings, []string{"w", "p"}) {
+		t.Fatalf("Warnings = %v", got.Warnings)
 	}
 }

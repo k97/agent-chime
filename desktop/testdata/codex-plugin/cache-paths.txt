@@ -1,0 +1,11 @@
+# Recorded 2026-12-05 with codex-cli 0.172.0, with config.toml: the files Codex cached for the original's
+# v1.51.6 plugin that Agent Chime looks at. The cache holds hook wrappers and no engine program. The
+# sounds lines were added later from a listing of the same recorded cache; nothing was recorded again.
+plugins/cache/claude-notifications-go/claude-notifications-go/1.51.6/.codex-plugin/plugin.json
+plugins/cache/claude-notifications-go/claude-notifications-go/1.51.6/bin/codex-hook-wrapper.sh
+plugins/cache/claude-notifications-go/claude-notifications-go/1.51.6/hooks/hooks-codex.json
+plugins/cache/claude-notifications-go/claude-notifications-go/1.51.6/sounds/error.mp3
+plugins/cache/claude-notifications-go/claude-notifications-go/1.51.6/sounds/plan-ready.mp3
+plugins/cache/claude-notifications-go/claude-notifications-go/1.51.6/sounds/question.mp3
+plugins/cache/claude-notifications-go/claude-notifications-go/1.51.6/sounds/review-complete.mp3
+plugins/cache/claude-notifications-go/claude-notifications-go/1.51.6/sounds/task-complete.mp3

@@ -73,7 +73,7 @@ func ExecRunner(ctx context.Context, bin string, env []string, args ...string) (
 // engine set up in CODEX_HOME/claude-notifications-go while its binary is there,
 // and otherwise the newest version of the native Codex plugin, if any.
 func Discover(goos, home string, getenv func(string) string, run Runner) []Install {
-	claude, codexHome := locate("claude", goos, claudeRoot(home, getenv), run), agentDir("codex", home, getenv)
+	claude, codexHome := locate("claude", goos, claudeRoot(home, getenv), run), AgentDir("codex", home, getenv)
 	codex := locate("codex", goos, filepath.Join(codexHome, pluginName), run)
 	if plugin := newestPlugin(codexHome); codex.State == Absent && plugin != "" {
 		if codex = locate("codex", goos, plugin, run); codex.State == Absent {
@@ -115,8 +115,25 @@ func versionOf(name string) []int {
 	return v
 }
 
-// agentDir is the folder an agent keeps its own configuration in.
-func agentDir(agent, home string, getenv func(string) string) string {
+// PluginVersion is "version" in root/.claude-plugin/plugin.json, "" if unreadable.
+func PluginVersion(root string) string {
+	data, err := os.ReadFile(filepath.Join(root, ".claude-plugin", "plugin.json"))
+	var plugin struct{ Version string }
+	if err != nil || json.Unmarshal(data, &plugin) != nil {
+		return ""
+	}
+	return plugin.Version
+}
+
+// Newer reports whether bundled is a later major.minor.patch than installed;
+// false if either is unreadable.
+func Newer(bundled, installed string) bool {
+	b, i := versionOf(bundled), versionOf(installed)
+	return len(b) == 3 && len(i) == 3 && slices.Compare(b, i) > 0
+}
+
+// AgentDir is the folder an agent keeps its own configuration in.
+func AgentDir(agent, home string, getenv func(string) string) string {
 	variable := map[string]string{"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}[agent]
 	if dir := getenv(variable); dir != "" {
 		return dir
@@ -126,12 +143,12 @@ func agentDir(agent, home string, getenv func(string) string) string {
 
 // Registration reports whether the agent is set up to call the engine, and says how it knows.
 func Registration(agent, home string, getenv func(string) string) (bool, string) {
-	dir := agentDir(agent, home, getenv)
+	dir := AgentDir(agent, home, getenv)
 	if agent == "codex" {
 		if codexsetup.HasManagedHooks(dir) {
 			return true, "registered in hooks.json"
 		}
-		if enabled, listed := pluginEnabled(filepath.Join(dir, "config.toml")); listed {
+		if enabled, listed := PluginEnabled(filepath.Join(dir, "config.toml")); listed {
 			if enabled {
 				return true, "plugin enabled in config.toml"
 			}
@@ -156,11 +173,11 @@ func Registration(agent, home string, getenv func(string) string) (bool, string)
 	return false, "plugin not listed in the user settings"
 }
 
-// pluginEnabled reads enabled from the [plugins."claude-notifications-go@claude-notifications-go"]
+// PluginEnabled reads enabled from the [plugins."claude-notifications-go@claude-notifications-go"]
 // table of Codex's config.toml; listed says the table is there.
 // shortcut: reads only that table header form and a plain "enabled = true|false" line in it, the
 // form Codex writes; use a TOML parser if this module ever depends on one.
-func pluginEnabled(path string) (enabled, listed bool) {
+func PluginEnabled(path string) (enabled, listed bool) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return false, false
@@ -195,7 +212,7 @@ func claudeRoot(home string, getenv func(string) string) string {
 	if root := getenv("AGENT_CHIME_CLAUDE_ROOT"); root != "" {
 		return root
 	}
-	data, err := os.ReadFile(filepath.Join(agentDir("claude", home, getenv), "plugins", "installed_plugins.json"))
+	data, err := os.ReadFile(filepath.Join(AgentDir("claude", home, getenv), "plugins", "installed_plugins.json"))
 	if err != nil {
 		return ""
 	}

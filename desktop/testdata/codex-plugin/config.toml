@@ -1,0 +1,8 @@
+# Recorded 2026-12-05 with codex-cli 0.172.0: `codex plugin add` of the original v1.51.6 from a local
+# marketplace folder, in an empty profile. Only the marketplace path is replaced.
+[marketplaces.claude-notifications-go]
+source_type = "local"
+source = "/recorded/marketplace"
+
+[plugins."claude-notifications-go@claude-notifications-go"]
+enabled = true
