@@ -9,7 +9,7 @@ looking somewhere else. Agent Chime is a desktop app for macOS and Windows where
 you pick which of those events notify you, what they sound like and how loud
 they are.
 
-*Early alpha: [download 0.1.0-alpha.1 for macOS](https://github.com/k97/agent-chime/releases/tag/chime-v0.1.0-alpha.1).
+*Early alpha: [download the latest release for macOS](https://github.com/k97/agent-chime/releases/latest).
 The download is the settings app only.*
 
 </div>
@@ -64,9 +64,10 @@ Pi and Qoder setups.
 
 ## Download
 
-Get the macOS build (Apple silicon and Intel; macOS 12 is the declared minimum)
-from the [releases page](https://github.com/k97/agent-chime/releases), unzip it
-and move **agent-chime** to Applications. There is no Windows download yet.
+Get the `.dmg` for macOS (Apple silicon and Intel; macOS 12 is the declared
+minimum) from the [latest release](https://github.com/k97/agent-chime/releases/latest),
+open it and drag **agent-chime** to Applications. There is no Windows download
+yet.
 
 The download contains no notification engine and no macOS notifier helper. With
 the original project's engine you can edit Claude Code and Codex settings and
