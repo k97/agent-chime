@@ -16,10 +16,15 @@ permissions:
 
 jobs:
   macos:
-    # macOS 26: Wails compiles the Liquid Glass icon (build/appicon.icon) only with actool 26+, and
-    # otherwise silently ships the legacy .icns that macOS draws inside a border.
-    runs-on: macos-26
+    # Xcode 27.2: Wails compiles the Liquid Glass icon (build/appicon.icon) only with actool 26+, and
+    # otherwise silently ships the legacy .icns that macOS draws inside a border. Xcode 26.6's actool
+    # cannot open this icon (run 47493773338); 27.2's compiles it.
+    runs-on: xcode-27
     timeout-minutes: 60
+    env:
+      # Every Xcode tool the job runs (actool, swift, clang, lipo, vtool, notarytool, stapler) goes
+      # through xcrun, which fails on a missing DEVELOPER_DIR instead of falling back.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     permissions:
       contents: read
     defaults:
@@ -30,6 +35,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Require Xcode 27.2
+        run: |
+          if [ ! -d "$DEVELOPER_DIR" ]; then echo "::error::$DEVELOPER_DIR is missing; this runner image has no Xcode 27.2"; exit 1; fi
+          xcode="$(xcodebuild -version)"
+          echo "$xcode"
+          if [[ $xcode != "Xcode 27.2"$'\n'* ]]; then echo "::error::$DEVELOPER_DIR is not Xcode 27.2"; exit 1; fi
+          case "$(xcrun --find actool)" in
+            "$DEVELOPER_DIR"/*) ;;
+            *) echo "::error::xcrun does not resolve tools from $DEVELOPER_DIR"; exit 1 ;;
+          esac
       # A branch name holds '/', so file names take the version from version.go; a tag must match it.
       - name: Read the version and require a pinned update key
         run: |
@@ -58,7 +73,7 @@ jobs:
       - name: Build the universal app
         run: |
           actool="$(/usr/bin/actool --version | plutil -extract 'com\.apple\.actool\.version.short-bundle-version' raw -o - -)"
-          if ! [ "${actool%%.*}" -ge 26 ] 2>/dev/null; then echo "::error::actool '$actool' cannot compile the app icon; it needs Xcode 26 or later"; exit 1; fi
+          if ! [ "${actool%%.*}" -ge 27 ] 2>/dev/null; then echo "::error::actool '$actool' cannot compile the app icon; it needs Xcode 27 or later"; exit 1; fi
           rm -f build/darwin/Assets.car # only a catalog compiled by this build may ship
           if ! wails3 task darwin:package:universal RELEASE=true; then
             # Wails drops actool's own message when it fails. Rerun actool with Wails v3.1.0's arguments
@@ -189,13 +204,26 @@ jobs:
           for arch in arm64 amd64; do
             codesign --verify --strict -R "=$ours" "$engine/bin/claude-notifications-darwin-$arch"
           done
-          want="$(jq -er .ExecutableSHA256 "$helper.managed-runtime.json")"
+          want="$(plutil -extract ExecutableSHA256 raw -o - "$helper.managed-runtime.json")" # plutil: part of macOS, unlike jq
           got="$(shasum -a 256 "$helper/Contents/MacOS/terminal-notifier-modern" | awk '{print $1}')"
           if ! [[ $got =~ ^[0-9a-f]{64}$ ]] || [ "$got" != "$want" ]; then
             echo "::error::The helper attestation does not match the signed helper executable"; exit 1
           fi
+          # A newer SDK must not raise a floor: the app and engines say macOS 12, and the helper may not
+          # need more than the app that carries it.
+          app_exe="bin/agent-chime.app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' bin/agent-chime.app/Contents/Info.plist)"
+          for check in "$app_exe arm64 =" "$app_exe x86_64 =" "$engine/bin/claude-notifications-darwin-arm64 arm64 =" \
+            "$engine/bin/claude-notifications-darwin-amd64 x86_64 =" "$helper/Contents/MacOS/terminal-notifier-modern arm64 <=" \
+            "$helper/Contents/MacOS/terminal-notifier-modern x86_64 <="; do
+            read -r file arch rule <<< "$check"
+            minos="$(vtool -arch "$arch" -show-build "$file" | awk '$1 == "minos" {print $2}')"
+            if [ -z "$minos" ] || { [ "$rule" = "=" ] && [ "$minos" != 12.0 ]; } ||
+              [ "$(printf '%s\n' 12.0 "$minos" | sort -V | tail -n 1)" != 12.0 ]; then
+              echo "::error::$file ($arch) needs macOS '$minos'; the app's floor is 12.0"; exit 1
+            fi
+          done
           # Copies under a scratch HOME, so nothing is written inside the sealed app.
-          plugin="$(jq -er .version ../.claude-plugin/plugin.json)"
+          plugin="$(plutil -extract version raw -o - ../.claude-plugin/plugin.json)"
           mkdir "$RUNNER_TEMP/engines" "$RUNNER_TEMP/engines/home"
           arch -x86_64 /usr/bin/true 2> /dev/null || sudo softwareupdate --install-rosetta --agree-to-license # runs the amd64 engine
           for arch in arm64 amd64; do
