@@ -1,22 +1,27 @@
-# Builds a signed, notarized macOS app for a chime-v<version> tag and puts it, as a disk image
-# and a zip with the signed update manifest the app reads, on a DRAFT release. Publishing that
-# draft ships the update.
+# Builds a signed, notarized macOS app, with the engine bundle inside, for a chime-v<version> tag and
+# puts it, as a disk image and a zip with the signed update manifest the app reads, on a DRAFT
+# release. Publishing that draft ships the update.
+# A push to a chime-dryrun/** branch is a dry run: the same signed, notarized disk image becomes a
+# workflow artifact. The build job only gets a read token, and the release job never runs for a branch.
 # shortcut: macOS only; add a windows-amd64 zip once the Windows app has run on a real machine.
 name: desktop release
 
 on:
   push:
     tags: ['chime-v*']
+    branches: ['chime-dryrun/**']
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   macos:
     # macOS 26: Wails compiles the Liquid Glass icon (build/appicon.icon) only with actool 26+, and
     # otherwise silently ships the legacy .icns that macOS draws inside a border.
     runs-on: macos-26
-    timeout-minutes: 45
+    timeout-minutes: 60
+    permissions:
+      contents: read
     defaults:
       run:
         shell: bash
@@ -25,10 +30,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Require a matching version and a pinned update key
+      # A branch name holds '/', so file names take the version from version.go; a tag must match it.
+      - name: Read the version and require a pinned update key
         run: |
-          grep -qF "const version = \"${GITHUB_REF_NAME#chime-v}\"" version.go
+          version="$(sed -n 's/^const version = "\([^"]*\)"$/\1/p' version.go)"
+          if [ -z "$version" ]; then echo "::error::version.go has no version"; exit 1; fi
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "chime-v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version.go ($version)"; exit 1
+          fi
           if grep -qF 'const updatePublicKey = ""' update.go; then echo "No update key is pinned in update.go"; exit 1; fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
           go-version-file: desktop/go.mod
@@ -59,36 +70,163 @@ jobs:
             echo "::error::$car is missing or has no appicon, so macOS would show the legacy icon in a border. wails3 generate icons skips the asset catalog without failing when actool is older than 26."
             exit 1
           fi
-      - name: Sign and notarize
+      - name: Import the signing certificate
         env:
           CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
           CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
-          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
           keychain="$RUNNER_TEMP/signing.keychain-db"
           password="$(openssl rand -hex 16)"
           security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain" # stays unlocked through three notarization waits
           security unlock-keychain -p "$password" "$keychain"
           base64 --decode <<< "$CERTIFICATE_P12" > "$RUNNER_TEMP/certificate.p12"
           security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain"
+          rm -f "$RUNNER_TEMP/certificate.p12" # repo-built code runs from here on
+      # Not build-app.sh --ci: that mode and verify-signing.sh require the original publisher's team.
+      - name: Build, sign and notarize the helper
+        timeout-minutes: 30 # open -W waits for a helper that never exits
+        env:
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          bash ../swift-notifier/scripts/build-app.sh --no-register
+          helper=../swift-notifier/ClaudeNotifier.app
+          sign_helper() { codesign --force --options runtime --timestamp --entitlements "../swift-notifier/$1" --sign "$SIGN_IDENTITY" "$helper"; }
+          # build-app.sh's smoke check: macOS refuses to launch a helper whose entitlements it rejects.
+          launches() { open -W -n "$helper" --args -launchedViaLaunchServices -help > /dev/null 2>&1; }
+          sign_helper entitlements.plist
+          if ! launches; then
+            echo "::warning::The helper did not launch with entitlements.plist; signing it with entitlements-ci.plist, which has no time-sensitive notifications"
+            sign_helper entitlements-ci.plist
+            launches
+          fi
+          codesign --verify --strict "$helper"
+          ditto -c -k --keepParent --norsrc "$helper" "$RUNNER_TEMP/helper.zip"
+          xcrun notarytool submit "$RUNNER_TEMP/helper.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple "$helper"
+          # The attestation is the hash of the signed executable, so it is written only now.
+          sum="$(shasum -a 256 "$helper/Contents/MacOS/terminal-notifier-modern" | awk '{print $1}')"
+          printf '{"SchemaVersion":1,"ProtocolVersion":1,"DecoderFloor":1,"ExecutableSHA256":"%s"}\n' "$sum" > "$helper.managed-runtime.json"
+      - name: Add the engine bundle, then sign and notarize the app
+        env:
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          engine=bin/agent-chime.app/Contents/Resources/engine
+          build/darwin/engine-bundle.sh "$engine" ../swift-notifier/ClaudeNotifier.app
+          # Inner code first, so the app's seal covers the signed engines and helper. No --deep: it
+          # would re-sign the helper without its entitlements.
+          for arch in arm64 amd64; do
+            codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$engine/bin/claude-notifications-darwin-$arch"
+          done
           codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" bin/agent-chime.app
           ditto -c -k --keepParent --norsrc bin/agent-chime.app "$RUNNER_TEMP/notarize.zip"
           xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
           xcrun stapler staple bin/agent-chime.app
-          # The disk image people download; in-app updates use the zip made below.
+      # Native staging, helper included, on a machine that is thrown away afterwards.
+      - name: Set up Codex from the signed bundle
+        env:
+          CHIME_BUNDLE: ${{ github.workspace }}/desktop/bin/agent-chime.app/Contents/Resources/engine
+          CHIME_BUNDLE_KEEP_HELPER: '1'
+        run: |
+          go test -count=1 -v -run '^TestSetUpFromBuiltBundle$' ./setup/ | tee "$RUNNER_TEMP/bundle-test.log"
+          grep -q '^--- PASS: TestSetUpFromBuiltBundle ' "$RUNNER_TEMP/bundle-test.log" # a skip is not a pass
+      - name: Check the signed app
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          engine=bin/agent-chime.app/Contents/Resources/engine
+          helper="$engine/bin/ClaudeNotifier.app"
+          ours="anchor apple generic and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\""
+          codesign --verify --strict -R "=identifier \"io.github.k97.agent-chime.notifier\" and $ours" "$helper"
+          for arch in arm64 amd64; do
+            codesign --verify --strict -R "=$ours" "$engine/bin/claude-notifications-darwin-$arch"
+          done
+          want="$(jq -er .ExecutableSHA256 "$helper.managed-runtime.json")"
+          got="$(shasum -a 256 "$helper/Contents/MacOS/terminal-notifier-modern" | awk '{print $1}')"
+          if ! [[ $got =~ ^[0-9a-f]{64}$ ]] || [ "$got" != "$want" ]; then
+            echo "::error::The helper attestation does not match the signed helper executable"; exit 1
+          fi
+          # Copies under a scratch HOME, so nothing is written inside the sealed app.
+          plugin="$(jq -er .version ../.claude-plugin/plugin.json)"
+          mkdir "$RUNNER_TEMP/engines" "$RUNNER_TEMP/engines/home"
+          arch -x86_64 /usr/bin/true 2> /dev/null || sudo softwareupdate --install-rosetta --agree-to-license # runs the amd64 engine
+          for arch in arm64 amd64; do
+            cp "$engine/bin/claude-notifications-darwin-$arch" "$RUNNER_TEMP/engines/"
+            said="$(HOME="$RUNNER_TEMP/engines/home" "$RUNNER_TEMP/engines/claude-notifications-darwin-$arch" version)"
+            if [ "$said" != "claude-notifications v$plugin" ]; then
+              echo "::error::The $arch engine reports '$said'; plugin.json says $plugin"; exit 1
+            fi
+          done
+          # Last, so it also proves that nothing above changed the signed app.
+          codesign --verify --deep --strict --verbose=2 bin/agent-chime.app
+      - name: Build the disk image
+        env:
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          # The disk image people download; in-app updates use the zip.
           mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/dmg"
           ditto bin/agent-chime.app "$RUNNER_TEMP/dmg/agent-chime.app"
           ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
-          dmg="$RUNNER_TEMP/release/agent-chime-${GITHUB_REF_NAME#chime-v}-darwin-universal.dmg"
+          dmg="$RUNNER_TEMP/release/agent-chime-$VERSION-darwin-universal.dmg"
           hdiutil create -volname "Agent Chime" -srcfolder "$RUNNER_TEMP/dmg" -format UDZO "$dmg"
           codesign --timestamp --sign "$SIGN_IDENTITY" "$dmg"
           xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
           xcrun stapler staple "$dmg"
+          # Zipped here because ditto keeps the signature; only a tag needs the update zip.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            ditto -c -k --keepParent --norsrc bin/agent-chime.app "$RUNNER_TEMP/release/agent-chime-$VERSION-darwin-universal.zip"
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agent-chime-darwin-universal
+          path: ${{ runner.temp }}/release/
+          if-no-files-found: error
+          retention-days: ${{ github.ref_type == 'tag' && 1 || 7 }} # a tag's copy only feeds the release job
+      - name: Remove signing material
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+
+  # The only job with a write token or the updater key, and it runs for a tag only.
+  release:
+    needs: macos
+    if: github.ref_type == 'tag'
+    runs-on: macos-26
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - name: Install Wails CLI
+        run: |
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@v8
+        with:
+          name: agent-chime-darwin-universal
+          path: ${{ runner.temp }}/release
       - name: Sign the update and draft the release
         env:
           UPDATER_PRIVATE_KEY: ${{ secrets.UPDATER_PRIVATE_KEY }}
@@ -96,8 +234,6 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#chime-v}"
           out="$RUNNER_TEMP/release"
-          mkdir -p "$out"
-          ditto -c -k --keepParent --norsrc bin/agent-chime.app "$out/agent-chime-$version-darwin-universal.zip"
           (umask 077; printf '%s\n' "$UPDATER_PRIVATE_KEY" > "$RUNNER_TEMP/updater.key")
           wails3 updater manifest -version "$version" -key "$RUNNER_TEMP/updater.key" \
             -url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" \
@@ -105,8 +241,6 @@ jobs:
           sed -n '/BEGIN PUBLIC KEY/,/END PUBLIC KEY/p' update.go | sed 's/^.*`-----BEGIN/-----BEGIN/; s/-----`.*$/-----/' > "$RUNNER_TEMP/updater.pub"
           wails3 updater verify -manifest "$out/manifest.json" -dir "$out" -publickey "$RUNNER_TEMP/updater.pub"
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Agent Chime $version" --generate-notes "$out"/*
-      - name: Remove signing material
+      - name: Remove the updater key
         if: always()
-        run: |
-          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/updater.key"
-          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+        run: rm -f "$RUNNER_TEMP/updater.key"
