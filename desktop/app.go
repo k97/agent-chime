@@ -197,6 +197,8 @@ type Actions struct {
 	Reason, Folder, Notice string
 }
 
+const noBundle = "This copy of Agent Chime has no engine inside. Download it again."
+
 // SetupResult is what a setup or remove did, in plain words.
 type SetupResult struct {
 	Message, NextStep string
@@ -216,10 +218,13 @@ func (a *App) Actions(agent string) (Actions, error) {
 	switch {
 	case plugin:
 		act.Reason = "A Codex plugin named claude-notifications-go is enabled. Disable it in Codex first, or you may get every notification twice."
+	// Never a downgrade, with or without our hooks: Remove keeps the engine folder.
+	case installed != "" && bundled == "":
+		act.Reason = noBundle
+	case engine.Newer(installed, bundled):
+		act.Reason = "A newer engine is installed."
 	case !act.Remove:
 		act.SetUp = "setup"
-	case engine.Newer(installed, bundled): // never a downgrade
-		act.Reason = "A newer engine is installed."
 	case engine.Newer(bundled, installed):
 		act.SetUp = "update"
 	default: // also an engine or helper gone missing
@@ -244,7 +249,7 @@ func (a *App) SetUp(agent string) (SetupResult, error) {
 	}
 	bundle := bundleDir()
 	if bundle == "" {
-		return SetupResult{}, errors.New("This copy of Agent Chime has no engine inside. Download it again.")
+		return SetupResult{}, errors.New(noBundle)
 	}
 	r, err := setup.Codex(context.Background(), setup.Env{Bundle: bundle, CodexHome: act.Folder, ControlRoot: a.controlRoot})
 	a.Installs()

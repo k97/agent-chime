@@ -17,7 +17,8 @@ registerHooks({
 });
 const folder = "/Users/me/.codex";
 const plugin = "A Codex plugin named claude-notifications-go is enabled. Disable it in Codex first, or you may get every notification twice.";
-const registered = "Set up. Codex runs these hooks only after you trust them in /hooks.";
+const noBundle = "This copy of Agent Chime has no engine inside. Download it again.";
+const registered ="Set up. Codex runs these hooks only after you trust them in /hooks.";
 const notice = "Another notification helper is active on this Mac. Set up replaces it with Agent Chime's for every agent set up there.";
 (globalThis as any).fakeApp = {Actions: async (agent: string) => (assert.equal(agent, "codex"), {SetUp: "setup", Remove: false, Reason: "", Folder: folder, Notice: notice})};
 const {setupRow, refresh, render} = await import("../src/setup.ts");
@@ -30,7 +31,10 @@ for (const [name, a, want, texts] of [
     ["hooks, installed older", {SetUp: "update", Remove: true, Reason: ""}, ["setup:Update", "remove:Remove"], [registered]],
     ["hooks, installed newer", {SetUp: "", Remove: true, Reason: "A newer engine is installed."}, ["remove:Remove"], [registered, "A newer engine is installed."]],
     ["hooks, engine or helper missing", {SetUp: "repair", Remove: true, Reason: ""}, ["setup:Repair", "remove:Remove"], [registered]],
-    ["plugin enabled, no hooks", {SetUp: "", Remove: false, Reason: plugin}, [], [plugin]],
+    ["no hooks, installed newer", {SetUp: "", Remove: false, Reason: "A newer engine is installed."}, [], ["A newer engine is installed."]],
+    ["no hooks, bundle unreadable", {SetUp: "", Remove: false, Reason: noBundle}, [], [noBundle]],
+    ["hooks, bundle unreadable", {SetUp: "", Remove: true, Reason: noBundle}, ["remove:Remove"], [registered, noBundle]],
+    ["plugin enabled, no hooks",{SetUp: "", Remove: false, Reason: plugin}, [], [plugin]],
     ["plugin enabled and our hooks", {SetUp: "", Remove: true, Reason: plugin}, ["remove:Remove"], [registered, plugin]],
 ] as const) {
     const html = setupRow({...a, Folder: folder, Notice: ""}, "");

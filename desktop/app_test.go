@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -393,6 +395,24 @@ func bundleVersion(t *testing.T, bundle, version string) {
 	}
 }
 
+const noBundleText = "This copy of Agent Chime has no engine inside. Download it again."
+
+// dropHooks is the user emptying their hooks.json by hand: the engine Agent
+// Chime installed stays, which Remove would have deleted.
+func dropHooks(t *testing.T, codexHome string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(codexHome, "hooks.json"), []byte(`{"hooks":{}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func breakBundleVersion(t *testing.T, bundle string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(bundle, ".claude-plugin", "plugin.json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 const pluginReason = "A Codex plugin named claude-notifications-go is enabled. Disable it in Codex first, or you may get every notification twice."
 
 func TestActions(t *testing.T) {
@@ -416,6 +436,20 @@ func TestActions(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, Actions{SetUp: "repair", Remove: true}},
+		"no hooks, installed newer": {func(t *testing.T, app *App, codexHome, bundle string) {
+			mustSetUp(t, app)
+			dropHooks(t, codexHome)
+			bundleVersion(t, bundle, "1.0.0")
+		}, Actions{Reason: "A newer engine is installed."}},
+		"hooks, bundle version unreadable": {func(t *testing.T, app *App, _, bundle string) {
+			mustSetUp(t, app)
+			breakBundleVersion(t, bundle)
+		}, Actions{Remove: true, Reason: noBundleText}},
+		"no hooks, no bundle, engine installed": {func(t *testing.T, app *App, codexHome, _ string) {
+			mustSetUp(t, app)
+			dropHooks(t, codexHome)
+			t.Setenv("AGENT_CHIME_ENGINE_BUNDLE", filepath.Join(t.TempDir(), "missing"))
+		}, Actions{Reason: noBundleText}},
 		"plugin enabled, no hooks": {func(t *testing.T, _ *App, codexHome, _ string) { codexrecord.Plugin(t, codexHome, true) }, Actions{Reason: pluginReason}},
 		"plugin enabled and our hooks": {func(t *testing.T, app *App, codexHome, _ string) {
 			mustSetUp(t, app)
@@ -486,6 +520,58 @@ func TestSetUpWithoutBundle(t *testing.T) {
 	if _, err := app.SetUp("codex"); err == nil || err.Error() != "This copy of Agent Chime has no engine inside. Download it again." {
 		t.Fatalf("SetUp = %v", err)
 	}
+}
+
+// Set up never overwrites an engine it cannot tell is older, hooks or not.
+func TestSetUpNeverDowngrades(t *testing.T) {
+	for name, tc := range map[string]struct {
+		drop   bool
+		bundle func(t *testing.T, bundle string)
+		want   string
+	}{
+		"newer installed, hooks dropped": {true, func(t *testing.T, b string) { bundleVersion(t, b, "1.0.0") }, "A newer engine is installed."},
+		"newer installed, hooks kept":    {false, func(t *testing.T, b string) { bundleVersion(t, b, "1.0.0") }, "A newer engine is installed."},
+		"bundle version unreadable":      {false, breakBundleVersion, noBundleText},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, codexHome, bundle := setupApp(t)
+			mustSetUp(t, app)
+			if tc.drop {
+				dropHooks(t, codexHome)
+			}
+			installed := filepath.Join(codexHome, "claude-notifications-go")
+			before := tree(t, installed)
+			tc.bundle(t, bundle)
+			if _, err := app.SetUp("codex"); err == nil || err.Error() != tc.want {
+				t.Fatalf("SetUp = %v", err)
+			}
+			if after := tree(t, installed); !maps.Equal(before, after) {
+				t.Fatal("the installed engine changed")
+			}
+		})
+	}
+}
+
+// tree maps each file under root to its contents and mode.
+func tree(t *testing.T, root string) map[string]string {
+	t.Helper()
+	found := map[string]string{}
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		found[path] = info.Mode().String() + " " + string(data)
+		return err
+	})
+	if err != nil || len(found) == 0 {
+		t.Fatalf("installed engine: %d files, %v", len(found), err)
+	}
+	return found
 }
 
 func TestSetUpRefusesOtherAgents(t *testing.T) {
