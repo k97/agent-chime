@@ -17,6 +17,8 @@ const views = new Map<string, DeliveryView>(); // the last read of each tab; a s
 let loadError = "", refused = "";
 let notice: {html: string; bad?: boolean} | null = null;
 let draft = emptyDraft; // replaced, never changed in place, so a save can tell whether it was edited since
+// Numbers typed on the shown tab and not saved yet, by field: a redraw shows them, not the stored value.
+const typed = new Map<string, string>();
 // A conflict reload starts a new screen; changes made on an older one are dropped.
 let screen = 0;
 
@@ -44,27 +46,33 @@ export function open(ctx: Ctx) {
     if (!tabs(ctx).includes(agent)) agent = "";
     const scope = agent;
     loadError = refused = "";
+    typed.clear(); // never shown or saved under another tab, nor over a fresh read
     enqueue(ctx, () => load(scope));
 }
 
-// value turns the settings read when the save runs into the change, or null to drop it. after runs once it is saved.
-function save(ctx: Ctx, value: (v: DeliveryView) => DeliveryChange | null, after?: () => void) {
+// value turns the settings read when the save runs into the change, or null to drop it.
+// after(saved) runs once the save is done, whether or not it was made.
+function save(ctx: Ctx, value: (v: DeliveryView) => DeliveryChange | null, after?: (saved: boolean) => void) {
     const scope = agent!, made = screen;
     enqueue(ctx, async () => {
-        if (made !== screen) return; // the conflict notice says it was dropped
-        const v = views.get(scope);
-        if (!v) return void (notice = {html: "A change was not saved because the settings could not be loaded. Make it again once they load.", bad: true});
-        const change = value(v);
-        if (!change) return;
+        let saved = false;
         try {
+            if (made !== screen) return; // the conflict notice says it was dropped
+            const v = views.get(scope);
+            if (!v) return void (notice = {html: "A change was not saved because the settings could not be loaded. Make it again once they load.", bad: true});
+            const change = value(v);
+            if (!change) return;
             views.set(scope, await App.SaveDelivery(scope, v.Revision, [change]));
-            after?.();
+            saved = true;
         } catch (e) {
             const text = message(e);
             if (!mustReload(text)) return void (notice = {html: text, bad: true});
             await load(scope); // never retried: the file is shown as it is now
             screen++;
+            typed.clear();
             notice = reloadNotice(text, views.has(scope));
+        } finally {
+            after?.(saved);
         }
     });
 }
@@ -79,7 +87,7 @@ export function render(ctx: Ctx): string {
     const seen = ctx.observers?.find(o => o.Agent === agent);
     if (seen && seen.State !== ObserverState.ObserverManaged) return top + box(esc(seen.Reason));
     if (loadError) return top + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
-    return top + deliveryHTML(views.get(agent) ?? null, {agent, name: agents[agent], observers: ctx.observers ?? [], mac, draft, refused});
+    return top + deliveryHTML(views.get(agent) ?? null, {agent, name: agents[agent], observers: ctx.observers ?? [], mac, draft, refused, typed: Object.fromEntries(typed)});
 }
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
@@ -95,7 +103,7 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
             const rule = ruleOf(draft), d = draft;
             if (!rule) return;
             ctx.focus = `[data-key="draft"] [data-act="d-event"]`; // Add is disabled once the row empties
-            return save(ctx, set("rule.add", rule), () => { if (draft === d) draft = emptyDraft; });
+            return save(ctx, set("rule.add", rule), saved => { if (saved && draft === d) draft = emptyDraft; });
         }
         case "rule-remove": {
             // By the rule, not its place: a removal queued before this one moves the rules up.
@@ -115,7 +123,8 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
 
 /** type is the DOM event; fields save on change, the add row's text fields are kept on input. */
 export function change(ctx: Ctx, t: HTMLInputElement, type: string) {
-    const act = t.dataset.act;
+    const act = t.dataset.act, key = t.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
+    if (type === "input" && act === "field" && key in limits) return void typed.set(key, t.value);
     if (type === "input" && (act === "d-name" || act === "d-folder")) {
         draft = {...draft, [act.slice(2)]: t.value};
         const add = t.closest(".addrule")?.querySelector<HTMLButtonElement>('[data-act="rule-add"]');
@@ -131,7 +140,6 @@ export function change(ctx: Ctx, t: HTMLInputElement, type: string) {
         open(ctx);
         return ctx.render();
     }
-    const key = t.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
     switch (act) {
         case "d-event":
             draft = {...draft, status: t.value};
@@ -144,10 +152,12 @@ export function change(ctx: Ctx, t: HTMLInputElement, type: string) {
             if (max === undefined) return save(ctx, set(key, key === "teamMode" ? t.value : t.checked));
             // Junk in a number field reads as "", which Number turns into 0: the text is checked.
             if (!/^\d+$/.test(t.value) || Number(t.value) > max) {
+                typed.delete(key); // the stored value is shown again, with the range
                 refused = key;
                 return void setTimeout(() => ctx.render()); // after focus has moved on, so Tab is not undone
             }
-            return save(ctx, set(key, Number(t.value)));
+            const value = t.value;
+            return save(ctx, set(key, Number(value)), () => { if (typed.get(key) === value) typed.delete(key); });
         }
     }
 }

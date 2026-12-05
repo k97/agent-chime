@@ -162,6 +162,40 @@ html = delivery.render(ctx);
 assert.match(html, /id="d-delaySeconds"[^>]* value="0"[^>]*aria-describedby="c-delaySeconds w-delaySeconds"/);
 assert.match(html, /id="w-delaySeconds">Not saved\. Use a whole number from 0 to 25\.</);
 
+// A number being typed survives a redraw from a save that finishes meanwhile, and goes once it is saved.
+const shown = (key: string) => delivery.render(ctx).match(new RegExp(`id="d-${key}"[^>]* value="([^"]*)"`))![1];
+delivery.change(ctx, control("field", "questionCooldownAfterTask", {value: "20"}), "change");
+delivery.change(ctx, control("field", "questionCooldownAfterAny", {value: "9"}), "input");
+await settle();
+assert.equal(shown("questionCooldownAfterAny"), "9", "typed digits kept over the redraw");
+delivery.change(ctx, control("field", "questionCooldownAfterAny", {value: "9"}), "change");
+await settle();
+stored.questionCooldownAfterAny = 3; // as if edited outside: the next save's answer shows it, not the value typed earlier
+delivery.change(ctx, control("field", "replaceBanner", {checked: false}), "change");
+await settle();
+assert.equal(shown("questionCooldownAfterAny"), "3");
+// Typed out of range: not saved, and the stored value is shown with the range.
+calls.length = 0;
+delivery.change(ctx, control("field", "delaySeconds", {value: "99"}), "input");
+delivery.change(ctx, control("field", "delaySeconds", {value: "99"}), "change");
+await settle();
+assert.equal(sent("SaveDelivery").length, 0);
+assert.equal(shown("delaySeconds"), "0");
+assert.match(delivery.render(ctx), /Not saved\. Use a whole number from 0 to 25\./);
+// Typed on one tab, never shown on another, nor back on the first after leaving it.
+delivery.change(ctx, control("field", "delaySeconds", {value: "5"}), "input");
+tab("claude");
+await settle();
+assert.equal(shown("delaySeconds"), "0");
+tab("");
+await settle();
+assert.equal(shown("delaySeconds"), "0");
+
+// The add row's text is matched exactly by the engine: the system must not correct or capitalise it.
+delivery.change(ctx, control("d-branch", "draft", {value: "name"}), "change");
+for (const act of ["d-name", "d-folder"]) assert.match(delivery.render(ctx), new RegExp(`<input type="text" data-act="${act}" [^>]*autocorrect="off" autocapitalize="off" spellcheck="false"`), act);
+delivery.change(ctx, control("d-branch", "draft", {value: "any"}), "change");
+
 // A stored delay above 25 is shown as stored, with a note, and drawing it saves nothing.
 stored.delaySeconds = 40;
 calls.length = 0;

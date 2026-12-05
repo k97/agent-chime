@@ -7,8 +7,10 @@ export type Field = {Key: string; Value: any; Overridden: boolean};
 export type DeliveryView = {Path: string; Revision: string; Agent: string; Fields: Field[] | null; Rules: Rule[] | null};
 /** The add row of the mute rules. branch is "any", "none" or "name". */
 export type Draft = {status: string; branch: string; name: string; folder: string};
-/** The tab on screen. mac picks the macOS captions; refused is the number field whose entry was not saved. */
-export type Seen = {agent: string; name: string; observers: {Agent: string; SharedFile: boolean}[]; mac?: boolean; draft?: Draft; refused?: string};
+/** The tab on screen. mac picks the macOS captions; refused is the number field whose entry was not saved;
+ *  typed holds numbers being typed, by field, drawn instead of the stored value. */
+export type Seen = {agent: string; name: string; observers: {Agent: string; SharedFile: boolean}[]; mac?: boolean; draft?: Draft; refused?: string;
+    typed?: Record<string, string>};
 
 export const emptyDraft: Draft = {status: "", branch: "any", name: "", folder: ""};
 
@@ -63,9 +65,9 @@ function caption(key: string, s: Seen) {
 
 // Label, caption, warning and override note on the left, the control on the right; every note is tied to the control.
 function field(f: Field, s: Seen) {
-    const key = esc(f.Key), label = labels[f.Key] ?? key, id = `d-${key}`, max = limits[f.Key], value = esc(String(f.Value));
-    const capped = max < Number.MAX_SAFE_INTEGER;
-    let warning = capped && Number(f.Value) > max ? `The file says ${value} seconds. Use ${max} or less.` : "";
+    const key = esc(f.Key), label = labels[f.Key] ?? key, id = `d-${key}`, max = limits[f.Key], typing = s.typed?.[f.Key];
+    const value = esc(typing ?? String(f.Value)), capped = max < Number.MAX_SAFE_INTEGER;
+    let warning = typing === undefined && capped && Number(f.Value) > max ? `The file says ${value} seconds. Use ${max} or less.` : "";
     if (s.refused === f.Key) warning = capped ? `Not saved. Use a whole number from 0 to ${max}.` : "Not saved. Use a whole number, 0 or more.";
     const notes = [
         [`c-${key}`, "small subtle", caption(f.Key, s)],
@@ -89,7 +91,8 @@ function rules(list: Rule[], d: Draft) {
             <button class="btn" data-act="rule-remove" aria-label="Remove rule: ${title}, ${where}">Remove</button></div>`;
     }).join("");
     const text = (act: string, label: string, value: string, hint = "") =>
-        `<label class="small">${label}<input type="text" data-act="${act}" value="${esc(value)}"${hint ? ` placeholder="${hint}"` : ""}></label>`;
+        // The engine matches this text exactly, so the system must not correct or capitalise it.
+        `<label class="small">${label}<input type="text" data-act="${act}" value="${esc(value)}" autocorrect="off" autocapitalize="off" spellcheck="false"${hint ? ` placeholder="${hint}"` : ""}></label>`;
     return `<h2>Mute rules</h2><p class="sub small subtle">Claude Code, Codex and Qoder only.</p><div class="group">${rows}
       <div class="frow addrule" data-key="draft">
         <label class="small">Event${menu(`data-act="d-event"`, [["", "Any"], ...events], d.status)}</label>
