@@ -3123,9 +3123,11 @@ func TestLocalNativeGroupComposesSharedCanonicalPackage(t *testing.T) {
 
 func TestDeclaredServerNameDualAccept(t *testing.T) {
 	cases := map[string]string{
+		`{"mcpServers":{"agent-chime":{"command":"./bin/probe"}}}`:                              "agent-chime",
 		`{"mcpServers":{"agent-notifications":{"command":"./bin/probe"}}}`:                      "agent-notifications",
 		`{"mcpServers":{"agent-notify":{"command":"./bin/probe"}}}`:                             "agent-notify",
 		`{"mcpServers":{"agent-notify":{"command":"a"},"agent-notifications":{"command":"b"}}}`: "agent-notifications",
+		`{"mcpServers":{"agent-notifications":{"command":"a"},"agent-chime":{"command":"b"}}}`:  "agent-chime",
 	}
 	for body, want := range cases {
 		root := t.TempDir()
@@ -3137,13 +3139,13 @@ func TestDeclaredServerNameDualAccept(t *testing.T) {
 		}
 	}
 	missing := t.TempDir()
-	if got := declaredServerName(missing); got != "agent-notifications" {
+	if got := declaredServerName(missing); got != "agent-chime" {
 		t.Fatalf("declaredServerName without mcp.json = %q", got)
 	}
 	if err := os.WriteFile(filepath.Join(missing, "mcp.json"), []byte("{"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if got := declaredServerName(missing); got != "agent-notifications" {
+	if got := declaredServerName(missing); got != "agent-chime" {
 		t.Fatalf("declaredServerName with invalid mcp.json = %q", got)
 	}
 }

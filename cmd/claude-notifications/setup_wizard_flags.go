@@ -357,7 +357,7 @@ func parseSetupWizard(args []string) (setupwizard.Request, bool, error) {
 						return req, jsonOut, e
 					}
 					if on {
-						name := "agent-notify"
+						name := "agent-chime"
 						if key == "local-skills" {
 							name = "agent-notifications"
 						}

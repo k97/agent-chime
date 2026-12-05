@@ -3,12 +3,15 @@
 package portablesetup
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/777genius/plugin-kit-ai/install/integrationctl/agentplugins/domain"
+	"github.com/777genius/plugin-kit-ai/install/integrationctl/packagesnapshot"
 
 	"github.com/777genius/agent-notifications/internal/agentnotify/portable"
 	"github.com/777genius/agent-notifications/internal/installruntime"
@@ -1124,5 +1127,42 @@ func TestRevokeAndReplaceRefuseForeignLocator(t *testing.T) {
 	}
 	if !portable.ExactCommittedBinding(snap.Ledger, old) {
 		t.Fatal("old consumer removed despite foreign locator")
+	}
+}
+
+// A projection may declare the current key or one pre-rename key; two keys
+// would run two servers.
+func TestVerifiedProjectedSelectorServerKeys(t *testing.T) {
+	for _, tc := range []struct {
+		keys []string
+		want string
+	}{
+		{[]string{"agent-chime"}, "argv invalid"},
+		{[]string{"agent-notifications"}, "argv invalid"},
+		{[]string{"agent-chime", "agent-notify"}, "more than one key"},
+		{[]string{"agent_notifications"}, "server missing"},
+	} {
+		target, err := filepath.EvalSymlinks(t.TempDir())
+		if err != nil {
+			t.Fatal(err)
+		}
+		servers := map[string]any{}
+		for _, key := range tc.keys {
+			servers[key] = map[string]any{"command": "launcher"}
+		}
+		body, _ := json.Marshal(map[string]any{"mcpServers": servers})
+		if err := os.WriteFile(filepath.Join(target, ".mcp.json"), body, 0600); err != nil {
+			t.Fatal(err)
+		}
+		digest, err := (packagesnapshot.Builder{}).Digest(testCtx(t), target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		client := domain.ClientBinding{TargetLocator: target, PhysicalArtifact: "artifact", NativeObjects: []domain.NativeObjectOwnership{{
+			Kind: "managed_package_directory", Path: target, ProtectionClass: "managed", ManagedDigest: digest, ObjectID: "package:codex:artifact"}}}
+		_, err = verifiedProjectedSelector(testCtx(t), portable.Codex, client, domain.DataReceipt{})
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Fatalf("keys %v: err=%v, want %q", tc.keys, err, tc.want)
+		}
 	}
 }

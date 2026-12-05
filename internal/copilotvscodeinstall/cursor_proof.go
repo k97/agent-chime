@@ -232,24 +232,25 @@ func verifyCursorProjection(b portable.Binding, r cursorRecord) error {
 		return ErrDenied
 	}
 	var document map[string]json.RawMessage
-	var servers map[string]struct {
+	type mcpServer struct {
 		Command, Cwd string
 		Args         []string
 		Env          map[string]string
 	}
+	var servers map[string]mcpServer
 	if read(filepath.Join(r.Binding.TargetLocator, "mcp.json"), &document) != nil || json.Unmarshal(document["mcpServers"], &servers) != nil {
 		return ErrDenied
 	}
-	server, ok := servers["agent-notifications"]
-	_, legacy := servers["agent-notify"]
-	if ok && legacy {
-		return ErrDenied
-	}
-	if !ok {
-		server, ok = servers["agent-notify"]
+	// The current key or one pre-rename key; more than one would run two servers.
+	var server mcpServer
+	declared := 0
+	for _, key := range []string{"agent-chime", "agent-notifications", "agent-notify"} {
+		if value, exists := servers[key]; exists {
+			server, declared = value, declared+1
+		}
 	}
 	name, err := b.Filename()
-	if !ok || err != nil || !reflect.DeepEqual(server.Args, []string{"portable-launch", "--locator", name}) ||
+	if declared != 1 || err != nil || !reflect.DeepEqual(server.Args, []string{"portable-launch", "--locator", name}) ||
 		server.Cwd != r.Binding.TargetLocator || server.Env["PLUGIN_ROOT"] != r.Binding.TargetLocator || server.Env["PLUGIN_DATA"] != b.DataRoot {
 		return ErrDenied
 	}

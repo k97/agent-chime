@@ -11,12 +11,12 @@ import (
 	"github.com/777genius/agent-notifications/internal/sessionquiet"
 )
 
-// QuietServer and QuietTool name the MCP entry setup writes; QuietToolName is
-// how Gemini v0.62.0 names that tool (mcp_<server>_<tool>).
+// QuietServer and QuietTool name the MCP entry setup writes. LegacyQuietServer
+// is the pre-rename name that settings written by earlier setups still use.
 const (
-	QuietServer   = "agent-notify"
-	QuietTool     = "set_session_quiet"
-	QuietToolName = "mcp_" + QuietServer + "_" + QuietTool
+	QuietServer       = "agent-chime"
+	LegacyQuietServer = "agent-notify"
+	QuietTool         = "set_session_quiet"
 )
 
 // QuietServerArgs are the arguments setup gives the MCP server command.
@@ -50,8 +50,9 @@ func DecodeAfterTool(ctx context.Context, payload []byte) (sessionID, cwd, level
 	}
 	// server_name is user chosen; the server's own arguments must match too.
 	// Gemini v0.62.0 copies args from the settings entry (coreToolHookTriggers.ts extractMcpContext).
-	if in.Event != "AfterTool" || in.ToolName != QuietToolName || in.MCP == nil || in.MCP.Server != QuietServer ||
-		in.MCP.Tool != QuietTool || !slices.Equal(in.MCP.Args, QuietServerArgs) ||
+	// The installed binary can be newer than the settings, so the old name still counts.
+	if in.Event != "AfterTool" || in.MCP == nil || (in.MCP.Server != QuietServer && in.MCP.Server != LegacyQuietServer) ||
+		in.ToolName != "mcp_"+in.MCP.Server+"_"+QuietTool || in.MCP.Tool != QuietTool || !slices.Equal(in.MCP.Args, QuietServerArgs) ||
 		in.ToolResponse == nil || (len(in.ToolResponse.Error) != 0 && string(in.ToolResponse.Error) != "null") || !validSession(in.SessionID) {
 		return "", "", "", fail
 	}

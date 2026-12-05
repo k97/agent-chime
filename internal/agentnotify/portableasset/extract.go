@@ -228,13 +228,13 @@ func VerifyLayout(root string) error {
 	if err := json.Unmarshal(mcpBody, &mcp); err != nil {
 		return fmt.Errorf("%w: mcp.json: %v", ErrInvalidLayout, err)
 	}
-	// Exactly one server key: the canonical name or the pre-rename legacy key.
-	// Registering both would run two observers for one install.
+	// Exactly one server key: the canonical name or one pre-rename legacy key.
+	// Registering two would run two observers for one install.
 	declared := 0
 	var server struct {
 		Command string `json:"command"`
 	}
-	for _, name := range []string{ServerName, legacyServerName} {
+	for _, name := range append([]string{ServerName}, legacyServerNames...) {
 		if candidate, exists := mcp.Servers[name]; exists {
 			declared++
 			server = candidate

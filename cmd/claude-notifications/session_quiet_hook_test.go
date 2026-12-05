@@ -167,7 +167,7 @@ func TestQuietMatchers(t *testing.T) {
 		groups := shipped[event]
 		require.NotEmpty(t, groups, event)
 		re := regexp.MustCompile(groups[len(groups)-1].Matcher)
-		for _, server := range []string{"agent-notifications", "agent_notifications", "plugin_agent-notify_agent-notifications"} {
+		for _, server := range []string{"agent-chime", "agent_chime", "plugin_agent-notify_agent-chime", "agent-notifications", "agent_notifications", "plugin_agent-notify_agent-notifications"} {
 			require.True(t, re.MatchString("mcp__"+server+"__"+suffix), server)
 		}
 		require.False(t, re.MatchString("mcp__other__"+suffix))
@@ -235,5 +235,22 @@ func TestQuietWindowsInstallRefreshRemove(t *testing.T) {
 			}
 			require.Equal(t, c.kept, left, "remove")
 		})
+	}
+}
+
+// Hooks and the MCP registration update separately, so the shipped and
+// Windows matchers accept the old and the new server name, and nothing else.
+func TestQuietMatchersAcceptOldAndNewServerNames(t *testing.T) {
+	for name, settings := range map[string]hookSettings{"shipped": shippedHooks(t), "windows": newWindowsHookSettings(`C:\T\claude-notifications.exe`)} {
+		for suffix, event := range map[string]string{"notify": "PreToolUse", "set_session_quiet": "PostToolUse"} {
+			groups := settings.Hooks[event]
+			re := regexp.MustCompile(groups[len(groups)-1].Matcher)
+			for _, server := range []string{"agent-chime", "agent_chime", "plugin_agent-notify_agent-chime", "agent-notifications", "agent_notifications", "plugin_agent-notify_agent-notifications"} {
+				require.True(t, re.MatchString("mcp__"+server+"__"+suffix), name+" "+server)
+			}
+			for _, tool := range []string{"mcp__agent-chime__notification_status", "mcp__agent-chimes__" + suffix, "mcp__other__" + suffix, "mcp__agent-chime__" + suffix + "_x"} {
+				require.False(t, re.MatchString(tool), name+" "+tool)
+			}
+		}
 	}
 }

@@ -18,11 +18,11 @@ import (
 const MaxBytes = 1 << 20
 
 // Server is the managed MCP server key written into client configuration.
-const Server = "agent-notifications"
+const Server = "agent-chime"
 
 // legacyServers are managed keys written by earlier releases. Apply moves such
 // an entry to Server on the next update so renamed clients keep updating.
-var legacyServers = []string{"agent_notifications"}
+var legacyServers = []string{"agent-notifications", "agent_notifications"}
 
 // KnownServerName reports whether name is a managed server key, past or present.
 func KnownServerName(name string) bool {

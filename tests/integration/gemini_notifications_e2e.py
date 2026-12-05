@@ -28,8 +28,8 @@ OWN = {"AfterAgent": "agent-notifications-gemini-after-agent",
        "Notification": "agent-notifications-gemini-notification"}
 # Chat session quiet: one more owned hook (not an observer) and one owned MCP entry.
 QUIET_EVENT, QUIET_HOOK = "AfterTool", "agent-notifications-gemini-session-quiet"
-QUIET_MATCHER = "^mcp_agent-notify_set_session_quiet$"
-QUIET_SERVER, QUIET_ARGS = "agent-notify", ["mcp-server", "--integration", "gemini"]
+QUIET_MATCHER = "^mcp_agent-chime_set_session_quiet$"
+QUIET_SERVER, QUIET_ARGS = "agent-chime", ["mcp-server", "--integration", "gemini"]
 OWNED_HOOKS = {**OWN, QUIET_EVENT: QUIET_HOOK}
 COPY = {"task_complete": "Gemini CLI completed a turn",
         "permission_request": "Gemini CLI requested tool permission"}

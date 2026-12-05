@@ -52,9 +52,9 @@ func TestPluginHooksUseExecFormWrapper(t *testing.T) {
 	expected := map[string][]group{
 		"PreToolUse": {
 			{"ExitPlanMode|AskUserQuestion", "PreToolUse"},
-			{"^mcp__.*agent[-_]notifications__notify$", "SessionQuietPre"},
+			{"^mcp__.*agent[-_](chime|notifications)__notify$", "SessionQuietPre"},
 		},
-		"PostToolUse":  {{"^mcp__.*agent[-_]notifications__set_session_quiet$", "SessionQuietPost"}},
+		"PostToolUse":  {{"^mcp__.*agent[-_](chime|notifications)__set_session_quiet$", "SessionQuietPost"}},
 		"Notification": {{"permission_prompt", "Notification"}},
 		"Stop":         {{"", "Stop"}},
 		"SubagentStop": {{"", "SubagentStop"}},

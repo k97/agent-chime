@@ -17,7 +17,7 @@
         ]
       },
       {
-        "matcher": "^mcp__.*agent[-_]notifications__notify$",
+        "matcher": "^mcp__.*agent[-_](chime|notifications)__notify$",
         "hooks": [
           {
             "type": "command",
@@ -34,7 +34,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "^mcp__.*agent[-_]notifications__set_session_quiet$",
+        "matcher": "^mcp__.*agent[-_](chime|notifications)__set_session_quiet$",
         "hooks": [
           {
             "type": "command",

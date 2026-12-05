@@ -14,9 +14,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const qoderQuietCall = `{"session_id":"S","hook_event_name":"PostToolUse","cwd":"/w","tool_name":"mcp__agent-notify__set_session_quiet",` +
+const qoderQuietCall = `{"session_id":"S","hook_event_name":"PostToolUse","cwd":"/w","tool_name":"mcp__agent-chime__set_session_quiet",` +
 	`"tool_input":{"level":"quiet"},"tool_response":{"status":"requested"},"tool_use_id":"t1",` +
-	`"mcp_context":{"server_name":"agent-notify","tool_name":"set_session_quiet"},"original_request_name":"set_session_quiet"}`
+	`"mcp_context":{"server_name":"agent-chime","tool_name":"set_session_quiet"},"original_request_name":"set_session_quiet"}`
 
 const qoderCouldNot = `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"Agent Chime could not change this session's level; tell the user it did not apply."}}`
 
@@ -87,9 +87,9 @@ func TestQoderQuietHookWritesNothingElse(t *testing.T) {
 	admitQoderQuiet(t, true)
 	alerts := qoderAlertStore(t)
 	for name, body := range map[string]string{
-		"foreign server":  strings.Replace(qoderQuietCall, `"server_name":"agent-notify"`, `"server_name":"other"`, 1),
+		"foreign server":  strings.Replace(qoderQuietCall, `"server_name":"agent-chime"`, `"server_name":"other"`, 1),
 		"foreign tool":    strings.Replace(qoderQuietCall, `"tool_name":"set_session_quiet"}`, `"tool_name":"notify"}`, 1),
-		"no mcp context":  strings.Replace(qoderQuietCall, `,"mcp_context":{"server_name":"agent-notify","tool_name":"set_session_quiet"}`, ``, 1),
+		"no mcp context":  strings.Replace(qoderQuietCall, `,"mcp_context":{"server_name":"agent-chime","tool_name":"set_session_quiet"}`, ``, 1),
 		"other event":     strings.Replace(qoderQuietCall, `"PostToolUse"`, `"PreToolUse"`, 1),
 		"no session":      strings.Replace(qoderQuietCall, `"session_id":"S",`, ``, 1),
 		"unknown session": strings.Replace(qoderQuietCall, `"session_id":"S"`, `"session_id":"unknown"`, 1),
@@ -122,4 +122,17 @@ func TestQoderQuietHookNeedsReceiptAndLease(t *testing.T) {
 	var out bytes.Buffer
 	runQoderQuietHook([]string{"--control-root", "relative", "--binding", "B"}, strings.NewReader(qoderQuietCall), &out)
 	require.JSONEq(t, qoderCouldNot, out.String())
+}
+
+// Packages built before the rename name the old server and keep calling the
+// shared engine, which may already be newer.
+func TestQoderQuietHookAcceptsOldServerName(t *testing.T) {
+	admitQoderQuiet(t, true)
+	alerts := qoderAlertStore(t)
+	root := filepath.Join(t.TempDir(), "control")
+	require.JSONEq(t, qoderCouldNot, qoderQuiet(t, root, strings.ReplaceAll(qoderQuietCall, "agent-chime", "agent-notifications")))
+	requireNoQoderLevels(t, alerts, "not a quiet server name")
+	out := qoderQuiet(t, root, strings.ReplaceAll(qoderQuietCall, "agent-chime", "agent-notify"))
+	require.JSONEq(t, `{"hookSpecificOutput":{"hookEventName":"PostToolUse","additionalContext":"Agent Chime: this session is now Quiet."}}`, out)
+	require.Equal(t, sessionquiet.Quiet, alerts.Level("qoder", "S"))
 }

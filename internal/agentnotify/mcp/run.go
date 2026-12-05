@@ -74,7 +74,7 @@ func Run(ctx context.Context, owned io.ReadWriteCloser, o Options) error {
 	}
 	c := newConnection(ctx, owned, o.Clock)
 	defer func() { _ = c.Close(); <-c.writerDone; <-c.watchDone }()
-	s := sdk.NewServer(&sdk.Implementation{Name: "agent-notifications", Version: "phase5"}, &sdk.ServerOptions{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	s := sdk.NewServer(&sdk.Implementation{Name: "agent-chime", Version: "phase5"}, &sdk.ServerOptions{Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	s.AddReceivingMiddleware(func(next sdk.MethodHandler) sdk.MethodHandler {
 		return func(ctx context.Context, method string, req sdk.Request) (result sdk.Result, err error) {
 			if method == "initialize" {

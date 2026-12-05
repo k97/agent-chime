@@ -23,12 +23,13 @@ import (
 const (
 	pluginName = "agent-notify"
 	// ServerName is the MCP server key the package declares in mcp.json.
-	ServerName = "agent-notifications"
-	// legacyServerName is the pre-rename server key; older packages declare it.
-	legacyServerName = "agent-notify"
-	maxArchiveFile   = 80 << 20
-	maxArchiveSize   = 96 << 20
+	ServerName     = "agent-chime"
+	maxArchiveFile = 80 << 20
+	maxArchiveSize = 96 << 20
 )
+
+// legacyServerNames are pre-rename server keys; older packages declare one.
+var legacyServerNames = []string{"agent-notifications", "agent-notify"}
 
 // AssetName is the stable release filename. It is not a source identity.
 func AssetName(goos, goarch string) string {

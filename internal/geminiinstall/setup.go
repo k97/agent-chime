@@ -321,7 +321,9 @@ func readSettings(path string) ([]byte, installruntime.Identity, error) {
 }
 
 // editedEntry describes our MCP entry once the user has changed it.
-var editedEntry = "mcpServers." + geminisource.QuietServer + " entry that was changed after Agent Chime wrote it"
+func editedEntry(name string) string {
+	return "mcpServers." + name + " entry that was changed after Agent Chime wrote it"
+}
 
 // planSettings applies our hooks and, when quiet, the quiet MCP entry to
 // settings bytes and returns the result with the receipts that own them. It
@@ -343,6 +345,7 @@ func planSettings(data []byte, path string, shell geminihooks.Shell, op geminiho
 	req := nativeconfig.Request{Paths: nativeconfig.Paths{JSON: path}, Codec: nativeconfig.CodecGemini, Name: geminisource.QuietServer, Server: quietServer(binary), Owned: server}
 	present, exact := false, false
 	if server != nil {
+		req.Name = server.Name // where we wrote it: earlier setups used the old name
 		if present, exact, err = kernel.Inspect(req.Paths, req.Codec, req.Name, server); err != nil {
 			return nil, nil, nil, err
 		}
@@ -357,7 +360,16 @@ func planSettings(data []byte, path string, shell geminihooks.Shell, op geminiho
 	case !quiet && server == nil:
 		return plan.Desired, plan.Receipt, nil, nil // chat quiet was never asked for
 	case present && !exact:
-		return nil, nil, nil, fmt.Errorf("%s has an %s; restore or remove it, then run setup again", path, editedEntry)
+		return nil, nil, nil, fmt.Errorf("%s has an %s; restore or remove it, then run setup again", path, editedEntry(req.Name))
+	case req.Name != geminisource.QuietServer:
+		// Move our entry to the new name: remove it if still there, then add it.
+		if present {
+			req.Action = nativeconfig.ActionRemove
+			if _, err := kernel.Apply(req); err != nil {
+				return nil, nil, nil, err
+			}
+		}
+		req.Name, req.Owned, req.Action = geminisource.QuietServer, nil, nativeconfig.ActionAdd
 	case !present:
 		// No receipt (so not inspected) or the user removed our entry; Add still
 		// refuses any entry with our name.
@@ -575,7 +587,7 @@ func remove(ctx context.Context, r Request, l installruntime.Ledger) error {
 		},
 	})
 	if err == nil && kept && r.Notice != nil {
-		r.Notice(fmt.Sprintf("%s has an %s; it was left in place. Remove it yourself if you no longer want it.", previous.SettingsPath, editedEntry))
+		r.Notice(fmt.Sprintf("%s has an %s; it was left in place. Remove it yourself if you no longer want it.", previous.SettingsPath, editedEntry(previous.Server.Name)))
 	}
 	return err
 }

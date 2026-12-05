@@ -7,6 +7,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+- The MCP server is renamed to `agent-chime`, so its tool names change too (for example `mcp__agent-chime__notify`). `setup-notifications configure` and `setup-codex` move only an unedited `agent-notifications` or `agent_notifications` entry that an earlier run of theirs wrote, and Gemini setup moves only its unedited `agent-notify` chat-quiet entry. Qoder packages built from this release declare `agent-chime`. The installer downloads the original project's releases, built before the rename, so its plugin keeps the old name. Old names stay accepted by setup and by the Gemini CLI and Qoder quiet hooks; the Claude Code quiet hooks match tool names with `agent-chime` or `agent-notifications` (hyphen or underscore), not `agent-notify`. Permission allow rules you wrote for old tool names must be added again for the new ones. After configure, `setup-codex` or Gemini setup has moved an entry, an older engine stops instead of changing it.
+
 ## [1.51.5] - 2026-11-25
 
 ### Added

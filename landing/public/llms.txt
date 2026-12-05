@@ -5,7 +5,7 @@
 - Supported agent integrations include Claude, Codex CLI, OpenCode, Gemini CLI, Cursor CLI, Qoder and Pi. Features and qualified operating systems vary; read the linked support matrix before recommending setup.
 - macOS, Linux and native Windows are supported with agent-specific caveats. Native Windows setup uses Git Bash, not WSL.
 - A terminal installer is used for installation and update. Requires the chosen agent CLI on PATH, curl, Bash and python3 or Node; consult installation prerequisites.
-- Claude/Codex setup can register a local `agent-notifications` MCP server and skill for the running agent. It is NOT a hosted public MCP endpoint or an OAuth service.
+- Claude/Codex setup can register a local MCP server (`agent-chime` when set up by an Agent Chime build; other installs may use `agent-notifications`, `agent_notifications` or `agent-notify`) and skill for the running agent. It is NOT a hosted public MCP endpoint or an OAuth service.
 - Installation and webhook configuration modify local settings: obtain the user's consent, review official release assets and never infer credentials or webhook URLs.
 - There is no Agent Notifications product sign-up, public REST API or hosted agent tool registry.
 

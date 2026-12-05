@@ -137,8 +137,16 @@ After installation:
 - **OpenCode:** restart OpenCode to load its global plugin. On Mac, explicitly grant notification permission. OpenCode bootstrap requires release v1.46.0 or newer; see [OpenCode setup, channels and limits](opencode-notifications.md).
 
 When the selected release supports the portable wizard, the installer also registers the
-`agent-notifications` MCP server and `agent-notifications` skill for the selected Claude/Codex clients. Restart each selected client
-and open a new session before checking its MCP tools. The agent can call `notify` during a
+MCP server its package declares and the `agent-notifications` skill for the selected Claude/Codex
+clients. The installer downloads the original project's releases, which are built before the
+rename, so this server keeps `agent-notifications` (or `agent-notify`), even in newer releases of
+those. `setup-notifications configure`, `setup-codex` and Gemini setup move only an unedited entry
+that an earlier run of theirs wrote; they do not rename the key inside the installer's plugin. Restart each selected client
+and open a new session before checking its MCP tools. Permission allow rules you wrote yourself
+for tool names containing `agent-notifications` or `agent_notifications` (for example
+`mcp__agent-notifications__notify`) are not renamed; add the matching `agent-chime` names yourself. After `setup-notifications configure` or
+`setup-codex` has moved an entry to `agent-chime`, or Gemini setup has moved its chat-quiet entry, an older engine does not
+accept that name and stops instead of changing it. The agent can call `notify` during a
 task, not only after a Stop hook. Check the read-only `notification_status` first:
 when `navigation.capability` is `eligible`, prefer `navigation: "required"` to keep
 the configured return to the chat, including for informational notifications.

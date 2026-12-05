@@ -7,7 +7,8 @@ Common installation and runtime issues.
 The `agent-notifications` skill is an instruction file; the `notify` and
 `notification_status` tools come from its MCP server. Some clients defer tool
 definitions until the agent searches for them. An agent must search its available
-tools for Agent Notifications, `agent_notifications`, `notification_status` or
+tools for Agent Chime, `agent_chime`, the older names `agent-notifications`, `agent_notifications` and
+`agent-notify`, `notification_status` or
 `notify` before treating an absent initial definition as a failed installation.
 MCP resources and shell `PATH` checks do not establish MCP tool availability.
 

@@ -175,6 +175,7 @@ h2 { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-sub
 .mcp > p { padding: 0 17px; }
 .mcp > p.small { margin-top: 6px; }
 .mcp code { font: 12px/20px ui-monospace, SFMono-Regular, Consolas, monospace; white-space: nowrap; }
+.mcp code.cmd { white-space: normal; overflow-wrap: anywhere; }
 .defs { margin: 0; }
 .defs > div { display: grid; grid-template-columns: 160px minmax(0, 1fr); gap: 2px 12px; padding: 6px 16px; }
 .defs > div + div { border-top: 1px solid var(--line); }

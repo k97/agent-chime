@@ -45,9 +45,13 @@ func hookSpecs(binary, root, binding string) []geminihooks.HookSpec {
 		{Event: "Notification", Name: "agent-notifications-gemini-notification", Matcher: "ToolPermission",
 			Argv: append(command(binary, root, binding), "--event", "Notification"), Timeout: 5000, Observer: true},
 		// Not an observer: its output tells the model whether the level changed.
-		{Event: "AfterTool", Name: "agent-notifications-gemini-session-quiet", Matcher: "^" + geminisource.QuietToolName + "$",
+		{Event: "AfterTool", Name: "agent-notifications-gemini-session-quiet", Matcher: quietMatcher(geminisource.QuietServer),
 			Argv: append(command(binary, root, binding), "--event", "AfterTool"), Timeout: 5000},
 	}
+}
+
+func quietMatcher(server string) string {
+	return "^mcp_" + server + "_" + geminisource.QuietTool + "$"
 }
 
 // quietServer is the MCP entry chat uses to ask for a session level. It sets no
@@ -126,8 +130,16 @@ func validReceipt(r receipt, binary, root string) bool {
 	specs := hookSpecs(binary, root, r.Binding)
 	if r.Server == nil {
 		specs = specs[:2]
-	} else if want, err := nativeconfig.DesiredReceipt(r.SettingsPath, nativeconfig.CodecGemini, geminisource.QuietServer, quietServer(binary), nativeconfig.Placeholders{}); err != nil || *r.Server != want {
-		return false
+	} else {
+		// Receipts from before the rename name the old server; setup moves them.
+		if r.Server.Name == geminisource.LegacyQuietServer {
+			specs[2].Matcher = quietMatcher(r.Server.Name)
+		} else if r.Server.Name != geminisource.QuietServer {
+			return false
+		}
+		if want, err := nativeconfig.DesiredReceipt(r.SettingsPath, nativeconfig.CodecGemini, r.Server.Name, quietServer(binary), nativeconfig.Placeholders{}); err != nil || *r.Server != want {
+			return false
+		}
 	}
 	return r.Version == 1 && filepath.IsAbs(r.SettingsPath) && filepath.Base(r.SettingsPath) == "settings.json" &&
 		r.Binding != "" && len(r.Binding) <= 128 && (r.Shell == geminihooks.Bash || r.Shell == geminihooks.PowerShell) &&

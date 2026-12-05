@@ -52,13 +52,13 @@ func newWindowsHookSettings(exePath string) hookSettings {
 					Hooks:   []hookCommand{newExecHook(exePath, "PreToolUse")},
 				},
 				{
-					Matcher: "^mcp__.*agent[-_]notifications__notify$",
+					Matcher: "^mcp__.*agent[-_](chime|notifications)__notify$",
 					Hooks:   []hookCommand{newExecHook(exePath, sessionQuietPre)},
 				},
 			},
 			"PostToolUse": {
 				{
-					Matcher: "^mcp__.*agent[-_]notifications__set_session_quiet$",
+					Matcher: "^mcp__.*agent[-_](chime|notifications)__set_session_quiet$",
 					Hooks:   []hookCommand{newExecHook(exePath, sessionQuietPost)},
 				},
 			},

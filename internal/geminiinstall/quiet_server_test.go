@@ -60,7 +60,7 @@ func quietEntry(t *testing.T, settings string) any {
 func entryIn(t *testing.T, data []byte) any {
 	t.Helper()
 	servers, _ := parseDoc(t, data)["mcpServers"].(map[string]any)
-	return servers["agent-notify"]
+	return servers["agent-chime"]
 }
 
 func installedBinary(t *testing.T, r Request) string {
@@ -86,7 +86,7 @@ func TestInstallAddsQuietServerAndHook(t *testing.T) {
 	}
 	hooks := settingsDoc(t, settings)["hooks"].(map[string]any)["AfterTool"].([]any)
 	group := hooks[0].(map[string]any)
-	if len(hooks) != 1 || group["matcher"] != "^mcp_agent-notify_set_session_quiet$" ||
+	if len(hooks) != 1 || group["matcher"] != "^mcp_agent-chime_set_session_quiet$" ||
 		!strings.Contains(group["hooks"].([]any)[0].(map[string]any)["command"].(string), "AfterTool") {
 		t.Fatalf("AfterTool hook %v", hooks)
 	}
@@ -124,10 +124,10 @@ func TestInstallAddsQuietServerAndHook(t *testing.T) {
 func TestInstallRefusesForeignQuietServer(t *testing.T) {
 	ctx, r, settings := installFixture(t)
 	r.Quiet = true
-	withSettings(t, settings, `"mcpServers":{"agent-notify":{"command":"foreign"}},`)
+	withSettings(t, settings, `"mcpServers":{"agent-chime":{"command":"foreign"}},`)
 	before, _ := os.ReadFile(settings)
 	err := Apply(ctx, r)
-	if err == nil || !strings.Contains(err.Error(), settings) || !strings.Contains(err.Error(), "mcpServers.agent-notify") {
+	if err == nil || !strings.Contains(err.Error(), settings) || !strings.Contains(err.Error(), "mcpServers.agent-chime") {
 		t.Fatalf("foreign entry not refused clearly: %v", err)
 	}
 	if after, _ := os.ReadFile(settings); !bytes.Equal(after, before) {
@@ -222,12 +222,12 @@ func TestLegacyMigrationRefusesForeignQuietServer(t *testing.T) {
 	legacyInstall(t, ctx, r, settings)
 	r.Quiet = true
 	data, _ := os.ReadFile(settings)
-	foreign := bytes.Replace(data, []byte(`"other":`), []byte(`"agent-notify":{"command":"foreign"},"other":`), 1)
+	foreign := bytes.Replace(data, []byte(`"other":`), []byte(`"agent-chime":{"command":"foreign"},"other":`), 1)
 	if err := os.WriteFile(settings, foreign, 0600); err != nil {
 		t.Fatal(err)
 	}
 	receiptBefore, _ := os.ReadFile(filepath.Join(r.ControlRoot, receiptName))
-	if err := Apply(ctx, r); err == nil || !strings.Contains(err.Error(), "mcpServers.agent-notify") {
+	if err := Apply(ctx, r); err == nil || !strings.Contains(err.Error(), "mcpServers.agent-chime") {
 		t.Fatalf("migration over a foreign entry: %v", err)
 	}
 	receiptAfter, _ := os.ReadFile(filepath.Join(r.ControlRoot, receiptName))
@@ -270,7 +270,7 @@ func TestPowerShellPlanInstallRefreshRemove(t *testing.T) {
 				t.Fatalf("refresh %v:\n%s", err, refreshed)
 			}
 			removed, _, gone, err := planSettings(installed, path, geminihooks.PowerShell, geminihooks.Remove, nil, &receipt{Owned: owned, Server: server}, binary, false)
-			if err != nil || gone != nil || bytes.Contains(removed, []byte("agent-notify\"")) || bytes.Contains(removed, []byte("agent-notifications-gemini-")) ||
+			if err != nil || gone != nil || bytes.Contains(removed, []byte("agent-chime\"")) || bytes.Contains(removed, []byte("agent-notifications-gemini-")) ||
 				!bytes.Contains(removed, []byte(`"x-unknown":{"keep":1}`)) {
 				t.Fatalf("remove %v:\n%s", err, removed)
 			}
@@ -301,19 +301,19 @@ func TestRefreshWithNewBinaryMovesQuietServer(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "settings.json")
 	installed, previous := installedPlan(t, path, oldBinary)
 	refreshed, _, server, err := planSettings(installed, path, geminihooks.Bash, geminihooks.Update, hookSpecs(newBinary, "/T/control", "b"), previous, newBinary, true)
-	want, wantErr := nativeconfig.DesiredReceipt(path, nativeconfig.CodecGemini, "agent-notify", quietServer(newBinary), nativeconfig.Placeholders{})
+	want, wantErr := nativeconfig.DesiredReceipt(path, nativeconfig.CodecGemini, "agent-chime", quietServer(newBinary), nativeconfig.Placeholders{})
 	if err != nil || wantErr != nil || server == nil || *server != want ||
 		!equalJSON(entryIn(t, refreshed), map[string]any{"command": newBinary, "args": []any{"mcp-server", "--integration", "gemini"}}) {
 		t.Fatalf("refresh %v %v:\n%s", err, wantErr, refreshed)
 	}
 }
 
-// userRemoved deletes our entry the way `gemini mcp remove agent-notify` would.
+// userRemoved deletes our entry the way `gemini mcp remove agent-chime` would.
 func userRemoved(t *testing.T, path string, installed []byte, owned *nativeconfig.Receipt) []byte {
 	t.Helper()
 	file := &memorySettings{path: path, data: installed}
 	if _, err := nativeconfig.NewWithFileIO(file).Apply(nativeconfig.Request{Action: nativeconfig.ActionRemove, Paths: nativeconfig.Paths{JSON: path},
-		Codec: nativeconfig.CodecGemini, Name: "agent-notify", Owned: owned}); err != nil {
+		Codec: nativeconfig.CodecGemini, Name: "agent-chime", Owned: owned}); err != nil {
 		t.Fatal(err)
 	}
 	return file.data
@@ -361,7 +361,7 @@ func TestUserEditedQuietServerIsLeftAlone(t *testing.T) {
 	}
 	r.Action = Update
 	err := Apply(ctx, r)
-	if err == nil || !strings.Contains(err.Error(), settings) || !strings.Contains(err.Error(), "mcpServers.agent-notify") || errors.Is(err, nativeconfig.ErrNotOwned) {
+	if err == nil || !strings.Contains(err.Error(), settings) || !strings.Contains(err.Error(), "mcpServers.agent-chime") || errors.Is(err, nativeconfig.ErrNotOwned) {
 		t.Fatalf("edited entry not refused clearly: %v", err)
 	}
 	if after, _ := os.ReadFile(settings); !bytes.Equal(after, edited) {
@@ -376,7 +376,139 @@ func TestUserEditedQuietServerIsLeftAlone(t *testing.T) {
 	if bytes.Contains(after, []byte("agent-notifications-gemini-")) || !bytes.Contains(after, []byte(`"mcp-server","--edited"`)) {
 		t.Fatalf("removal kept our hooks or touched the edited entry:\n%s", after)
 	}
-	if len(notices) != 1 || !strings.Contains(notices[0], settings) || !strings.Contains(notices[0], "mcpServers.agent-notify") {
+	if len(notices) != 1 || !strings.Contains(notices[0], settings) || !strings.Contains(notices[0], "mcpServers.agent-chime") {
 		t.Fatalf("notices %q", notices)
+	}
+}
+
+// oldNameInstall turns a fresh install into what setup wrote before the server
+// rename: the quiet entry and hook matcher name agent-notify, and so does the receipt.
+func oldNameInstall(t *testing.T, ctx context.Context, r Request, settings string) {
+	t.Helper()
+	if err := Apply(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	l, _, err := installruntime.ReadOwnership(r.ControlRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	current, _, err := readReceipt(r.ControlRoot, l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary := installedBinary(t, r)
+	specs := hookSpecs(binary, r.ControlRoot, current.Binding)
+	specs[2].Matcher = "^mcp_agent-notify_set_session_quiet$"
+	withSettings(t, settings, foreignServers)
+	original, _ := os.ReadFile(settings)
+	plan, err := geminihooks.Plan(geminihooks.Request{Settings: original, Shell: current.Shell, Operation: geminihooks.Install, Hooks: specs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := &memorySettings{path: settings, data: plan.Desired}
+	server, err := nativeconfig.NewWithFileIO(file).Apply(nativeconfig.Request{Action: nativeconfig.ActionAdd, Paths: nativeconfig.Paths{JSON: settings},
+		Codec: nativeconfig.CodecGemini, Name: "agent-notify", Server: quietServer(binary)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(settings, file.data, 0600); err != nil {
+		t.Fatal(err)
+	}
+	old, err := receiptBytes(receipt{Version: 1, SettingsPath: current.SettingsPath, Binding: current.Binding, Shell: current.Shell, Specs: specs, Owned: plan.Receipt, Server: &server})
+	if err != nil {
+		t.Fatal(err)
+	}
+	receiptPath := filepath.Join(r.ControlRoot, receiptName)
+	beforeReceipt, _ := installruntime.Fingerprint(receiptPath)
+	gen := l.Generation
+	if _, err := installruntime.Commit(ctx, installruntime.Request{ControlRoot: r.ControlRoot, RuntimeRoot: r.RuntimeRoot, Owner: "existing-installer",
+		ConsumerID: consumerID, Consumer: installruntime.Consumer{Registration: receiptPath, Commands: command(binary, r.ControlRoot, current.Binding)},
+		ExpectedGeneration: &gen, Files: []installruntime.File{{Path: receiptPath, Before: beforeReceipt, Data: old, Mode: 0600}}}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func oldEntry(t *testing.T, settings string) any {
+	t.Helper()
+	data, _ := os.ReadFile(settings)
+	servers, _ := parseDoc(t, data)["mcpServers"].(map[string]any)
+	return servers["agent-notify"]
+}
+
+// Setup over an install from before the rename moves the entry and the hook
+// matcher to agent-chime, leaving one server and foreign settings untouched.
+func TestOldServerNameMigratesOnSetup(t *testing.T) {
+	for _, action := range []Action{Install, Update} {
+		t.Run(string(action), func(t *testing.T) {
+			ctx, r, settings := installFixture(t)
+			oldNameInstall(t, ctx, r, settings)
+			if got, err := Inspect(ctx, r); err != nil || got.Status != "installed" {
+				t.Fatalf("old-name inspect %+v %v", got, err)
+			}
+			r.Action = action
+			if err := Apply(ctx, r); err != nil {
+				t.Fatal(err)
+			}
+			data, _ := os.ReadFile(settings)
+			if oldEntry(t, settings) != nil || quietEntry(t, settings) == nil || bytes.Contains(data, []byte("mcp_agent-notify_")) ||
+				!bytes.Contains(data, []byte("^mcp_agent-chime_set_session_quiet$")) || !bytes.Contains(data, []byte(`"x-unknown":{"keep":1}`)) {
+				t.Fatalf("migration:\n%s", data)
+			}
+			l, _, _ := installruntime.ReadOwnership(r.ControlRoot)
+			migrated, _, err := readReceipt(r.ControlRoot, l)
+			if err != nil || migrated.Server == nil || migrated.Server.Name != "agent-chime" || len(migrated.Owned.Groups) != 3 {
+				t.Fatalf("receipt %+v %v", migrated, err)
+			}
+		})
+	}
+}
+
+// Removing an install from before the rename removes the old entry and hooks.
+func TestOldServerNameRemove(t *testing.T) {
+	ctx, r, settings := installFixture(t)
+	oldNameInstall(t, ctx, r, settings)
+	r.Action = Remove
+	if err := Apply(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(settings)
+	if oldEntry(t, settings) != nil || quietEntry(t, settings) != nil || bytes.Contains(data, []byte("agent-notifications-gemini-")) ||
+		!bytes.Contains(data, []byte(`"x-unknown":{"keep":1}`)) {
+		t.Fatalf("old-name removal:\n%s", data)
+	}
+}
+
+// A user-edited old entry, or a foreign agent-chime entry, stops the move
+// without changing anything.
+func TestOldServerNameMigrationRefusals(t *testing.T) {
+	for name, c := range map[string]struct{ edit, wantName string }{
+		"edited old entry":    {`"mcp-server"`, "mcpServers.agent-notify"},
+		"foreign agent-chime": {`"other":`, "mcpServers.agent-chime"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, r, settings := installFixture(t)
+			oldNameInstall(t, ctx, r, settings)
+			data, _ := os.ReadFile(settings)
+			replacement := `"mcp-server","--edited"`
+			if c.edit == `"other":` {
+				replacement = `"agent-chime":{"command":"foreign"},"other":`
+			}
+			changed := bytes.Replace(data, []byte(c.edit), []byte(replacement), 1)
+			if bytes.Equal(changed, data) {
+				t.Fatal("nothing to change")
+			}
+			if err := os.WriteFile(settings, changed, 0600); err != nil {
+				t.Fatal(err)
+			}
+			receiptBefore, _ := os.ReadFile(filepath.Join(r.ControlRoot, receiptName))
+			r.Action = Update
+			if err := Apply(ctx, r); err == nil || !strings.Contains(err.Error(), c.wantName) {
+				t.Fatalf("not refused clearly: %v", err)
+			}
+			receiptAfter, _ := os.ReadFile(filepath.Join(r.ControlRoot, receiptName))
+			if after, _ := os.ReadFile(settings); !bytes.Equal(after, changed) || !bytes.Equal(receiptAfter, receiptBefore) {
+				t.Fatal("refusal changed settings or receipt")
+			}
+		})
 	}
 }

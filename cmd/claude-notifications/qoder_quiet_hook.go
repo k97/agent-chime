@@ -57,7 +57,7 @@ func runQoderQuietHook(args []string, in io.Reader, out io.Writer) {
 	}
 	d := json.NewDecoder(bytes.NewReader(raw))
 	if d.Decode(&call) != nil || d.Decode(&struct{}{}) != io.EOF || call.Event != "PostToolUse" ||
-		call.MCP == nil || call.MCP.Server != qoderpackage.QuietServer || call.MCP.Tool != qoderpackage.QuietTool {
+		call.MCP == nil || (call.MCP.Server != qoderpackage.QuietServer && call.MCP.Server != qoderpackage.LegacyQuietServer) || call.MCP.Tool != qoderpackage.QuietTool {
 		return
 	}
 	level, err := sessionquiet.ParseLevel(call.ToolInput.Level)

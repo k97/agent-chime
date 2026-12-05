@@ -495,7 +495,7 @@ func applyIntentUnits(req Request, want map[string]unitSelection) Request {
 			if !sel.mcp {
 				req.LocalConfig.MCPServers = nil
 			} else if len(req.LocalConfig.MCPServers) == 0 {
-				req.LocalConfig.MCPServers = []string{"agent-notifications"}
+				req.LocalConfig.MCPServers = []string{"agent-chime"}
 			}
 			if !sel.skills {
 				req.LocalConfig.Skills = nil

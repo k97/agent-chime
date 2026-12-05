@@ -8549,7 +8549,7 @@ func TestLocalExplicitSelectionAndIntentRetry(t *testing.T) {
 		t.Run(strconv.Itoa(bits), func(t *testing.T) {
 			cfg := &vscode.LocalConfig{ProfileSettingsPath: filepath.Join(root, "settings.json"), QualifiedTuple: vscode.QualifiedDarwinTESTTuple(), TargetShell: vscodelocalhooks.Target{Shell: vscodelocalhooks.MacOSSH}, NativeStop: bits&1 != 0}
 			if bits&2 != 0 {
-				cfg.MCPServers = []string{"agent-notifications"}
+				cfg.MCPServers = []string{"agent-chime"}
 			}
 			if bits&4 != 0 {
 				cfg.Skills = []string{"agent-notifications"}

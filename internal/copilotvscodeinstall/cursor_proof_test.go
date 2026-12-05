@@ -227,6 +227,41 @@ func TestCursorPublicProjectionBindsPortableSelector(t *testing.T) {
 	}
 }
 
+// The projection may declare the current key or one pre-rename key, never two.
+func TestCursorProjectionServerKeys(t *testing.T) {
+	base, err := installruntime.CanonicalPath(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := portable.Binding{Version: 1, Integration: portable.Cursor, InstallationID: "TEST-installation", BindingID: "TEST-binding",
+		ScopeID: "user", ScopeRoot: filepath.Join(base, "profile"), DataRoot: filepath.Join(base, "data"), ControlRoot: filepath.Join(base, "control"),
+		GlobalConfig: filepath.Join(base, "global.json"), RuntimeRoot: filepath.Join(base, "runtime"), ComponentID: "TEST-component",
+		Owner: "existing-installer", Primary: "primary"}
+	name, err := b.Filename()
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := filepath.Join(base, "target")
+	r := cursorRecord{DeclaredName: "agent-notify", Binding: domain.ClientBinding{TargetLocator: target}}
+	cursorWrite(t, filepath.Join(target, ".cursor-plugin", "plugin.json"), []byte(`{"name":"agent-notify","mcpServers":"./mcp.json"}`), 0600)
+	server, _ := json.Marshal(map[string]any{"command": filepath.Join(target, "bin", "launcher"), "cwd": target,
+		"args": []string{"portable-launch", "--locator", name}, "env": map[string]string{"PLUGIN_ROOT": target, "PLUGIN_DATA": b.DataRoot}})
+	for _, tc := range []struct {
+		keys []string
+		ok   bool
+	}{{[]string{"agent-chime"}, true}, {[]string{"agent-notify"}, true}, {[]string{"agent-chime", "agent-notifications"}, false}} {
+		servers := map[string]json.RawMessage{}
+		for _, key := range tc.keys {
+			servers[key] = server
+		}
+		body, _ := json.Marshal(map[string]any{"mcpServers": servers})
+		cursorWrite(t, filepath.Join(target, "mcp.json"), body, 0600)
+		if err := verifyCursorProjection(b, r); (err == nil) != tc.ok {
+			t.Fatalf("keys %v: err=%v, want ok=%v", tc.keys, err, tc.ok)
+		}
+	}
+}
+
 // A qualified filesystem fixture is optional only in the sense that an actual
 // unsupported Capture is *negative* evidence. Its caller logs each concrete
 // NOT_RUN boundary, never t.Skip, a fake token, or a passing positive assertion.

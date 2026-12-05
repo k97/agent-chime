@@ -499,37 +499,42 @@ func repoRoot(t *testing.T) string {
 	return filepath.Clean(filepath.Join(filepath.Dir(file), "../../.."))
 }
 
-// Historical packages declared the pre-rename server key and must keep
-// verifying; a package declaring both keys would run two observers for one
+// Historical packages declared a pre-rename server key and must keep
+// verifying; a package declaring two keys would run two observers for one
 // install and is rejected.
 func TestVerifyLayoutServerKeyRename(t *testing.T) {
-	probe := buildProbe(t)
-	build := func(t *testing.T, mcpBody string) string {
+	layout := func(t *testing.T, keys ...string) string {
 		t.Helper()
-		root := filepath.Join(t.TempDir(), "pkg")
-		got, err := Build(BuildRequest{Version: "1.43.0", GOOS: "linux", GOARCH: "amd64", Executable: probe, OutputRoot: root})
-		if err != nil {
-			t.Fatal(err)
+		root := t.TempDir()
+		servers := map[string]any{}
+		for _, key := range keys {
+			servers[key] = map[string]any{"type": "stdio", "command": "./bin/claude-notifications", "args": []string{}, "env": map[string]string{}}
 		}
-		if err := os.WriteFile(filepath.Join(got.Root, "mcp.json"), []byte(mcpBody), 0600); err != nil {
-			t.Fatal(err)
+		mcp, _ := json.Marshal(map[string]any{"mcpServers": servers})
+		for rel, body := range map[string]string{
+			"plugin.json":                         `{"name":"agent-notify","version":"1.43.0"}`,
+			"mcp.json":                            string(mcp),
+			"skills/agent-notifications/SKILL.md": "skill",
+			"bin/claude-notifications":            "binary",
+		} {
+			path := filepath.Join(root, filepath.FromSlash(rel))
+			if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
 		}
-		return got.Root
+		return root
 	}
-	server := func(key string) string {
-		return `{"mcpServers":{"` + key + `":{"type":"stdio","command":"./bin/claude-notifications","args":[],"env":{}}}}`
+	for _, key := range []string{"agent-chime", "agent-notifications", "agent-notify"} {
+		if err := VerifyLayout(layout(t, key)); err != nil {
+			t.Fatalf("%s rejected: %v", key, err)
+		}
 	}
-	if err := VerifyLayout(build(t, server("agent-notifications"))); err != nil {
-		t.Fatalf("canonical key rejected: %v", err)
-	}
-	if err := VerifyLayout(build(t, server("agent-notify"))); err != nil {
-		t.Fatalf("legacy key rejected: %v", err)
-	}
-	both := `{"mcpServers":{"agent-notifications":{"type":"stdio","command":"./bin/claude-notifications"},"agent-notify":{"type":"stdio","command":"./bin/claude-notifications"}}}`
-	if err := VerifyLayout(build(t, both)); err == nil {
-		t.Fatal("both server keys accepted")
-	}
-	if err := VerifyLayout(build(t, server("other"))); err == nil {
-		t.Fatal("unknown server key accepted")
+	for _, keys := range [][]string{{"agent-chime", "agent-notifications"}, {"agent-chime", "agent-notify"}, {"agent-notifications", "agent-notify"}, {"other"}, {}} {
+		if err := VerifyLayout(layout(t, keys...)); err == nil {
+			t.Fatalf("%v accepted", keys)
+		}
 	}
 }

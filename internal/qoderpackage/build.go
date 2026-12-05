@@ -30,13 +30,15 @@ type BuildRequest struct {
 }
 type Package struct{ Root, Archive, ArchiveSHA256, BinaryName string }
 
-// QuietServer is the MCP server managed packages ship for set_session_quiet.
+// QuietServer is the MCP server managed packages ship for set_session_quiet;
+// packages built before the rename ship LegacyQuietServer.
 // QuietMatcher follows Qoder's documented mcp__server__tool form; whether a
 // plugin's server is namespaced in that name is unconfirmed (docs/QODER.md).
 const (
-	QuietServer  = "agent-notify"
-	QuietTool    = "set_session_quiet"
-	QuietMatcher = "mcp__" + QuietServer + "__" + QuietTool
+	QuietServer       = "agent-chime"
+	LegacyQuietServer = "agent-notify"
+	QuietTool         = "set_session_quiet"
+	QuietMatcher      = "mcp__" + QuietServer + "__" + QuietTool
 )
 
 // AssetName identifies the separate native hook package, not the MCP package.
@@ -147,7 +149,7 @@ func Build(req BuildRequest) (Package, error) {
 		// hand-written one) and accepts only a bundled command, so the server runs
 		// the package's own copy; it only answers "requested" and needs no receipt.
 		jsonFiles["mcp.json"] = map[string]any{"$schema": "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json", "mcpServers": map[string]any{QuietServer: map[string]any{"type": "stdio", "command": "./bin/" + name, "args": []string{"mcp-server", "--integration", "qoder"}}}}
-		readme = "The agent-notify MCP server offers only set_session_quiet; a PostToolUse hook\napplies the level to this session.\n"
+		readme = "The agent-chime MCP server offers only set_session_quiet; a PostToolUse hook\napplies the level to this session.\n"
 	}
 	if err := os.MkdirAll(filepath.Dir(req.OutputRoot), 0700); err != nil {
 		return Package{}, err

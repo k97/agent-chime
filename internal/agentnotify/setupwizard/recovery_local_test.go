@@ -25,7 +25,7 @@ func TestLocalIntentRetryPreservesPackageSelection(t *testing.T) {
 	if runtime.GOOS == "darwin" && runtime.GOARCH != "arm64" {
 		t.Skip("Local selected delivery has no qualified Darwin Intel tuple")
 	}
-	for _, server := range []string{"agent-notifications", "agent-notify"} {
+	for _, server := range []string{"agent-chime", "agent-notifications", "agent-notify"} {
 		t.Run(server, func(t *testing.T) {
 			ctx := testCtx(t)
 			control, runtimeRoot, global, primary, generation := managedRuntime(t)

@@ -60,7 +60,7 @@ func TestInstallWithoutQuietAddsNoServer(t *testing.T) {
 	// A foreign entry with our name is none of our business without the flag.
 	for name, servers := range map[string]string{
 		"other servers":          foreignServers,
-		"foreign entry our name": `"mcpServers":{"agent-notify":{"command":"foreign"}},`,
+		"foreign entry our name": `"mcpServers":{"agent-chime":{"command":"foreign"}},`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, r, settings := installFixture(t)

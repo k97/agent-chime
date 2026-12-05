@@ -11,9 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-const geminiQuietCall = `{"session_id":"S","hook_event_name":"AfterTool","cwd":"/w","tool_name":"mcp_agent-notify_set_session_quiet",` +
+const geminiQuietCall = `{"session_id":"S","hook_event_name":"AfterTool","cwd":"/w","tool_name":"mcp_agent-chime_set_session_quiet",` +
 	`"tool_input":{"level":"quiet"},"tool_response":{"llmContent":"Requested.","returnDisplay":"Requested."},` +
-	`"mcp_context":{"server_name":"agent-notify","tool_name":"set_session_quiet","command":"/r/bin","args":["mcp-server","--integration","gemini"]}}`
+	`"mcp_context":{"server_name":"agent-chime","tool_name":"set_session_quiet","command":"/r/bin","args":["mcp-server","--integration","gemini"]}}`
 
 func geminiQuietHook(t *testing.T, root, body string) string {
 	t.Helper()
@@ -50,7 +50,7 @@ func TestGeminiQuietHookListsTheFolder(t *testing.T) {
 func TestGeminiQuietHookWritesNothingElse(t *testing.T) {
 	const couldNot = `{"hookSpecificOutput":{"hookEventName":"AfterTool","additionalContext":"Agent Chime could not change this session's level; tell the user it did not apply."}}`
 	for name, body := range map[string]string{
-		"wrong server": strings.Replace(geminiQuietCall, `"server_name":"agent-notify"`, `"server_name":"other"`, 1),
+		"wrong server": strings.Replace(geminiQuietCall, `"server_name":"agent-chime"`, `"server_name":"other"`, 1),
 		"failed tool":  strings.Replace(geminiQuietCall, `"returnDisplay":"Requested."`, `"returnDisplay":"x","error":{"message":"m"}`, 1),
 		"no session":   strings.Replace(geminiQuietCall, `"session_id":"S",`, ``, 1),
 		"not json":     `{`,

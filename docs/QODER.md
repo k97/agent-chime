@@ -141,10 +141,11 @@ Chat quiet is opt-in: a new install has it only if setup was run with
 
 With chat quiet, you can ask Qoder in chat to quiet this session (levels:
 notify, sound off, quiet, mute all). Qoder calls `set_session_quiet` on the
-plugin's `agent-notify` MCP server, which only answers `requested` and writes
+plugin's `agent-chime` MCP server, which only answers `requested` and writes
 nothing. A `PostToolUse` hook, which carries the session ID, then applies the
 level for that Qoder session and tells the model whether it changed. The hook writes only when
-`mcp_context` names the `agent-notify` server and `set_session_quiet` tool and
+`mcp_context` names the `agent-chime` server (or `agent-notify`, its name in
+packages built before the rename) and the `set_session_quiet` tool and
 the managed receipt, binding and channel consent check out; anything else
 changes nothing. No `permissions` rule is added, so Qoder still asks before
 calling the tool.
@@ -180,7 +181,7 @@ every update, so reload Qoder after setup. A session started with
 `--strict-mcp-config` does not load the server and cannot be quieted from chat.
 
 Unconfirmed until a real Qoder run: the hook matcher
-`mcp__agent-notify__set_session_quiet` (one constant, `qoderpackage.QuietMatcher`)
+`mcp__agent-chime__set_session_quiet` (one constant, `qoderpackage.QuietMatcher`)
 assumes Qoder does not namespace a plugin's MCP server name. If it does, the
 hook never fires and the model reports the request without a change. Also
 unconfirmed: that `PostToolUse.session_id` equals the `Stop` session ID.

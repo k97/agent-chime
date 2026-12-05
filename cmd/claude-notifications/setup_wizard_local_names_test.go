@@ -33,7 +33,7 @@ func TestLocalReturnedRetryPreservesExactNames(t *testing.T) {
 	}
 	settings := filepath.Join(profile, "settings.json")
 	setupCommandWrite(t, settings, `{"TEST_foreign":true}`, 0600)
-	for _, server := range []string{"agent-notifications", "agent-notify"} {
+	for _, server := range []string{"agent-chime", "agent-notifications", "agent-notify"} {
 		t.Run(server, func(t *testing.T) {
 			req, _, err := parseSetupWizard([]string{"--action", "install", "--agents", "copilot-vscode", "--scope-root", profile,
 				"--client-executable", f.command, "--local-settings", settings, "--local-mcp", "true", "--local-skills", "true",
@@ -79,7 +79,7 @@ func TestLocalExactNameFlagsKeepLegacyBooleans(t *testing.T) {
 			t.Fatal(err)
 		}
 		if enabled == "true" {
-			if !reflect.DeepEqual(req.LocalConfig.MCPServers, []string{"agent-notify"}) || !reflect.DeepEqual(req.LocalConfig.Skills, []string{"agent-notifications"}) {
+			if !reflect.DeepEqual(req.LocalConfig.MCPServers, []string{"agent-chime"}) || !reflect.DeepEqual(req.LocalConfig.Skills, []string{"agent-notifications"}) {
 				t.Fatalf("legacy boolean defaults changed: %+v", req.LocalConfig)
 			}
 		} else if len(req.LocalConfig.MCPServers) != 0 || len(req.LocalConfig.Skills) != 0 {
