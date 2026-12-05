@@ -17,8 +17,8 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 - With only OpenCode, Cursor CLI, Pi or Qoder set up, the sidebar no longer says
   "Engine: ready"; it warns and names what is set up, such as "Engine: OpenCode only".
 - Codex installed as a native Codex plugin is no longer shown as "Not installed".
-  Its sounds can be edited and are listed. Until Codex first runs the plugin and
-  downloads the engine's program, the app says so and Play and Send test stay off.
+  Its sounds can be edited and are listed. While the plugin is installed without
+  its engine, the app says it may not notify you, and Play and Send test stay off.
 - The note on the OpenCode and Cursor CLI tabs of Sounds no longer touches the
   switches below it.
 

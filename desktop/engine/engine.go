@@ -25,7 +25,7 @@ const (
 	Ready    State = "ready"     // an engine that answers the Agent Chime probe
 	NoHelper State = "no-helper" // a ready engine without bin/ClaudeNotifier.app, which macOS needs to send
 	Original State = "original"  // an engine without the probe, such as an older one
-	// A native Codex plugin whose program is not downloaded yet: its wrapper fetches it on the first hook.
+	// A native Codex plugin installed without its engine binary.
 	NotDownloaded State = "not-downloaded"
 	Absent        State = "absent" // no engine binary found
 )
@@ -35,7 +35,7 @@ var cannotSend = map[State]string{
 	NoHelper:      "Send test needs the notification helper, which isn't installed yet.",
 	Original:      "Send test needs the Agent Chime build. This agent runs an older engine.",
 	Absent:        "Send test needs the engine, which isn't installed.",
-	NotDownloaded: "Send test needs the engine's program, which Codex downloads the first time it runs the plugin.",
+	NotDownloaded: "Send test needs the engine, and the Codex plugin is installed without it.",
 }
 
 const (
@@ -268,7 +268,7 @@ func (i Install) Play(ctx context.Context, run Runner, sound string, volume floa
 		return errors.New("Play needs the engine, which isn't installed.")
 	}
 	if i.State == NotDownloaded {
-		return errors.New("Play needs the engine's program, which Codex downloads the first time it runs the plugin.")
+		return errors.New("Play needs the engine, and the Codex plugin is installed without it.")
 	}
 	if strings.TrimSpace(sound) == "" { // Clean would turn it into "."
 		return errors.New("No sound is chosen.")

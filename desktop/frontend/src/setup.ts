@@ -12,7 +12,7 @@ const states: Record<string, [build: string, text: string, label: string, ok: bo
     [State.NoHelper]: ["Agent Chime build", "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.", "Limited", false],
     [State.Original]: ["Older engine", "This engine predates Send test. Sounds can be edited and played. Send test needs the Agent Chime build.", "Limited", false],
     [State.Absent]: ["Not installed", "Sounds can be edited. Play and Send test need the engine.", "Not found", false],
-    [State.NotDownloaded]: ["Codex plugin", "The engine's program hasn't been downloaded yet; Codex downloads it the first time it runs the plugin. Sounds can be edited. Play and Send test need it.", "Limited", false],
+    [State.NotDownloaded]: ["Codex plugin", "A Codex plugin is installed without its engine, so it may not notify you.", "Limited", false],
 };
 const mac = navigator.userAgent.includes("Mac");
 let failure = "", copied = false, copyReset = 0;

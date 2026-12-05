@@ -247,7 +247,7 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
 // Why Play or Send test is off, if either is, from the state of the installs in scope.
 function limitText(installs: Install[], canPlay: boolean, canTest: boolean, observers: boolean): string {
     // An observer agent (Cursor, OpenCode) is set up, but cannot play these sounds.
-    if (!canPlay && installs.some(i => i.State === State.NotDownloaded)) return "Play and Send test need the Codex engine's program, which hasn't been downloaded yet. Codex downloads it the first time it runs the plugin. You can still edit sounds.";
+    if (!canPlay && installs.some(i => i.State === State.NotDownloaded)) return "Play and Send test need the engine, and the Codex plugin is installed without it. You can still edit sounds.";
     if (!canPlay && observers) return "Play and Send test need the Claude Code or Codex engine, which isn't installed. You can still edit sounds (see Preferences).";
     if (!canPlay) return "No engine found. You can edit sounds; Play and Send test need an engine (see Preferences).";
     if (canTest) return "";

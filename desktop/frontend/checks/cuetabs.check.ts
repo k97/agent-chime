@@ -186,20 +186,20 @@ for (const state of ["managed", "no-consent"]) {
     assert.doesNotMatch(html, /No engine found/, state);
     assert.match(html, /Play and Send test need the Claude Code or Codex engine/, state);
 }
-// A native Codex plugin whose program is not downloaded yet, with OpenCode and no Claude Code engine.
+// A native Codex plugin installed without its engine, with OpenCode and no Claude Code engine.
 Object.assign(ctx, {installs: [{Agent: "claude", State: "absent"}, {Agent: "codex", State: "not-downloaded"}], observers: [seen("opencode")]});
 {
     const line = setup.engine(ctx.installs, ctx.observers);
     assert.equal(line.ok, false);
     assert.match(line.html, /Engine: 1 ready, 1 limited$/);
     html = setup.render(ctx);
-    assert.match(html, /<strong>Codex<\/strong>(?:(?!class="agent").)*hasn't been downloaded yet(?:(?!class="agent").)*>Limited<\/span>/s);
+    assert.match(html, /<strong>Codex<\/strong>(?:(?!class="agent").)*>A Codex plugin is installed without its engine, so it may not notify you\.<(?:(?!class="agent").)*>Limited<\/span>/s);
     assert.doesNotMatch(html, /<strong>Codex<\/strong>(?:(?!class="agent").)*Not installed/s);
     pick("");
     await settle();
     html = sounds.render(ctx);
     assert.deepEqual([...html.matchAll(/name="agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "codex", "opencode"]);
-    assert.match(html, /Codex engine's program, which hasn't been downloaded yet/);
+    assert.match(html, /Play and Send test need the engine, and the Codex plugin is installed without it\./);
     assert.doesNotMatch(html, /isn't installed|No engine found/);
 }
 // Pi and Qoder are observers with sound tabs of their own.

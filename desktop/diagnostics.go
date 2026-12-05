@@ -87,7 +87,7 @@ func report(system, webview string, installs []engine.Install, observers []engin
 		case engine.NoHelper:
 			problem("the notification helper is not installed")
 		case engine.NotDownloaded:
-			problem("the engine's program hasn't been downloaded yet; Codex downloads it the first time it runs the plugin")
+			problem("the plugin is installed without its engine, so it may not notify you")
 		}
 		if versions[n] != "" {
 			engines = append(engines, "  Version: "+versions[n])

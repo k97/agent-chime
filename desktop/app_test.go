@@ -291,7 +291,7 @@ func TestSaveWithoutEngineFolder(t *testing.T) {
 	}
 }
 
-// A native Codex plugin without its program, a managed OpenCode and no Claude Code engine.
+// A native Codex plugin without its engine, a managed OpenCode and no Claude Code engine.
 func TestCodexPluginNotDownloaded(t *testing.T) {
 	home := t.TempDir()
 	testenv.Set(t, home)
@@ -335,17 +335,17 @@ func TestCodexPluginNotDownloaded(t *testing.T) {
 		if err != nil || !slices.ContainsFunc(list, func(s sounds.SoundInfo) bool { return s.Path == "${AGENT_NOTIFICATIONS_ROOT}/sounds/task-complete.mp3" }) {
 			t.Errorf("%q sound list: %v, %v", agent, list, err)
 		}
-		if err := app.Play(agent, "${AGENT_NOTIFICATIONS_ROOT}/sounds/task-complete.mp3", 1); err == nil || !strings.Contains(err.Error(), "Codex downloads") {
+		if err := app.Play(agent, "${AGENT_NOTIFICATIONS_ROOT}/sounds/task-complete.mp3", 1); err == nil || !strings.Contains(err.Error(), "installed without it") {
 			t.Errorf("%q Play = %v", agent, err)
 		}
-		if err := app.SendTest(agent, "question"); err == nil || !strings.Contains(err.Error(), "Codex downloads") {
+		if err := app.SendTest(agent, "question"); err == nil || !strings.Contains(err.Error(), "installed without it") {
 			t.Errorf("%q SendTest = %v", agent, err)
 		}
 	}
 	// The OpenCode fixture is a linux engine, so on a Mac it reads as damaged; the frontend checks cover it managed.
 	got := report("test", "web", app.installs, nil, nil, home, getenv, run)
 	for _, want := range []string{"State: not-downloaded", "Folder: ~/.codex/plugins/cache/claude-notifications-go/claude-notifications-go/1.51.6",
-		"Codex: the engine's program hasn't been downloaded yet", "Hooks: plugin enabled in config.toml", "Claude Code: engine not found"} {
+		"Codex: the plugin is installed without its engine, so it may not notify you", "Hooks: plugin enabled in config.toml", "Claude Code: engine not found"} {
 		if !strings.Contains(got, filepath.FromSlash(want)) {
 			t.Errorf("missing %q in\n%s", want, got)
 		}

@@ -405,7 +405,7 @@ func TestExecRunner(t *testing.T) {
 }
 
 // codexPlugin lays out a native Codex plugin install as Codex keeps it: version
-// folders in its plugin cache, enabled in config.toml, no engine binary yet.
+// folders in its plugin cache, enabled in config.toml, no engine binary.
 func codexPlugin(t *testing.T, codexHome string, enabled string, versions ...string) {
 	t.Helper()
 	write(t, filepath.Join(codexHome, "config.toml"), []byte(`model = "x"
@@ -434,22 +434,22 @@ func TestDiscoverCodexPlugin(t *testing.T) {
 	newest := filepath.Join(codexHome, "plugins", "cache", "claude-notifications-go", "claude-notifications-go", "1.51.6")
 	run, calls := fake("", nil)
 
-	// The plugin is there, its program is not: installed, but nothing to run.
+	// The plugin is there, its engine is not: installed, but nothing to run.
 	got := Discover("darwin", home, env(nil), run)[1]
 	if got.Root != newest || got.State != NotDownloaded || len(*calls) != 0 {
 		t.Fatalf("codex = %+v, calls %v", got, *calls)
 	}
-	if err := got.Play(context.Background(), run, "${AGENT_NOTIFICATIONS_ROOT}/sounds/task-complete.mp3", 1); err == nil || len(*calls) != 0 {
+	if err := got.Play(context.Background(), run, "${AGENT_NOTIFICATIONS_ROOT}/sounds/task-complete.mp3", 1); err == nil || !strings.Contains(err.Error(), "installed without it") || len(*calls) != 0 {
 		t.Fatalf("Play = %v, calls %v", err, *calls)
 	}
-	if err := got.SendTest(context.Background(), run, "question"); err == nil || !strings.Contains(err.Error(), "downloads") || len(*calls) != 0 {
+	if err := got.SendTest(context.Background(), run, "question"); err == nil || !strings.Contains(err.Error(), "installed without it") || len(*calls) != 0 {
 		t.Fatalf("SendTest = %v, calls %v", err, *calls)
 	}
 	if hooked, how := Registration("codex", home, env(nil)); !hooked || how != "plugin enabled in config.toml" {
 		t.Fatalf("Registration = %v, %q", hooked, how)
 	}
 
-	// With its program downloaded, the probe decides: an upstream build is Original.
+	// With its engine there, the probe decides: an upstream build is Original.
 	write(t, filepath.Join(newest, "bin", "claude-notifications"), nil)
 	if got = Discover("darwin", home, env(nil), run)[1]; got.Root != newest || got.State != Original || len(*calls) != 1 || (*calls)[0].bin != filepath.Join(newest, "bin", "claude-notifications") {
 		t.Fatalf("downloaded: %+v, calls %v", got, *calls)
