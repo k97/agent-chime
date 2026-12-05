@@ -70,6 +70,9 @@ jobs:
             echo "::error::$car is missing or has no appicon, so macOS would show the legacy icon in a border. wails3 generate icons skips the asset catalog without failing when actool is older than 26."
             exit 1
           fi
+      # Ad-hoc and with no identity, so it runs before the key is imported.
+      - name: Build the helper
+        run: bash ../swift-notifier/scripts/build-app.sh --no-register
       - name: Import the signing certificate
         env:
           CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
@@ -78,13 +81,13 @@ jobs:
           keychain="$RUNNER_TEMP/signing.keychain-db"
           password="$(openssl rand -hex 16)"
           security create-keychain -p "$password" "$keychain"
-          security set-keychain-settings -lut 21600 "$keychain" # stays unlocked through three notarization waits
+          security set-keychain-settings -lut 21600 "$keychain" # stays unlocked through three notarization waits; deleted after the last
           security unlock-keychain -p "$password" "$keychain"
           base64 --decode <<< "$CERTIFICATE_P12" > "$RUNNER_TEMP/certificate.p12"
           security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$CERTIFICATE_PASSWORD" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple: -k "$password" "$keychain" > /dev/null
           security list-keychains -d user -s "$keychain"
-          rm -f "$RUNNER_TEMP/certificate.p12" # repo-built code runs from here on
+          rm -f "$RUNNER_TEMP/certificate.p12"
       # Not build-app.sh --ci: that mode and verify-signing.sh require the original publisher's team.
       - name: Build, sign and notarize the helper
         timeout-minutes: 30 # open -W waits for a helper that never exits
@@ -94,7 +97,6 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
-          bash ../swift-notifier/scripts/build-app.sh --no-register
           helper=../swift-notifier/ClaudeNotifier.app
           sign_helper() { codesign --force --options runtime --timestamp --entitlements "../swift-notifier/$1" --sign "$SIGN_IDENTITY" "$helper"; }
           # build-app.sh's smoke check: macOS refuses to launch a helper whose entitlements it rejects.
@@ -130,6 +132,33 @@ jobs:
           ditto -c -k --keepParent --norsrc bin/agent-chime.app "$RUNNER_TEMP/notarize.zip"
           xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
           xcrun stapler staple bin/agent-chime.app
+      - name: Build the disk image
+        env:
+          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          # The disk image people download; in-app updates use the zip.
+          mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/dmg"
+          ditto bin/agent-chime.app "$RUNNER_TEMP/dmg/agent-chime.app"
+          ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
+          dmg="$RUNNER_TEMP/release/agent-chime-$VERSION-darwin-universal.dmg"
+          hdiutil create -volname "Agent Chime" -srcfolder "$RUNNER_TEMP/dmg" -format UDZO "$dmg"
+          codesign --timestamp --sign "$SIGN_IDENTITY" "$dmg"
+          xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple "$dmg"
+          # Zipped here because ditto keeps the signature; only a tag needs the update zip.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            ditto -c -k --keepParent --norsrc bin/agent-chime.app "$RUNNER_TEMP/release/agent-chime-$VERSION-darwin-universal.zip"
+          fi
+      # Repo-built code runs after this; the key must not be usable by it. always(): also after a failure.
+      - name: Remove signing material
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/certificate.p12"
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          if [ -e "$keychain" ]; then security delete-keychain "$keychain"; fi
       # Native staging, helper included, on a machine that is thrown away afterwards.
       - name: Set up Codex from the signed bundle
         env:
@@ -167,37 +196,12 @@ jobs:
           done
           # Last, so it also proves that nothing above changed the signed app.
           codesign --verify --deep --strict --verbose=2 bin/agent-chime.app
-      - name: Build the disk image
-        env:
-          SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-        run: |
-          # The disk image people download; in-app updates use the zip.
-          mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/dmg"
-          ditto bin/agent-chime.app "$RUNNER_TEMP/dmg/agent-chime.app"
-          ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
-          dmg="$RUNNER_TEMP/release/agent-chime-$VERSION-darwin-universal.dmg"
-          hdiutil create -volname "Agent Chime" -srcfolder "$RUNNER_TEMP/dmg" -format UDZO "$dmg"
-          codesign --timestamp --sign "$SIGN_IDENTITY" "$dmg"
-          xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
-          xcrun stapler staple "$dmg"
-          # Zipped here because ditto keeps the signature; only a tag needs the update zip.
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            ditto -c -k --keepParent --norsrc bin/agent-chime.app "$RUNNER_TEMP/release/agent-chime-$VERSION-darwin-universal.zip"
-          fi
       - uses: actions/upload-artifact@v7
         with:
           name: agent-chime-darwin-universal
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
           retention-days: ${{ github.ref_type == 'tag' && 1 || 7 }} # a tag's copy only feeds the release job
-      - name: Remove signing material
-        if: always()
-        run: |
-          rm -f "$RUNNER_TEMP/certificate.p12"
-          security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
 
   # The only job with a write token or the updater key, and it runs for a tag only.
   release:
