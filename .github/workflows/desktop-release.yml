@@ -60,7 +60,18 @@ jobs:
           actool="$(/usr/bin/actool --version | plutil -extract 'com\.apple\.actool\.version.short-bundle-version' raw -o - -)"
           if ! [ "${actool%%.*}" -ge 26 ] 2>/dev/null; then echo "::error::actool '$actool' cannot compile the app icon; it needs Xcode 26 or later"; exit 1; fi
           rm -f build/darwin/Assets.car # only a catalog compiled by this build may ship
-          wails3 task darwin:package:universal RELEASE=true
+          if ! wails3 task darwin:package:universal RELEASE=true; then
+            # Wails drops actool's own message when it fails. Rerun actool with Wails v3.1.0's arguments
+            # (internal/commands/icons.go) into a throwaway folder, so the log shows that message.
+            diag="$(mktemp -d "$RUNNER_TEMP/actool.XXXXXX")"
+            echo "Packaging failed. actool output for build/appicon.icon:"
+            /usr/bin/actool "$PWD/build/appicon.icon" --compile "$diag" --notices --warnings --errors \
+              --output-partial-info-plist "$diag/temp.plist" --app-icon appicon --enable-on-demand-resources NO \
+              --development-region en --target-device mac --minimum-deployment-target 26.0 --platform macosx 2>&1 ||
+              echo "actool exit status $?"
+            echo "::error::Packaging the app failed; if Wails reported an actool failure, actool's own output is above"
+            exit 1
+          fi
           if grep -rilE 'agentation|react-dom' frontend/dist; then exit 1; fi
       - name: Require the compiled app icon
         run: |
