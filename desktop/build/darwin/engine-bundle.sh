@@ -25,10 +25,18 @@ ditto "$app" "$out/bin/ClaudeNotifier.app"
 cp "$app.managed-runtime.json" "$out/bin/ClaudeNotifier.app.managed-runtime.json"
 
 # cgo is off by default when cross-compiling, and without a target it requires the build host's macOS.
+# CGO_CFLAGS and CGO_LDFLAGS replace Go's default "-O2 -g", so both repeat it.
+# Go is pinned to the release workflow's version (desktop/go.mod): newer ones require a newer macOS.
+flags="-O2 -g -mmacosx-version-min=12.0"
 for arch in arm64 amd64; do
-	GOOS=darwin GOARCH=$arch CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=12.0 \
-		CGO_CFLAGS=-mmacosx-version-min=12.0 CGO_LDFLAGS=-mmacosx-version-min=12.0 \
-		go build -trimpath -ldflags="-s -w" -o "$out/bin/claude-notifications-darwin-$arch" ./cmd/claude-notifications
+	log=$(GOTOOLCHAIN=go1.26.0 GOOS=darwin GOARCH=$arch CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=12.0 CGO_CFLAGS="$flags" CGO_LDFLAGS="$flags" \
+		go build -trimpath -ldflags="-s -w" -o "$out/bin/claude-notifications-darwin-$arch" ./cmd/claude-notifications 2>&1) ||
+		{ printf '%s\n' "$log" >&2; exit 1; }
+	[ -z "$log" ] || printf '%s\n' "$log" >&2
+	case $log in *"built for newer"*)
+		echo "engine-bundle: the $arch engine links code built for a newer macOS than 12.0, so its stated minimum is false" >&2
+		exit 1 ;;
+	esac
 done
 
 # The engine refuses a managed file over 32 MiB (internal/installruntime/path.go).
