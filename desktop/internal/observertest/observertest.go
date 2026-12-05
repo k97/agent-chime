@@ -22,22 +22,29 @@ import (
 // macOS native step runs. Without desktop it allows webhooks only.
 func OpenCode(t testing.TB, desktop bool) (controlRoot string) {
 	t.Helper()
+	_, base := setup(t)
+	controlRoot = filepath.Join(base, "control")
+	if err := OpenCodeAt(t, controlRoot, filepath.Join(base, "runtime"), desktop); err != nil {
+		t.Fatal(err)
+	}
+	return controlRoot
+}
+
+// OpenCodeAt is OpenCode into a given control and runtime root, returning the
+// installer's error.
+func OpenCodeAt(t testing.TB, controlRoot, runtimeRoot string, desktop bool) error {
+	t.Helper()
 	ctx, base := setup(t)
 	source := filepath.Join(base, "source-binary")
 	elf := make([]byte, 128)
 	copy(elf, "\x7fELF\x02\x01")
 	binary.LittleEndian.PutUint16(elf[18:20], 62) // EM_X86_64
 	write(t, source, append(elf, installruntime.WriterProtocolMarker+installruntime.OpenCodeWriterProtocolMarker...), 0o700)
-	controlRoot = filepath.Join(base, "control")
-	err := opencodeinstall.Apply(ctx, opencodeinstall.Request{
-		Action: opencodeinstall.Install, ControlRoot: controlRoot, RuntimeRoot: filepath.Join(base, "runtime"),
+	return opencodeinstall.Apply(ctx, opencodeinstall.Request{
+		Action: opencodeinstall.Install, ControlRoot: controlRoot, RuntimeRoot: runtimeRoot,
 		BinarySource: source, HomeDir: filepath.Join(base, "home"), Desktop: desktop, Webhook: !desktop,
 		GOOS: "linux", GOARCH: "amd64", Renderer: renderer{},
 	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	return controlRoot
 }
 
 type renderer struct{}
