@@ -218,7 +218,7 @@ func (a *App) Actions(agent string) (Actions, error) {
 	switch {
 	case plugin:
 		act.Reason = "A Codex plugin named claude-notifications-go is enabled. Disable it in Codex first, or you may get every notification twice."
-	// Never a downgrade, with or without our hooks: Remove keeps the engine folder.
+	// Never a downgrade, with or without our hooks: hooks removed outside the app leave the engine.
 	case installed != "" && bundled == "":
 		act.Reason = noBundle
 	case engine.Newer(installed, bundled):
