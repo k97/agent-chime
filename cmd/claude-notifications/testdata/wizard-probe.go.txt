@@ -156,7 +156,7 @@ func main() {
 	if len(os.Args) == 4 && os.Args[1] == "mcp" && os.Args[2] == "get" {
 		selector := os.Args[3]
 		server, ok := strings.CutPrefix(selector, "plugin:agent-notify:")
-		if !ok || (server != "agent-notify" && server != "agent-notifications") { os.Exit(99) }
+		if !ok || (server != "agent-chime" && server != "agent-notify" && server != "agent-notifications") { os.Exit(99) }
 		root := os.Getenv("CLAUDE_CONFIG_DIR")
 		if root == "" { os.Exit(98) }
 		paths, err := filepath.Glob(filepath.Join(root, "skills", "*", ".claude-plugin", "plugin.json"))

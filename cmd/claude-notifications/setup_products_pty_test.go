@@ -1150,12 +1150,12 @@ elif args==['plugin','list','--json']:
   manifest=json.loads(path.read_text()); name=manifest['name']
   rows.append({'id':name+'@skills-dir','version':manifest['version'],'scope':'user','enabled':True,'installPath':str(path.parent.parent)})
  print(json.dumps(rows))
-elif args==['mcp','get','plugin:agent-notify:agent-notifications']:
+elif args[:2]==['mcp','get'] and args[2:] in (['plugin:agent-notify:agent-chime'],['plugin:agent-notify:agent-notifications']):
  matches=[]
  for path in sorted((root/'skills').glob('*/.claude-plugin/plugin.json')):
   if json.loads(path.read_text()).get('name')=='agent-notify': matches.append(path.parent.parent)
  if len(matches)!=1: sys.exit(1)
- server=json.loads((matches[0]/'.mcp.json').read_text()).get('agent-notifications',{})
+ server=json.loads((matches[0]/'.mcp.json').read_text()).get(args[2].rsplit(':',1)[1],{})
  if not isinstance(server,dict) or server.get('type','stdio')!='stdio' or not isinstance(server.get('command'),str) or not server['command'].strip() or 'url' in server: sys.exit(1)
  print(args[2]+':\n  Scope: Dynamic config (from command line)\n  Status: ✔ Connected\n  Type: stdio')
 else:
