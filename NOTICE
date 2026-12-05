@@ -12,5 +12,7 @@ with a desktop app. Internal identifiers such as the Go module path, plugin ID
 and executable names are inherited from the original.
 
 Agent Chime as a whole is distributed under the same license, GPL-3.0-or-later.
-See LICENSE for the full text and internal/thirdpartynotices/THIRD_PARTY_NOTICES.txt
-for third-party components. All original copyright notices are retained.
+See COPYING for the full license text and
+internal/thirdpartynotices/THIRD_PARTY_NOTICES.txt (engine) and
+desktop/THIRD_PARTY_NOTICES.md (app) for third-party components.
+All original copyright notices are retained.

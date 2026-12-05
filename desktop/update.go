@@ -14,7 +14,9 @@ const updateFeed = "https://github.com/k97/agent-chime/releases/latest/download/
 
 // updatePublicKey is the public half of the release signing key (PEM). While it is
 // empty no build updates itself: an unsigned update is never installed.
-const updatePublicKey = ""
+const updatePublicKey = `-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEACqBstvkfBZwCwuKiKeySq3vweDtGD5yAtQ/p+H/V5H4=
+-----END PUBLIC KEY-----`
 
 // release is "yes" only in builds made for a release (-ldflags "-X main.release=yes"),
 // so a development build never replaces itself with a published one.

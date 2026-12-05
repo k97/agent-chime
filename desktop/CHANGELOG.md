@@ -1,0 +1,50 @@
+# Agent Chime changelog
+
+All notable changes to the Agent Chime desktop app are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the app follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG.md).
+
+## [Unreleased]
+
+## [0.1.0-alpha.1] - 2026-12-05
+
+First alpha of the desktop settings app, for macOS on Apple silicon and Intel.
+The declared minimum is macOS 12; older systems than the development Mac have not
+been tried. Expect rough edges.
+
+**This download is the settings app only.** It contains no notification engine and
+no macOS notifier helper, so an engine must already be installed for your coding
+agent. With the original project's engine you can edit Claude Code and Codex
+settings and play sounds. Other features, including Send test, per-session quiet
+and the newer agent screens, depend on engine changes in this repository, which
+this release does not ship.
+
+### Added
+
+- Settings for each notification event, with separate overrides for Claude Code
+  and Codex: notifications and sounds on or off, volume and titles.
+- A sound chooser with preview for each event.
+- Screens for OpenCode, Cursor CLI, Pi and Qoder setups.
+- Sessions page: set how loud each session is and the default level, and see the
+  MCP server's connection details and tools.
+- Preferences page showing the state of each engine install.
+- About page with diagnostics and **Check for updates**.
+- Send a test notification (needs an engine from this repository and the notifier
+  helper).
+
+### Known limitations
+
+- In-app updating has not been tried end to end; the next alpha is its first test.
+- Quieting a session from chat has not been tried with real agents.
+- There is no Windows or Linux download.
+
+To install, unzip the download and move **agent-chime** to Applications.
+
+Agent Chime is built on
+[agent-notifications](https://github.com/777genius/agent-notifications) by
+777genius and is licensed under GPL-3.0-or-later. Icons: Solar by 480 Design,
+CC BY 4.0.
+
+[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.1...HEAD
+[0.1.0-alpha.1]: https://github.com/k97/agent-chime/compare/8bd295d5...chime-v0.1.0-alpha.1
