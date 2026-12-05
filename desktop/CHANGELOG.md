@@ -7,6 +7,31 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] - 2026-12-05
+
+Second alpha. The app itself is unchanged from `0.1.0-alpha.1`; this release adds
+a disk image and is the first that `0.1.0-alpha.1` can update to.
+
+**This download is the settings app only.** It contains no notification engine and
+no macOS notifier helper, so an engine must already be installed for your coding
+agent. With the original project's engine you can edit Claude Code and Codex
+settings and play sounds. Other features, including Send test, per-session quiet
+and the newer agent screens, depend on engine changes in this repository, which
+this release does not ship.
+
+### Added
+
+- A signed and notarized disk image: open it and drag **agent-chime** to
+  Applications.
+
+### Known limitations
+
+- In-app updating from `0.1.0-alpha.1` has not been confirmed yet.
+- macOS 12 is the declared minimum; older systems than the development Mac have
+  not been tried.
+- Quieting a session from chat has not been tried with real agents.
+- There is no Windows or Linux download.
+
 ## [0.1.0-alpha.1] - 2026-12-05
 
 First alpha of the desktop settings app, for macOS on Apple silicon and Intel.
@@ -46,5 +71,6 @@ Agent Chime is built on
 777genius and is licensed under GPL-3.0-or-later. Icons: Solar by 480 Design,
 CC BY 4.0.
 
-[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.1...HEAD
+[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.2...HEAD
+[0.1.0-alpha.2]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.1...chime-v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/k97/agent-chime/compare/8bd295d5...chime-v0.1.0-alpha.1

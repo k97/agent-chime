@@ -1,5 +1,6 @@
-# Builds a signed, notarized macOS app for a chime-v<version> tag and puts it, with the signed
-# update manifest the app reads, on a DRAFT release. Publishing that draft ships the update.
+# Builds a signed, notarized macOS app for a chime-v<version> tag and puts it, as a disk image
+# and a zip with the signed update manifest the app reads, on a DRAFT release. Publishing that
+# draft ships the update.
 # shortcut: macOS only; add a windows-amd64 zip once the Windows app has run on a real machine.
 name: desktop release
 
@@ -66,6 +67,15 @@ jobs:
           ditto -c -k --keepParent --norsrc bin/agent-chime.app "$RUNNER_TEMP/notarize.zip"
           xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
           xcrun stapler staple bin/agent-chime.app
+          # The disk image people download; in-app updates use the zip made below.
+          mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/dmg"
+          ditto bin/agent-chime.app "$RUNNER_TEMP/dmg/agent-chime.app"
+          ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
+          dmg="$RUNNER_TEMP/release/agent-chime-${GITHUB_REF_NAME#chime-v}-darwin-universal.dmg"
+          hdiutil create -volname "Agent Chime" -srcfolder "$RUNNER_TEMP/dmg" -format UDZO "$dmg"
+          codesign --timestamp --sign "$SIGN_IDENTITY" "$dmg"
+          xcrun notarytool submit "$dmg" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple "$dmg"
       - name: Sign the update and draft the release
         env:
           UPDATER_PRIVATE_KEY: ${{ secrets.UPDATER_PRIVATE_KEY }}

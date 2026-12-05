@@ -90,4 +90,6 @@ Set up once:
 
 To ship: set the version in `version.go`, `build/config.yml`, `build/darwin/Info.plist`
 and `frontend/src/about.ts` (a test keeps them equal), then push a `chime-v<version>`
-tag. The workflow builds a draft release; publishing it ships the update.
+tag. The workflow builds a draft release with a disk image to install from and the zip
+and manifest the updater reads; publishing it ships the update. Do not mark it as a
+pre-release: the updater only sees the latest full release.
