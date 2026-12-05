@@ -200,7 +200,7 @@ func TestCodexSetUpLeavesNoBundlePath(t *testing.T) {
 	e := testEnv(t)
 	setUp(t, e)
 	paths := []string{e.Bundle, canonical(t, e.Bundle)}
-	for _, root := range []string{e.CodexHome, e.ControlRoot} {
+	for _, root := range []string{e.CodexHome, e.ControlRoot, settingsPath(t)} {
 		err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || !d.Type().IsRegular() {
 				return err
@@ -216,6 +216,26 @@ func TestCodexSetUpLeavesNoBundlePath(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestCodexSetUpReportsSettingsProblem(t *testing.T) {
+	e := testEnv(t)
+	// The engine refuses to create settings in a folder anyone can write to.
+	public := filepath.Join(t.TempDir(), "public")
+	if err := os.Mkdir(public, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(public, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(config.OverrideEnv, filepath.Join(public, "config.json"))
+	r, err := Codex(context.Background(), e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.SettingsProblem == "" || !codexsetup.HasManagedHooks(e.CodexHome) {
+		t.Fatalf("settings problem %q, hooks registered %v", r.SettingsProblem, codexsetup.HasManagedHooks(e.CodexHome))
 	}
 }
 
