@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -24,14 +25,17 @@ const (
 	Ready    State = "ready"     // an engine that answers the Agent Chime probe
 	NoHelper State = "no-helper" // a ready engine without bin/ClaudeNotifier.app, which macOS needs to send
 	Original State = "original"  // an engine without the probe, such as an older one
-	Absent   State = "absent"    // no engine binary found
+	// A native Codex plugin whose program is not downloaded yet: its wrapper fetches it on the first hook.
+	NotDownloaded State = "not-downloaded"
+	Absent        State = "absent" // no engine binary found
 )
 
 // cannotSend says, for each state but Ready, why Send test cannot run.
 var cannotSend = map[State]string{
-	NoHelper: "Send test needs the notification helper, which isn't installed yet.",
-	Original: "Send test needs the Agent Chime build. This agent runs an older engine.",
-	Absent:   "Send test needs the engine, which isn't installed.",
+	NoHelper:      "Send test needs the notification helper, which isn't installed yet.",
+	Original:      "Send test needs the Agent Chime build. This agent runs an older engine.",
+	Absent:        "Send test needs the engine, which isn't installed.",
+	NotDownloaded: "Send test needs the engine's program, which Codex downloads the first time it runs the plugin.",
 }
 
 const (
@@ -65,12 +69,50 @@ func ExecRunner(ctx context.Context, bin string, env []string, args ...string) (
 	return string(out), err
 }
 
-// Discover reports the claude and codex installs, in that order.
+// Discover reports the claude and codex installs, in that order. Codex uses the
+// engine set up in CODEX_HOME/claude-notifications-go while its binary is there,
+// and otherwise the newest version of the native Codex plugin, if any.
 func Discover(goos, home string, getenv func(string) string, run Runner) []Install {
-	return []Install{
-		locate("claude", goos, claudeRoot(home, getenv), run),
-		locate("codex", goos, filepath.Join(agentDir("codex", home, getenv), pluginName), run),
+	claude, codexHome := locate("claude", goos, claudeRoot(home, getenv), run), agentDir("codex", home, getenv)
+	codex := locate("codex", goos, filepath.Join(codexHome, pluginName), run)
+	if plugin := newestPlugin(codexHome); codex.State == Absent && plugin != "" {
+		if codex = locate("codex", goos, plugin, run); codex.State == Absent {
+			codex.State = NotDownloaded
+		}
 	}
+	return []Install{claude, codex}
+}
+
+// newestPlugin is the newest version folder of the native Codex plugin, or "".
+// shortcut: only the plugin's own marketplace is looked at; look at others if it is ever published elsewhere.
+func newestPlugin(codexHome string) string {
+	dir := filepath.Join(codexHome, "plugins", "cache", pluginName, pluginName)
+	entries, _ := os.ReadDir(dir)
+	best, bestVersion := "", []int(nil)
+	for _, e := range entries {
+		v := versionOf(e.Name())
+		if v == nil || slices.Compare(v, bestVersion) <= 0 {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(dir, e.Name(), ".codex-plugin", "plugin.json")); err == nil {
+			best, bestVersion = filepath.Join(dir, e.Name()), v
+		}
+	}
+	return best
+}
+
+// versionOf reads "1.51.6" (and the numbers before any "-suffix") as numbers; nil if it is no version.
+func versionOf(name string) []int {
+	name, _, _ = strings.Cut(name, "-")
+	var v []int
+	for _, part := range strings.Split(name, ".") {
+		n, err := strconv.Atoi(part)
+		if err != nil || n < 0 {
+			return nil
+		}
+		v = append(v, n)
+	}
+	return v
 }
 
 // agentDir is the folder an agent keeps its own configuration in.
@@ -89,6 +131,12 @@ func Registration(agent, home string, getenv func(string) string) (bool, string)
 		if codexsetup.HasManagedHooks(dir) {
 			return true, "registered in hooks.json"
 		}
+		if enabled, listed := pluginEnabled(filepath.Join(dir, "config.toml")); listed {
+			if enabled {
+				return true, "plugin enabled in config.toml"
+			}
+			return false, "plugin disabled in config.toml"
+		}
 		return false, "no engine hooks in hooks.json"
 	}
 	data, err := os.ReadFile(filepath.Join(dir, "settings.json"))
@@ -106,6 +154,33 @@ func Registration(agent, home string, getenv func(string) string) (bool, string)
 		return false, "plugin disabled in the user settings"
 	}
 	return false, "plugin not listed in the user settings"
+}
+
+// pluginEnabled reads enabled from the [plugins."claude-notifications-go@claude-notifications-go"]
+// table of Codex's config.toml; listed says the table is there.
+// shortcut: reads only that table header form and a plain "enabled = true|false" line in it, the
+// form Codex writes; use a TOML parser if this module ever depends on one.
+func pluginEnabled(path string) (enabled, listed bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, false
+	}
+	id := pluginName + "@" + pluginName
+	in := false
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			key := strings.Join(strings.Fields(strings.Trim(strings.TrimSpace(strings.SplitN(line, "#", 2)[0]), "[]")), "")
+			in = key == `plugins."`+id+`"` || key == `plugins.'`+id+`'`
+			listed = listed || in
+			continue
+		}
+		if k, v, ok := strings.Cut(line, "="); in && ok && strings.TrimSpace(k) == "enabled" {
+			v, _, _ = strings.Cut(v, "#")
+			enabled = strings.TrimSpace(v) == "true"
+		}
+	}
+	return enabled, listed
 }
 
 // Version asks the engine for its version line.
@@ -191,6 +266,9 @@ func (i Install) invoke(ctx context.Context, run Runner, args ...string) (string
 func (i Install) Play(ctx context.Context, run Runner, sound string, volume float64) error {
 	if i.State == Absent {
 		return errors.New("Play needs the engine, which isn't installed.")
+	}
+	if i.State == NotDownloaded {
+		return errors.New("Play needs the engine's program, which Codex downloads the first time it runs the plugin.")
 	}
 	if strings.TrimSpace(sound) == "" { // Clean would turn it into "."
 		return errors.New("No sound is chosen.")

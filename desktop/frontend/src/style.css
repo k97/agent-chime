@@ -170,6 +170,7 @@ h2 { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-sub
 .session .name { overflow-wrap: anywhere; }
 .session .seg { grid-column: 2 / -1; justify-self: start; flex-wrap: wrap; }
 .footnote { margin-top: 16px; }
+.intro { margin-bottom: 16px; }
 .head + .start { margin-bottom: 16px; }
 .mcp h2 { margin-top: 16px; }
 .mcp > p { padding: 0 17px; }

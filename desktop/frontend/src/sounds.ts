@@ -5,7 +5,7 @@ import type {SoundInfo} from "../bindings/github.com/777genius/agent-notificatio
 import {icon, type IconName} from "./icons";
 import {debounce} from "./debounce";
 import {esc} from "./esc";
-import {packOf} from "./paths";
+import {bundledName, packOf} from "./paths";
 import * as cues from "./cues";
 import {box, message, mustReload, reloadNotice} from "./cues";
 import {allNotes} from "./cuerows";
@@ -215,7 +215,9 @@ function options(ev: Event) {
         known ||= selected;
         groups[group] = (groups[group] ?? "") + `<option value="${esc(s.path)}" ${selected ? "selected" : ""}>${esc(name)}</option>`;
     }
-    const mine = known || ev.SoundMissing ? "" : `<optgroup label="Your files"><option value="${esc(ev.Sound)}" selected>${esc(ev.Sound.split(/[\\/]/).pop() || "None")}</option></optgroup>`;
+    // A bundled sound kept while no engine folder lists it: named, not passed off as the user's file.
+    const bundled = bundledName(ev.Sound);
+    const mine = known || ev.SoundMissing ? "" : `<optgroup label="${bundled ? "Needs the engine" : "Your files"}"><option value="${esc(ev.Sound)}" selected>${esc(bundled ?? (ev.Sound.split(/[\\/]/).pop() || "None"))}</option></optgroup>`;
     return (ev.SoundMissing ? `<option value="" selected>File missing</option>` : "")
         + Object.entries(groups).sort(([a], [b]) => Number(a === "System") - Number(b === "System"))
             .map(([g, o]) => `<optgroup label="${esc(g)}">${o}</optgroup>`).join("")
@@ -245,6 +247,7 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
 // Why Play or Send test is off, if either is, from the state of the installs in scope.
 function limitText(installs: Install[], canPlay: boolean, canTest: boolean, observers: boolean): string {
     // An observer agent (Cursor, OpenCode) is set up, but cannot play these sounds.
+    if (!canPlay && installs.some(i => i.State === State.NotDownloaded)) return "Play and Send test need the Codex engine's program, which hasn't been downloaded yet. Codex downloads it the first time it runs the plugin. You can still edit sounds.";
     if (!canPlay && observers) return "Play and Send test need the Claude Code or Codex engine, which isn't installed. You can still edit sounds (see Preferences).";
     if (!canPlay) return "No engine found. You can edit sounds; Play and Send test need an engine (see Preferences).";
     if (canTest) return "";
@@ -280,7 +283,7 @@ export function render(ctx: Ctx): string {
     if (!view) return loading;
 
     const installs = scoped(ctx);
-    const canPlay = installs.some(i => i.State !== State.Absent), canTest = installs.some(i => i.State === State.Ready);
+    const canPlay = installs.some(i => i.State !== State.Absent && i.State !== State.NotDownloaded), canTest = installs.some(i => i.State === State.Ready);
     const limit = limitText(installs, canPlay, canTest || engineless(agent), !!ctx.observers?.length); // an absent Send test is no limit
     const o = view.DesktopOverridden ?? {};
     const pending = volume?.scope === shownScope() ? volume.value : null;

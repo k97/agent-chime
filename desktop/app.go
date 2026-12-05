@@ -61,13 +61,20 @@ func (a *App) find(agent string, want func(engine.Install) bool) (engine.Install
 	return engine.Install{}, fmt.Errorf("unsupported agent %q", agent)
 }
 
-// root is the install folder the settings of agent are validated against.
+// root is the install folder the settings of agent are validated against, ""
+// when it is not on disk: Discover names the Codex folder even with no engine
+// there, and bundled sounds resolved against it would all look missing.
 func (a *App) root(agent string) (string, error) {
-	i, err := a.find(agent, func(i engine.Install) bool { return i.Root != "" })
-	if errors.Is(err, errNoEngine) {
+	i, err := a.find(agent, func(i engine.Install) bool { return isDir(i.Root) })
+	if errors.Is(err, errNoEngine) || err == nil && !isDir(i.Root) {
 		return "", nil
 	}
 	return i.Root, err
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return path != "" && err == nil && info.IsDir()
 }
 
 // screen is where the sound screen of agent works: the install folder its
@@ -138,7 +145,7 @@ func (a *App) Play(agent, sound string, volume float64) error {
 // SendTest sends a test notification; all agents use the first ready engine. When
 // it cannot run, the engine closest to ready says why.
 func (a *App) SendTest(agent, status string) error {
-	for _, state := range []engine.State{engine.Ready, engine.NoHelper, engine.Original} {
+	for _, state := range []engine.State{engine.Ready, engine.NoHelper, engine.Original, engine.NotDownloaded} {
 		i, err := a.find(agent, func(i engine.Install) bool { return i.State == state })
 		if errors.Is(err, errNoEngine) {
 			continue

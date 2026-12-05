@@ -12,6 +12,7 @@ const states: Record<string, [build: string, text: string, label: string, ok: bo
     [State.NoHelper]: ["Agent Chime build", "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.", "Limited", false],
     [State.Original]: ["Older engine", "This engine predates Send test. Sounds can be edited and played. Send test needs the Agent Chime build.", "Limited", false],
     [State.Absent]: ["Not installed", "Sounds can be edited. Play and Send test need the engine.", "Not found", false],
+    [State.NotDownloaded]: ["Codex plugin", "The engine's program hasn't been downloaded yet; Codex downloads it the first time it runs the plugin. Sounds can be edited. Play and Send test need it.", "Limited", false],
 };
 const mac = navigator.userAgent.includes("Mac");
 let failure = "", copied = false, copyReset = 0;
@@ -29,6 +30,11 @@ export function engine(installs: Install[] | null, observers: Observer[] | null)
     const present = found.length + (observers?.length ?? 0); // a registered observer is an agent set up too
     const good = found.filter(ready).length + (observers ?? []).filter(managed).length; // the same words as the rows: ready or limited
     if (!present) return {html: `${icon("danger-triangle-linear")}No engine found`, ok: false};
+    // Observers alone play no sounds from the Sounds screen, so they are named, not called ready.
+    if (!found.length) {
+        const set = observers!.map(o => (names[o.Agent] ?? o.Agent) + (managed(o) ? "" : " (limited)"));
+        return {html: `${icon("danger-triangle-linear")}Engine: ${esc(set.join(", "))} only`, ok: false};
+    }
     if (good === present) return {html: `${icon("check-circle-bold")}Engine: ready`, ok: true};
     return {html: `${icon("danger-triangle-linear")}Engine: ${good ? `${good} ready, ${present - good} limited` : "limited"}`, ok: false};
 }
