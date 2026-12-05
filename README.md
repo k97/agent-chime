@@ -12,6 +12,8 @@ they are.
 *Early alpha: [download the latest release for macOS](https://github.com/k97/agent-chime/releases/latest).
 The download is the settings app only.*
 
+<img src="docs/assets/agent-chime-sounds.png" width="800" alt="Agent Chime's Sounds screen: switches for notifications and sound, a volume slider, and a list of events such as task complete, question and permission request, each with a sound menu, a play button and an on switch.">
+
 </div>
 
 ---
