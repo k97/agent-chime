@@ -237,8 +237,18 @@ func (a *App) os() string {
 	return a.goos
 }
 
-// Actions reads files and asks the recorded engines (probe, --version) only.
+// Actions is actions for the screen: a folder under the home folder shows as ~.
 func (a *App) Actions(agent string) (Actions, error) {
+	act, err := a.actions(agent)
+	home, _ := os.UserHomeDir()
+	if rest, ok := strings.CutPrefix(act.Folder, home); home != "" && ok && (rest == "" || os.IsPathSeparator(rest[0])) {
+		act.Folder = "~" + rest
+	}
+	return act, err
+}
+
+// actions reads files and asks the recorded engines (probe, --version) only.
+func (a *App) actions(agent string) (Actions, error) {
 	if _, ok := setupAgents[agent]; !ok {
 		return Actions{}, fmt.Errorf("setting up %q is not supported yet", agent)
 	}
@@ -249,8 +259,8 @@ func (a *App) Actions(agent string) (Actions, error) {
 		act.Reason = noWindows
 		return act, nil
 	}
-	l, _, lerr := installruntime.ReadOwnership(a.controlRoot) // unreadable: the engine says why when it runs
-	if originalHere(l, lerr, home, a.os(), runtime.GOARCH, a.runner()) {
+	l, pending, lerr := installruntime.ReadOwnership(a.controlRoot) // unreadable: the engine says why when it runs
+	if originalHere(l, pending, lerr, home, a.os(), runtime.GOARCH, a.runner()) {
 		act.Other, act.Reason = true, otherInstall
 		return act, nil
 	}
@@ -279,10 +289,7 @@ func (a *App) Actions(agent string) (Actions, error) {
 func codexActions(act *Actions, bundle string) {
 	act.Remove = codexsetup.HasManagedHooks(act.Folder)
 	installed, bundled := engine.PluginVersion(filepath.Join(act.Folder, codexsetup.InstallDirName)), engine.PluginVersion(bundle)
-	plugin, _ := engine.PluginEnabled(filepath.Join(act.Folder, "config.toml"))
-	switch {
-	case plugin:
-		act.Reason = "A Codex plugin named claude-notifications-go is enabled. Disable it in Codex first, or you may get every notification twice."
+	switch { // an enabled Codex plugin is the original's: originalHere decided before
 	// Never a downgrade, with or without our hooks: hooks removed outside the app leave the engine.
 	case bundled == "":
 		act.Reason = noBundle
@@ -301,7 +308,7 @@ func codexActions(act *Actions, bundle string) {
 func (a *App) SetUp(agent string) (SetupResult, error) {
 	a.setupMu.Lock()
 	defer a.setupMu.Unlock()
-	act, err := a.Actions(agent) // again: the screen can be stale
+	act, err := a.actions(agent) // again: the screen can be stale
 	if err != nil {
 		return SetupResult{}, err
 	}
@@ -391,7 +398,7 @@ func plainWarnings(in []string) []string {
 func (a *App) Remove(agent string) (SetupResult, error) {
 	a.setupMu.Lock()
 	defer a.setupMu.Unlock()
-	act, err := a.Actions(agent)
+	act, err := a.actions(agent)
 	if err != nil {
 		return SetupResult{}, err
 	}

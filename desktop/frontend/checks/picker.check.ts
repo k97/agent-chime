@@ -234,11 +234,13 @@ html = render(ctx, {first: false});
 assert.ok(rowOf(html, "opencode").includes('<span class="note bad">OpenCode was not removed. opencode failed</span>'));
 assert.ok(!html.includes("codex is removed."), "only the latest result shows");
 
-// 9. A row whose folder was not found says where the app looked, home as ~, escaped.
-await reset({codex: act({Found: false, Folder: "/Users/someone/.codex"}), opencode: act({Found: false, Folder: "/opt/<b>oc"}), gemini: act({Folder: "/home/someone/.gemini"})});
+// 9. A row whose folder was not found says where the app looked, as Go gives it (home already ~), escaped.
+await reset({codex: act({Found: false, Folder: "~/.codex"}), opencode: act({Found: false, Folder: "/opt/<b>oc"}), gemini: act({Folder: "/home/someone/.gemini"})});
 html = render(ctx, {first: true});
 assert.ok(rowOf(html, "codex").includes('<span class="small subtle">Looked in ~/.codex</span>'));
 assert.ok(rowOf(html, "opencode").includes("Looked in /opt/&lt;b&gt;oc") && !html.includes("<b>"));
+await reset({codex: act({Found: false, Folder: "/Users/someone-else/.codex"}), opencode: act(), gemini: act()});
+assert.ok(rowOf(render(ctx, {first: true}), "codex").includes("Looked in /Users/someone-else/.codex"), "another user's folder is never shortened here");
 assert.ok(!rowOf(html, "gemini").includes("Looked in"), "found rows do not say it");
 await reset({codex: act({Found: false, Other: true, SetUp: "", Reason: other}), opencode: act({Found: false, SetUp: "", Reason: noBundle}), gemini: act()});
 html = render(ctx, {first: true});

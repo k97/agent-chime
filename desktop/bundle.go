@@ -60,16 +60,19 @@ func ask(run engine.Runner, bin string, args ...string) (string, error) {
 
 // originalHere is the one place that decides whether the original
 // installation is here, which Agent Chime then leaves alone for every agent.
-// Files first, so a hit runs nothing: the original's Claude Code plugin; or
-// Agent Chime's Codex hook commands with no Codex entry in a readable record,
-// which only the original's releases 1.42.0 to 1.43.1 leave (they wrote none;
-// Agent Chime writes the hooks and the entry in one transaction). Then the record.
-func originalHere(l installruntime.Ledger, readErr error, home, goos, goarch string, run engine.Runner) bool {
-	if engine.ClaudePluginInstalled(home, os.Getenv) {
+// Files first, so a hit runs nothing: the original's Claude Code plugin; its
+// Codex plugin enabled in Codex; or Agent Chime's Codex hook commands with no
+// Codex entry in a readable record, which only the original's releases 1.42.0
+// to 1.43.1 leave (they wrote none; Agent Chime writes both in one transaction,
+// so not while one is pending: an interrupted setup of ours must stay
+// repairable). Then the record.
+func originalHere(l installruntime.Ledger, pending bool, readErr error, home, goos, goarch string, run engine.Runner) bool {
+	codexHome := engine.AgentDir("codex", home, os.Getenv)
+	if plugin, _ := engine.PluginEnabled(filepath.Join(codexHome, "config.toml")); plugin || engine.ClaudePluginInstalled(home, os.Getenv) {
 		return true
 	}
 	codexRecorded := slices.ContainsFunc(slices.Collect(maps.Keys(l.Consumers)), func(id string) bool { return strings.HasPrefix(id, "codex:") })
-	if readErr == nil && !codexRecorded && codexsetup.HasManagedHooks(engine.AgentDir("codex", home, os.Getenv)) {
+	if readErr == nil && !pending && !codexRecorded && codexsetup.HasManagedHooks(codexHome) {
 		return true
 	}
 	return originalInstalled(l, goos, goarch, run)

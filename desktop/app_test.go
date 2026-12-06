@@ -426,7 +426,8 @@ func breakBundleVersion(t *testing.T, bundle string) {
 	}
 }
 
-const pluginReason = "A Codex plugin named claude-notifications-go is enabled. Disable it in Codex first, or you may get every notification twice."
+// onScreen is dir as Actions shows it: under the (temporary) home folder, as ~.
+func onScreen(dir string) string { return "~" + strings.TrimPrefix(dir, os.Getenv("HOME")) }
 
 func TestActions(t *testing.T) {
 	for name, tc := range map[string]struct {
@@ -472,16 +473,28 @@ func TestActions(t *testing.T) {
 				t.Fatal(err)
 			}
 		}, Actions{Other: true, Reason: otherReason}},
-		"plugin enabled, no hooks": {func(t *testing.T, _ *App, codexHome, _ string) { codexrecord.Plugin(t, codexHome, true) }, Actions{Reason: pluginReason}},
+		// The original installed as a Codex plugin: it is left alone, even next to our hooks.
+		"plugin enabled, no hooks": {func(t *testing.T, _ *App, codexHome, _ string) { codexrecord.Plugin(t, codexHome, true) }, Actions{Other: true, Reason: otherReason}},
 		"plugin enabled and our hooks": {func(t *testing.T, app *App, codexHome, _ string) {
 			mustSetUp(t, app)
 			codexrecord.Plugin(t, codexHome, true)
-		}, Actions{Remove: true, Reason: pluginReason}},
+		}, Actions{Other: true, Reason: otherReason}},
+		// Our setup cut off between publishing hooks.json and writing the record: repair stays open.
+		"our hooks, record without Codex, transaction pending": {func(t *testing.T, app *App, codexHome, _ string) {
+			app.controlRoot = observertest.OpenCode(t, false)
+			data, err := codexsetup.RenderHooksJSON(filepath.Join(codexHome, codexsetup.InstallDirName))
+			if err == nil {
+				err = errors.Join(os.WriteFile(filepath.Join(codexHome, "hooks.json"), data, 0o600), os.WriteFile(filepath.Join(app.controlRoot, "transaction.json"), []byte("{}"), 0o600))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}, Actions{SetUp: "repair", Remove: true}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			app, codexHome, bundle := setupApp(t)
 			tc.before(t, app, codexHome, bundle)
-			tc.want.Folder, tc.want.Found = codexHome, true
+			tc.want.Folder, tc.want.Found = onScreen(codexHome), true
 			if got, err := app.Actions("codex"); err != nil || got != tc.want {
 				t.Fatalf("Actions = %+v, %v\nwant %+v", got, err, tc.want)
 			}
@@ -506,7 +519,7 @@ func TestRemove(t *testing.T) {
 	if _, err := app.Remove("codex"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := app.Actions("codex"); err != nil || got != (Actions{SetUp: "setup", Folder: codexHome, Found: true}) {
+	if got, err := app.Actions("codex"); err != nil || got != (Actions{SetUp: "setup", Folder: onScreen(codexHome), Found: true}) {
 		t.Fatalf("Actions after Remove = %+v, %v", got, err)
 	}
 	if _, err := app.Remove("claude"); err == nil {
@@ -517,7 +530,7 @@ func TestRemove(t *testing.T) {
 func TestSetUpBlockedByPlugin(t *testing.T) {
 	app, codexHome, _ := setupApp(t)
 	codexrecord.Plugin(t, codexHome, true)
-	if _, err := app.SetUp("codex"); err == nil || err.Error() != pluginReason {
+	if _, err := app.SetUp("codex"); err == nil || err.Error() != otherReason {
 		t.Fatalf("SetUp = %v", err)
 	}
 	if _, err := os.Lstat(filepath.Join(codexHome, "hooks.json")); !errors.Is(err, os.ErrNotExist) {
@@ -772,6 +785,7 @@ func openCodeGemini(t *testing.T) (opencode, gemini string) {
 
 func wantActions(t *testing.T, app *App, agent string, want Actions) {
 	t.Helper()
+	want.Folder = onScreen(want.Folder)
 	if got, err := app.Actions(agent); err != nil || got != want {
 		t.Fatalf("Actions(%s) = %+v, %v\nwant %+v", agent, got, err, want)
 	}
@@ -839,6 +853,7 @@ func TestActionsOriginalFromFiles(t *testing.T) {
 			hooks(t, app, codexHome)
 			app.controlRoot = observertest.OpenCode(t, false)
 		}, true},
+		"Codex plugin enabled": {func(t *testing.T, _ *App, codexHome string) { codexrecord.Plugin(t, codexHome, true) }, true},
 		"Codex hooks, record unreadable": {func(t *testing.T, app *App, codexHome string) {
 			hooks(t, app, codexHome)
 			if err := errors.Join(os.MkdirAll(app.controlRoot, 0o700), os.WriteFile(filepath.Join(app.controlRoot, "ownership.json"), []byte("{"), 0o600)); err != nil {
@@ -881,6 +896,29 @@ func TestActionsOriginalFromFiles(t *testing.T) {
 				t.Fatalf("ran %q", calls)
 			}
 		})
+	}
+}
+
+// The screen shows the folder under the user's home as ~, any other as it is;
+// setup still gets the real folder (mustSetUp in TestActions).
+func TestActionsFolderShowsHome(t *testing.T) {
+	app, _, _ := setupApp(t)
+	openCodeGemini(t)
+	for codexHome, want := range map[string]string{
+		filepath.Join(os.Getenv("HOME"), ".codex"): filepath.Join("~", ".codex"),
+		os.Getenv("HOME") + "-other":               os.Getenv("HOME") + "-other",
+		filepath.Join(t.TempDir(), "codex"):        "",
+	} {
+		t.Setenv("CODEX_HOME", codexHome)
+		if want == "" {
+			want = codexHome
+		}
+		if got, err := app.Actions("codex"); err != nil || got.Folder != want {
+			t.Errorf("CODEX_HOME %s: Folder %q, %v; want %q", codexHome, got.Folder, err, want)
+		}
+	}
+	if got, _ := app.Actions("gemini"); got.Folder != filepath.Join("~", ".gemini") {
+		t.Errorf("gemini Folder %q", got.Folder)
 	}
 }
 

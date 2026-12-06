@@ -59,7 +59,7 @@ function row(id: string, name: string, logo: IconName, first: boolean): string {
     }
     const a = found(id), locked = phase !== "ready";
     const notice = a && tickable(a) && a.Notice ? `<span class="small subtle">${esc(a.Notice)}</span>` : "";
-    const looked = a && stateLine(id) === notFound ? `<span class="small subtle">Looked in ${esc(a.Folder.replace(/^\/(?:Users|home)\/[^/]+/, "~"))}</span>` : "";
+    const looked = a && stateLine(id) === notFound ? `<span class="small subtle">Looked in ${esc(a.Folder)}</span>` : "";
     const result = done ? `<span class="note${done.kind === "bad" ? " bad" : ""}">${esc(done.text)}</span>` : ""; // a Remove's, until the next run
     const running = phase === "running" && (acting ? acting === id : ticked(id));
     const remove = !first && a?.Remove && !a.Other
