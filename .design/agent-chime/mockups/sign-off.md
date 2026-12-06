@@ -34,7 +34,7 @@ Is this the Delivery page to build?
 Recommended: Yes, build it like this
 :::
 
-**Answered by the owner on 2026-12-05 (Plannotator):**
+**Answered by the owner on 2026-12-05 (owner's answer):**
 
 - Is this the Delivery page to build? "Yes, build it like this".
 - The webhook events: "Fold the events under a "Choose events" line that opens on click".

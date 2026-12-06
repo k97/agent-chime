@@ -2,18 +2,20 @@
 
 Agent Chime (a working name) is a desktop settings app for the notification
 engine in this repository, covering Claude Code and Codex. It edits the
-engine's notification settings, previews sounds, sends a test notification and
-shows the state of each engine install. OpenCode and Cursor CLI, when set up,
-get their own tabs of switches; they play only the system sound. With only
-those two set up, the All tab still edits sounds, but Play and Send test need
-a Claude Code or Codex engine.
+engine's notification settings (Sounds, and Delivery for when and where they
+are sent), previews sounds, sends a test notification and shows the state of
+each engine install. OpenCode, Cursor CLI and Gemini CLI, when set up, get
+their own tabs of switches; they play only the system sound. With only those
+set up, the All tab still edits sounds, but Play and Send test need a Claude
+Code or Codex engine.
 
 Some settings have no control in the app and are changed in the settings file:
 notification templates, webhook headers and payload fields, terminal settings,
 and any other setting not shown on Sounds, Delivery or Sessions.
-**Preferences > Settings file > Open** opens the file in your text editor, and
-so does **Open settings file** on Delivery. The app never writes to it for you
-there, and never creates it: until Sounds has been opened once, there is none.
+**Preferences > Settings file > Open** opens the file in a text editor (on
+Linux, the default app for JSON files), and so does **Open settings file** on
+Delivery. Opening changes nothing and never creates the file: Sounds or
+Delivery creates it the first time it is opened, and until then there is none.
 
 ## Prerequisites
 
