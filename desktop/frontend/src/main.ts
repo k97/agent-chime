@@ -7,6 +7,7 @@ import * as sounds from "./sounds";
 import * as sessions from "./sessions";
 import * as delivery from "./delivery";
 import * as setup from "./setup";
+import * as picker from "./picker";
 import * as about from "./about";
 
 // Shared with the views, which never import this module (only its type).
@@ -19,6 +20,7 @@ export interface Ctx {
     render(): void;
     check(): void;
     remember(key: string, value?: string): string | null;
+    first: boolean; // the first-launch picker shows in place of the app
     focus?: string; // a selector the next render focuses, for a control the user acted on that goes away
 }
 
@@ -35,6 +37,7 @@ const ctx: Ctx = {
     observers: null,
     observersError: "",
     path: "",
+    first: false,
     render,
     check,
     remember(key, value) { // remembered between runs; storage can be unavailable
@@ -129,11 +132,12 @@ function render() {
     ctx.focus = undefined;
     replacing = true; // Chromium fires focusout on the removed field; that is not the user leaving it
     try {
-        main.innerHTML = views[current].render(ctx);
+        main.innerHTML = ctx.first ? picker.render(ctx, {first: true}) : views[current].render(ctx);
     } finally {
         replacing = false;
     }
-    if (current === "delivery") delivery.rendered(main); // before focus returns, so the caret lands in the text put back
+    document.body.classList.toggle("first", ctx.first);
+    if (current === "delivery" && !ctx.first) delivery.rendered(main); // before focus returns, so the caret lands in the text put back
     nav.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.dataset.view === current ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
     nav.querySelector("#engine-line")!.innerHTML = setup.engine(ctx.installs, ctx.observers).html;
     if (!inMain) return;
@@ -143,6 +147,7 @@ function render() {
     if (caret && next instanceof HTMLInputElement) next.setSelectionRange(caret[0], caret[1]); // keep typing where it was
 }
 
+let decided = false;
 async function check() {
     ctx.checking = true;
     render();
@@ -152,7 +157,12 @@ async function check() {
     ctx.observersError = observers.status === "fulfilled" ? "" : String(observers.reason?.message ?? observers.reason);
     ctx.checking = false;
     sounds.refresh(ctx);
-    setup.refresh(ctx);
+    const agents = picker.load(ctx); // the first one decides the first-launch screen, before the launch screen goes
+    if (!decided) {
+        decided = true;
+        await agents;
+        ctx.first = picker.needsFirst(ctx);
+    }
     if (current === "delivery") delivery.open(ctx);
     render();
 }
@@ -178,7 +188,7 @@ nav.addEventListener("click", e => {
 });
 main.addEventListener("click", e => {
     const b = (e.target as Element).closest("button");
-    if (b && !b.disabled) views[current].click(ctx, b);
+    if (b && !b.disabled) (ctx.first ? picker : views[current]).click(ctx, b);
 });
 // Pressing a switch marked data-hold-focus leaves the field being typed in, so that field's text goes with the switch
 // in one save, and no save redraws the switch between the press and the release.
@@ -187,7 +197,7 @@ main.addEventListener("mousedown", e => (e.target as Element).closest("[data-hol
 // Not the Enter that confirms an IME candidate (WebKit reports it as keyCode 229).
 const enter = (e: Event) => e instanceof KeyboardEvent && e.key === "Enter" && !e.isComposing && e.keyCode !== 229;
 for (const type of ["change", "input", "focusout", "keydown"]) main.addEventListener(type, e => {
-    if (!replacing && (type !== "keydown" || enter(e))) views[current].change(ctx, e.target as HTMLInputElement, type);
+    if (!replacing && (type !== "keydown" || enter(e))) (ctx.first ? picker : views[current]).change(ctx, e.target as HTMLInputElement, type);
 });
 
 // Best effort only: Wails closes the window without waiting for the page (see sounds.recover).

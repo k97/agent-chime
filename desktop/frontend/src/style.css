@@ -204,6 +204,22 @@ h2 + .sub { margin: 0 0 8px; }
 .defs dd { margin: 0; }
 .say li { padding: 6px 16px; }
 
+/* Agent picker: first launch has no sidebar. */
+body.first { grid-template-columns: 1fr; }
+body.first nav { display: none; }
+.pickwrap { max-width: 520px; margin: 0 auto; }
+.pickhead { display: grid; justify-items: center; gap: 8px; text-align: center; margin-bottom: 20px; }
+.pick { justify-content: flex-start; flex-wrap: nowrap; }
+.pickl { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; cursor: pointer; }
+.pickl > span:not(.lead) { display: grid; min-width: 0; }
+.pickl:has(:disabled) { cursor: default; }
+.pickl input[type="checkbox"] { width: 18px; height: 18px; margin: 1px; flex: none; }
+.lead { display: grid; place-items: center; width: 20px; flex: none; }
+.lead.ok { color: var(--ok-text); } .lead.info { color: var(--primary-on-surface); } .lead.bad { color: var(--alert-text); }
+.pick.soon { opacity: .55; }
+.pick progress { width: 80px; accent-color: var(--primary); }
+.pkbtns { display: flex; justify-content: flex-end; gap: 8px; margin: 16px 0 24px; }
+.after { margin-top: 8px; }
 @media (max-width: 720px) {
   body { grid-template-columns: var(--rail) 1fr; }
   nav .label, .foot, nav .side { display: none; }

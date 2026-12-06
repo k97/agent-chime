@@ -34,6 +34,7 @@ registerHooks({
             export const ObserverState = {ObserverManaged: "managed"};`);
         if (specifier === "@wailsio/runtime") return data("export const Window = {}, Browser = {}, Clipboard = {};");
         if (specifier === "./style.css") return data("");
+        if (specifier.endsWith(".svg")) return data("export default '';");
         if (specifier === "./about") return data("export const repo = '', version = '', render = () => '', click = () => {}, change = () => {};");
         // The other views are not under test; setup is real, because its engine line is where a failed load shows.
         if (/^\.\/(sounds|sessions|delivery)$/.test(specifier)) return data(`export {esc} from "${new URL("src/esc.ts", frontend)}";
@@ -73,10 +74,11 @@ Object.assign(globalThis, {
 });
 Object.defineProperty(globalThis, "navigator", {value: {userAgent: "Linux"}, configurable: true});
 
+const set = {SetUp: "repair", Remove: true, Reason: "", Folder: "", Notice: "", Found: true, Other: false}; // already set up: no first-launch screen
 // Each load answers when the check says so.
 const later = <T>() => { let ok!: (v: T) => void, no!: (e: Error) => void; const p = new Promise<T>((a, b) => { ok = a; no = b; }); return {p, ok, no}; };
 const installs = later<unknown[]>(), observers = later<unknown[]>();
-(globalThis as any).fakeApp = {Installs: () => installs.p, Observers: () => observers.p, Actions: () => new Promise(() => {})};
+(globalThis as any).fakeApp = {Installs: () => installs.p, Observers: () => observers.p, Actions: async () => set};
 const settle = () => new Promise(done => setImmediate(done)); // real timers: the fake setTimeout above never fires
 
 await import("../src/main.ts");
@@ -95,7 +97,7 @@ assert.deepEqual(timers.map(t => [t[0], t[2]]), [["interval", 5000]]);
 
 // 4. A first load that works takes it away too: run main.ts again from a clean module cache.
 const ok = later<unknown[]>(), obs = later<unknown[]>(), screen2 = new Fake();
-(globalThis as any).fakeApp = {Installs: () => ok.p, Observers: () => obs.p, Actions: () => new Promise(() => {})};
+(globalThis as any).fakeApp = {Installs: () => ok.p, Observers: () => obs.p, Actions: async () => set};
 (globalThis as any).document.getElementById = () => screen2;
 await import("../src/main.ts?again");
 await settle();
@@ -111,7 +113,7 @@ const inline = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
 assert.ok(inline, "index.html has no inline script before the module");
 assert.ok(html.indexOf("<script>") < html.indexOf('<script type="module"'), "it must run before the module");
 const fire = (type: string) => [...(listeners[type] ?? [])].forEach(f => f());
-const pending = () => ({Installs: () => new Promise(() => {}), Observers: () => new Promise(() => {}), Actions: () => new Promise(() => {})});
+const pending = () => ({Installs: () => new Promise(() => {}), Observers: () => new Promise(() => {}), Actions: async () => set});
 (globalThis as any).fakeApp = pending();
 for (const type of ["error", "unhandledrejection"]) {
     const s = new Fake();
@@ -133,5 +135,23 @@ await assert.rejects(import("../src/main.ts?throws"), /draw failed/);
 assert.equal(stuck.removed, false, "main.ts never reached its own removal");
 fire("error");
 assert.equal(stuck.removed, true, "a throw at start takes the screen away");
+
+// 6. First launch: nothing set up and not answered before. The picker is decided before the launch screen goes.
+for (const [name, stored, remove, first] of [["fresh", null, false, true], ["answered", "1", false, false], ["set up already", null, true, false]] as const) {
+    const answer = later<unknown>(), s = new Fake();
+    (globalThis as any).fakeApp = {Installs: async () => [], Observers: async () => [], Actions: () => answer.p};
+    (globalThis as any).document.getElementById = () => s;
+    (globalThis as any).localStorage = {getItem: (k: string) => k === "picker-done" ? stored : null, setItem() {}};
+    main.innerHTML = "";
+    (globalThis as any).document.body.classes.clear();
+    await import(`../src/main.ts?first-${name}`);
+    await settle();
+    assert.equal(s.removed, false, `${name}: the screen waits for the agents`);
+    answer.ok({SetUp: "setup", Remove: remove, Reason: "", Folder: "", Notice: "", Found: true, Other: false});
+    await settle();
+    assert.equal(s.removed, true, name);
+    assert.equal(main.innerHTML.includes("Choose your agents"), first, name);
+    assert.equal((globalThis as any).document.body.classList.contains("first"), first, name);
+}
 console.log("launch: ok");
 process.exit(0); // the page's own 5 s poll would keep Node alive if it were real

@@ -5,7 +5,7 @@ import {icon} from "./icons";
 import {box, esc} from "./sounds";
 import {repo, version} from "./about";
 import type {Ctx} from "./main";
-import type {Actions, SetupResult} from "../bindings/github.com/777genius/agent-notifications/desktop/models";
+import * as picker from "./picker";
 
 const names: Record<string, string> = {claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", gemini: "Gemini CLI", pi: "Pi", qoder: "Qoder"};
 const states: Record<string, [build: string, text: string, label: string, ok: boolean]> = {
@@ -18,7 +18,6 @@ const states: Record<string, [build: string, text: string, label: string, ok: bo
 const mac = navigator.userAgent.includes("Mac");
 let failure = "", copied = false, copyReset = 0;
 let busy = ""; // the action that is collecting diagnostics
-let codex: Actions | null = null, acting = "", done: SetupResult | null = null; // acting: "setup" or "remove" while it runs
 
 /** Whether Preferences shows the install as Ready. */
 const ready = (i: Install) => (states[i.State] ?? states[State.Absent])[3];
@@ -47,43 +46,8 @@ const row = (agent: string, about: string, label: string, ok: boolean) =>
 
 function agent(i: Install) {
     const [build, text, label, ok] = states[i.State] ?? states[State.Absent];
-    return row(i.Agent, `${build}<br><span class="subtle">${text}</span>`, label, ok) + (i.Agent === "codex" && codex ? setupRow(codex, acting) : "");
+    return row(i.Agent, `${build}<br><span class="subtle">${text}</span>`, label, ok);
 }
-
-const setupLabels: Record<string, string> = {setup: "Set up", update: "Update", repair: "Repair"};
-
-/** The Codex setup row: what it can do, why not, and the folder it works in. */
-export function setupRow(a: Actions, acting: string): string {
-    const texts = [a.Remove ? "Set up. Codex runs these hooks only after you trust them in /hooks." : "", a.Reason, a.SetUp ? a.Notice : ""];
-    const lines = texts.filter(Boolean).map(t => `<span class="small subtle">${esc(t)}</span>`).join("")
-        + `<span class="small subtle">Folder: <span translate="no">${esc(a.Folder)}</span></span>`;
-    const off = acting ? ` aria-disabled="true"` : "";
-    const buttons = (a.SetUp ? `<button class="btn cta" data-act="setup"${off}>${acting === "setup" ? "Working…" : setupLabels[a.SetUp] ?? a.SetUp}</button>` : "")
-        + (a.Remove ? `<button class="btn" data-act="remove"${off}>${acting === "remove" ? "Removing…" : "Remove"}</button>` : "");
-    return `<div class="frow"><span><span class="name">Codex hooks</span>${lines}</span><div class="start">${buttons}</div></div>`;
-}
-
-/** Reads what Preferences can offer for Codex again; called with every check. */
-export function refresh(ctx: Ctx) {
-    App.Actions("codex").then(a => { codex = a; }, e => { codex = null; failure = esc(e instanceof Error ? e.message : String(e)); }).finally(() => ctx.render());
-}
-
-async function act(ctx: Ctx, what: "setup" | "remove", failed: (e: unknown) => void) {
-    if (acting) return;
-    acting = what;
-    done = null;
-    ctx.render();
-    try {
-        done = await (what === "setup" ? App.SetUp("codex") : App.Remove("codex"));
-    } catch (e) {
-        failed(e);
-    }
-    acting = "";
-    ctx.check(); // setup changes the engine found and the hooks: read both again
-}
-
-const result = (r: SetupResult) => box([r.Message, r.NextStep].filter(Boolean).map(esc).join(" ")
-    + (r.Warnings ?? []).map(w => `<br>${esc(w)}`).join(""), !!r.Warnings?.length);
 
 function observer(o: Observer) {
     const ok = managed(o);
@@ -101,10 +65,11 @@ export function render(ctx: Ctx): string {
     let copyLabel = copied ? "Copied" : "Copy";
     if (busy === "copy") copyLabel = "Copying…";
     return `<div class="head"><h1>Preferences</h1><button class="btn cta" data-act="check" ${ctx.checking ? "disabled" : ""}>${icon("refresh-linear")}${ctx.checking ? "Checking…" : "Check again"}</button></div>
-      <div aria-live="polite">${failure ? box(failure, true) : ""}${done ? result(done) : ""}</div>
+      <div aria-live="polite">${failure ? box(failure, true) : ""}</div>
       <div class="banner ${ok ? "" : "warn"}" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong>
         ${ctx.path ? `<span class="small subtle">Settings file: <span translate="no">${esc(ctx.path)}</span></span>` : ""}</div>
-      <h2>Agents</h2>
+      ${picker.render(ctx, {first: false})}
+      <h2>Engines</h2>
       <div class="group" aria-busy="${ctx.checking}">${ctx.installs ? ctx.installs.map(agent).join("") : `<p class="frow subtle" role="status">Looking for installed engines…</p>`}
         ${(ctx.observers ?? []).map(observer).join("")}${ctx.observersError ? `<p class="frow subtle">${esc(ctx.observersError)}</p>` : ""}</div>
       <p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>
@@ -150,14 +115,11 @@ async function collect(ctx: Ctx, act: "copy" | "bug", failed: (e: unknown) => vo
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
     failure = "";
-    if (b.dataset.act !== "setup" && b.dataset.act !== "remove") done = null;
+    if (b.dataset.act?.startsWith("pk-")) return picker.click(ctx, b);
     const failed = (e: unknown) => { failure = esc(e instanceof Error ? e.message : String(e)); ctx.render(); };
     switch (b.dataset.act) {
         case "check":
             return ctx.check();
-        case "setup":
-        case "remove":
-            return void act(ctx, b.dataset.act, failed);
         case "os":
             return void App.OpenOSSettings().catch(failed);
         case "file":
@@ -170,4 +132,4 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
     }
 }
 
-export function change() {}
+export const change = picker.change;

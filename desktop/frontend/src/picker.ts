@@ -1,0 +1,127 @@
+import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
+import type {Actions} from "../bindings/github.com/777genius/agent-notifications/desktop/models";
+import iconDark from "./assets/icon-dark.svg";
+import iconLight from "./assets/icon-light.svg";
+import {icon, type IconName} from "./icons";
+import {esc} from "./esc";
+import type {Ctx} from "./main";
+
+// The agents the app sets up, in the order of the list; then the ones it cannot yet (greyed out).
+const supported: [id: string, name: string, logo: IconName][] = [["codex", "Codex", "codex-logo"], ["opencode", "OpenCode", "opencode-logo"], ["gemini", "Gemini CLI", "gemini-cli-logo"]];
+const soon: [id: string, name: string, logo: IconName][] = [["claude", "Claude Code", "claude-code-logo"], ["qoder", "Qoder", "qoder-logo"], ["cursor", "Cursor CLI", "cursor-logo"], ["pi", "Pi", "pi-logo"]];
+
+export const doneKey = "picker-done";
+const otherText = "Set up by another installation. Agent Chime leaves it as it is.";
+
+type Line = {agent: string; kind: "ok" | "info" | "bad"; text: string};
+const rows: Record<string, Actions | string | undefined> = {}; // an Actions, or the error text of the read
+const ticks: Record<string, boolean> = {}; // what the user chose; unset means the default
+let phase: "ready" | "running" | "results" = "ready", acting = "", lines: Line[] = [];
+
+const found = (agent: string) => { const a = rows[agent]; return typeof a === "object" ? a : null; };
+const tickable = (a: Actions | null) => !!a && a.Found && !!a.SetUp && !a.Other;
+const ticked = (agent: string) => { const a = found(agent); return tickable(a) && (ticks[agent] ?? true); };
+const loaded = () => supported.some(([id]) => found(id));
+const allOther = () => loaded() && supported.every(([id]) => found(id)?.Other);
+
+/** Reads what each agent offers; called with every check. Never rejects. */
+export async function load(ctx: Ctx) {
+    await Promise.all(supported.map(([id]) => App.Actions(id).then(a => { rows[id] = a; }, e => { rows[id] = e instanceof Error ? e.message : String(e); })));
+    ctx.render();
+}
+
+/** First launch: nothing is set up by Agent Chime yet and the screen was not answered before. */
+export const needsFirst = (ctx: Ctx) => loaded() && !supported.some(([id]) => found(id)?.Remove) && ctx.remember(doneKey) !== "1";
+
+function stateLine(agent: string): string {
+    const a = rows[agent];
+    if (a === undefined) return "Checking…";
+    if (typeof a === "string") return a;
+    if (a.Other) return a.Reason || otherText;
+    if (a.Reason) return a.Reason;
+    if (!a.Found) return "Not found on this Mac";
+    if (phase === "running" && acting === "" && ticked(agent)) return "Setting up…";
+    if (phase === "running" && acting === agent) return "Removing…";
+    return a.Remove ? "Set up by Agent Chime" : "Found on this Mac";
+}
+
+function row(id: string, name: string, logo: IconName, first: boolean): string {
+    const head = `${icon(logo)}<span><span class="name">${name}</span>`;
+    const done = lines.find(l => l.agent === id);
+    if (phase === "results" && done) {
+        const glyph = {ok: "check-circle-bold", info: "info-circle-linear", bad: "danger-triangle-linear"} as const;
+        return `<div class="frow pick" data-key="pk-${id}"><div class="pickl"><span class="lead ${done.kind}">${icon(glyph[done.kind])}</span>${head}<span class="small">${esc(done.text)}</span></span></div></div>`;
+    }
+    const a = found(id), locked = phase !== "ready";
+    const notice = a && tickable(a) && a.Notice ? `<span class="small subtle">${esc(a.Notice)}</span>` : "";
+    const running = phase === "running" && (acting ? acting === id : ticked(id));
+    const remove = !first && a?.Remove && !a.Other
+        ? `<button class="btn" data-act="pk-remove" data-agent="${id}" aria-label="Remove Agent Chime's setup from ${name}" ${locked ? `aria-disabled="true"` : ""}>Remove</button>` : "";
+    return `<div class="frow pick" data-key="pk-${id}"><label class="pickl"><input type="checkbox" data-act="pk-tick" data-agent="${id}" ${ticked(id) ? "checked" : ""} ${locked || !tickable(a) ? "disabled" : ""}>${head}<span class="small subtle">${esc(stateLine(id))}</span>${notice}</span></label>
+      ${running ? `<progress aria-label="${acting ? "Removing" : "Setting up"} ${name}"></progress>` : ""}${remove}</div>`;
+}
+
+export function render(ctx: Ctx, {first}: {first: boolean}): string {
+    const rowsHtml = supported.map(([id, name, logo]) => row(id, name, logo, first)).join("")
+        + soon.map(([id, name, logo]) => `<div class="frow pick soon" data-key="pk-${id}"><label class="pickl"><input type="checkbox" disabled>${icon(logo)}<span><span class="name">${name}</span><span class="small subtle">Not available yet</span></span></label></div>`).join("");
+    const other = allOther();
+    const canSet = phase === "ready" && supported.some(([id]) => ticked(id));
+    const set = `<button class="btn cta" data-act="pk-set" ${canSet ? "" : phase === "running" ? `aria-disabled="true"` : "disabled"}>Set up</button>`;
+    let buttons = phase === "results" ? `<button class="btn cta" data-act="pk-close">Done</button>`
+        : (first ? `<button class="btn" data-act="pk-close" ${phase === "running" ? `aria-disabled="true"` : ""}>${other ? "Continue" : "Not now"}</button>` : "") + set;
+    const list = `<div class="group" role="group" aria-label="Agents" aria-busy="${phase === "running"}">${rowsHtml}</div>
+      ${other ? `<p class="small subtle after">You can still change sounds and delivery in Agent Chime.</p>` : ""}<div class="pkbtns">${buttons}</div>`;
+    if (!first) return `<h2>Agents</h2>${list}`;
+    return `<div class="pickwrap"><div class="pickhead"><picture><source media="(prefers-color-scheme: dark)" srcset="${iconDark}"><img src="${iconLight}" alt="" width="80" height="80"></picture>
+      <h1>Choose your agents</h1><p class="subtle">Agent Chime sets up the agents you tick. You can change this later in Preferences.</p></div>${list}</div>`;
+}
+
+const text = (r: {Message: string; NextStep: string; Warnings: string[] | null}) => [r.Message, r.NextStep, ...(r.Warnings ?? [])].filter(Boolean).join(" ");
+
+// One at a time, never in parallel: each job rewrites shared files. A failure moves on to the next.
+async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][]) {
+    if (phase === "running") return;
+    phase = "running";
+    lines = [];
+    ctx.render();
+    for (const [agent, job] of jobs) {
+        try {
+            const r = await job();
+            lines.push({agent, kind: r.Warnings?.length ? "bad" : r.NextStep ? "info" : "ok", text: text(r)});
+        } catch (e) {
+            lines.push({agent, kind: "bad", text: e instanceof Error ? e.message : String(e)});
+        }
+    }
+    phase = "results";
+    acting = "";
+    ctx.render();
+    ctx.check(); // setup changes what each agent offers: read it again
+}
+
+export function click(ctx: Ctx, b: HTMLButtonElement) {
+    const agent = b.dataset.agent ?? "";
+    switch (b.dataset.act) {
+        case "pk-set":
+            const jobs = supported.filter(([id]) => ticked(id)).map(([id]): [string, () => ReturnType<typeof App.SetUp>] => [id, () => App.SetUp(id)]);
+            if (phase !== "ready" || !jobs.length) return;
+            ctx.remember(doneKey, "1");
+            return void run(ctx, jobs);
+        case "pk-remove":
+            if (phase !== "ready" || !found(agent)?.Remove || found(agent)?.Other) return;
+            acting = agent;
+            return void run(ctx, [[agent, () => App.Remove(agent)]]);
+        case "pk-close":
+            if (phase === "running") return;
+            ctx.remember(doneKey, "1");
+            phase = "ready";
+            lines = [];
+            ctx.first = false;
+            return ctx.render();
+    }
+}
+
+export function change(ctx: Ctx, t: HTMLInputElement, type: string) {
+    if (type !== "change" || t.dataset.act !== "pk-tick" || phase !== "ready") return;
+    ticks[t.dataset.agent!] = t.checked;
+    ctx.render();
+}
