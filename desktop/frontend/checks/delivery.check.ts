@@ -26,7 +26,7 @@ const defaults: Record<string, unknown> = {delaySeconds: 0, questionCooldownAfte
     clickToFocus: true, terminalBell: true, textReplyAlerts: true, agentStartedAlerts: true};
 
 const calls: unknown[][] = [];
-let rev = 1, refuse = "";
+let rev = 1, refuse = "", openRefused = "";
 const stored: Record<string, unknown> = {}; // what the file holds for all agents
 const overridden: Record<string, Set<string>> = {claude: new Set(["teamMode"])};
 let rules: object[] = [{gitBranch: "main", folder: "scratch"}];
@@ -84,6 +84,7 @@ Object.assign(globalThis, {
             return {Agent: a, Path: "/c/config.json", Revision: `r${rev}`, DesktopEnabled: true, SoundEnabled: true, Volume: 1, DesktopOverridden: {}, Events: []};
         },
         SoundList: async () => [],
+        OpenSettingsFile: async (...args: unknown[]) => { calls.push(["OpenSettingsFile", ...args]); if (openRefused) throw new Error(openRefused); },
     },
 });
 const fake = `data:text/javascript,export const App = globalThis.App, Browser = {}, Clipboard = {};
@@ -571,4 +572,28 @@ await settle();
 assert.deepEqual(calls.map(c => c[0]), ["SaveDelivery", "Load", "Save"]);
 assert.equal(sent("Save")[0][2], `r${rev - 1}`);
 assert.doesNotMatch(sounds.render(ctx), /changed outside/);
+// The footer button opens the shared settings file. It is drawn on All and on tabs that use that file, not on a
+// tab with a file of its own (a Pi that sets its own file has SharedFile false).
+const open = "Open settings file";
+for (const [agent, observers, want] of [["", [], true], ["claude", [], true], ["codex", [], true],
+    ["qoder", [{Agent: "qoder", SharedFile: true}], true], ["pi", [{Agent: "pi", SharedFile: true}], true],
+    ["pi", [{Agent: "pi", SharedFile: false}], false], ["qoder", [{Agent: "qoder", SharedFile: false}], false]] as const) {
+    html = deliveryHTML(deliveryView(agent), page(agent, true, [...observers]));
+    assert.equal(html.includes(`data-act="open-file"`), want, `${agent} ${JSON.stringify(observers)}`);
+    if (want) assert.match(html, new RegExp(`<button class="btn" data-act="open-file">${open}</button>`));
+    assert.match(html, /An older engine may ignore some of these\.<\/p>$/); // the footnote stays last
+}
+// A click sends nothing: the path is the app's to find. A refusal is shown as a notice.
+calls.length = 0;
+delivery.click(ctx, button("open-file"));
+await settle();
+assert.deepEqual(calls, [["OpenSettingsFile"]]);
+openRefused = "There is no settings file yet. Open Sounds once to create it.";
+delivery.click(ctx, button("open-file"));
+await settle();
+assert.match(delivery.render(ctx), /<p class="notice[^"]*[^>]*>(?:(?!<\/p>).)*There is no settings file yet\. Open Sounds once to create it\./s);
+openRefused = "";
+delivery.click(ctx, button("reload")); // the next action clears the notice
+await settle();
+assert.doesNotMatch(delivery.render(ctx), /There is no settings file yet/);
 console.log("delivery ok");

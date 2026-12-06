@@ -131,6 +131,8 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
                 return at < 0 ? null : {Key: "rule.remove", Value: at, Inherit: false};
             });
         }
+        case "open-file": // sends nothing: the app finds the file itself
+            return void App.OpenSettingsFile().catch(e => { notice = {html: message(e), bad: true}; ctx.render(); });
         case "reload":
             open(ctx);
             return ctx.render();

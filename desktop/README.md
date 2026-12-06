@@ -8,6 +8,13 @@ get their own tabs of switches; they play only the system sound. With only
 those two set up, the All tab still edits sounds, but Play and Send test need
 a Claude Code or Codex engine.
 
+Some settings have no control in the app and are changed in the settings file:
+notification templates, webhook headers and payload fields, terminal settings,
+and any other setting not shown on Sounds, Delivery or Sessions.
+**Preferences > Settings file > Open** opens the file in your text editor, and
+so does **Open settings file** on Delivery. The app never writes to it for you
+there, and never creates it: until Sounds has been opened once, there is none.
+
 ## Prerequisites
 
 - Go 1.26.0 or later (see `go.mod` in this folder)

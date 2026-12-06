@@ -149,6 +149,9 @@ function webhook(w: Webhook, s: Seen) {
         (w.Events ?? []).filter(shown).map(event).join("")}</details></div><p class="sub small subtle">${hookCopy}</p>`;
 }
 
+// The shared file is the one All, Claude Code and Codex use; an observer tab has it only when the flag says so.
+const openable = (s: Seen) => s.observers.find(o => o.Agent === s.agent)?.SharedFile ?? true;
+
 export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
     if (!view) return `<p class="subtle" role="status">Loading settings…</p>`;
     const all = !seen.agent, fields = view.Fields ?? [];
@@ -158,5 +161,6 @@ export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
         + seen.observers.filter(o => others[o.Agent] && !o.SharedFile).map(o => notice(`${others[o.Agent]} uses another settings file, so changes here don't reach it.`)).join("") : "";
     return top + group("When to notify", fields.filter(f => !shared(f))) + group("Claude Code, Codex and Qoder", fields.filter(shared))
         + (all ? rules(view.Rules ?? [], seen.draft ?? emptyDraft) : "") + (all && view.Webhook ? webhook(view.Webhook, seen) : "")
+        + (openable(seen) ? `<p class="footnote"><button class="btn" data-act="open-file">Open settings file</button></p>` : "")
         + `<p class="small subtle footnote">An older engine may ignore some of these.</p>`;
 }

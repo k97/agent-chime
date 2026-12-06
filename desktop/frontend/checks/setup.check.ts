@@ -21,7 +21,7 @@ const noBundle = "This copy of Agent Chime has no engine inside. Download it aga
 const registered ="Set up. Codex runs these hooks only after you trust them in /hooks.";
 const notice = "Another notification helper is active on this Mac. Set up replaces it with Agent Chime's for every agent set up there.";
 (globalThis as any).fakeApp = {Actions: async (agent: string) => (assert.equal(agent, "codex"), {SetUp: "setup", Remove: false, Reason: "", Folder: folder, Notice: notice})};
-const {setupRow, refresh, render} = await import("../src/setup.ts");
+const {setupRow, refresh, render, click} = await import("../src/setup.ts");
 const buttons = (html: string) => [...html.matchAll(/data-act="(\w+)"[^>]*>([^<]*)</g)].map(m => `${m[1]}:${m[2]}`);
 
 // One case per row of the Actions table, as Go returns it.
@@ -60,4 +60,11 @@ assert.equal(rendered, 1);
 const page = render(ctx as any);
 assert.equal(buttons(page).filter(b => b.startsWith("setup:")).length, 1);
 assert.ok(page.indexOf("Codex</strong>") < page.indexOf('data-act="setup"') && page.includes(notice));
+// The settings file row sits under System and opens the file through the app, sending nothing.
+assert.match(page, /Settings file<\/span><span class="small subtle">Templates, webhook headers, terminal and other settings without a control here\.<\/span>(?:(?!<\/div>).)*<button class="btn" data-act="file" >(?:<svg(?:(?!<\/svg>).)*<\/svg>)?Open<\/button>/s);
+let opened = 0;
+(globalThis as any).fakeApp.OpenSettingsFile = async (...a: unknown[]) => { assert.deepEqual(a, []); opened++; };
+click(ctx as any, {dataset: {act: "file"}} as any);
+await new Promise(r => setTimeout(r));
+assert.equal(opened, 1);
 console.log("setup ok");
