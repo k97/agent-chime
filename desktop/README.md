@@ -10,8 +10,9 @@ set up, the All tab still edits sounds, but Play and Send test need a Claude
 Code or Codex engine.
 
 Some settings have no control in the app and are changed in the settings file:
-notification templates, webhook headers and payload fields, terminal settings,
-and any other setting not shown on Sounds, Delivery or Sessions.
+notification templates, the session label, the app icon, the terminal to focus,
+Zellij focus, judge mode, webhook headers and payload fields, retries, the rate
+limit and circuit breaker, per-agent webhooks, and `debug.benchmark`.
 **Preferences > Settings file > Open** opens the file in a text editor (on
 Linux, the default app for JSON files), and so does **Open settings file** on
 Delivery. Opening changes nothing and never creates the file: Sounds or

@@ -403,7 +403,6 @@ await settle();
 assert.deepEqual(saves(), [[["webhook.url", second]]]);
 
 // Telegram is picked before there is a chat ID: nothing is saved, the Chat ID row appears, and the service and the chat ID go in one save.
-const chatNote = "Telegram also needs a chat ID.";
 calls.length = 0;
 delivery.change(ctx, hookEl("webhook.preset", {value: "telegram"}), "change");
 await settle();
