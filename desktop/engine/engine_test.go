@@ -512,3 +512,22 @@ enabled = false
 		}
 	}
 }
+
+// The OpenCode and Gemini CLI folders are found as the engine finds them.
+func TestAgentDirOpenCodeGemini(t *testing.T) {
+	for _, tc := range []struct {
+		agent string
+		env   map[string]string
+		want  string
+	}{
+		{"opencode", nil, "/h/.config/opencode"},
+		{"opencode", map[string]string{"XDG_CONFIG_HOME": "/x"}, "/x/opencode"},
+		{"opencode", map[string]string{"XDG_CONFIG_HOME": "/x", "OPENCODE_CONFIG_DIR": " /o "}, "/o"},
+		{"gemini", nil, "/h/.gemini"},
+		{"gemini", map[string]string{"GEMINI_CLI_HOME": "/g"}, "/g/.gemini"},
+	} {
+		if got := AgentDir(tc.agent, "/h", func(k string) string { return tc.env[k] }); got != filepath.FromSlash(tc.want) {
+			t.Errorf("%s %v: %s", tc.agent, tc.env, got)
+		}
+	}
+}

@@ -9,6 +9,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -372,10 +373,21 @@ func setupApp(t *testing.T) (app *App, codexHome, bundle string) {
 	testenv.Set(t, root)
 	bundle = setuptest.Bundle(t)
 	t.Setenv("AGENT_CHIME_ENGINE_BUNDLE", bundle)
-	run := func(context.Context, string, []string, ...string) (string, error) {
+	return &App{controlRoot: filepath.Join(root, "control"), run: fakeEngine(nil, "agent-chime-engine 1", "")}, os.Getenv("CODEX_HOME"), bundle
+}
+
+// fakeEngine answers the probe and --version with the given lines ("" fails)
+// and fails every other run, recording each into calls when it is not nil.
+func fakeEngine(calls *[][]string, probe, version string) engine.Runner {
+	return func(_ context.Context, bin string, _ []string, args ...string) (string, error) {
+		if calls != nil {
+			*calls = append(*calls, append([]string{bin}, args...))
+		}
+		if out := map[string]string{"test-notification --probe": probe, "--version": version}[strings.Join(args, " ")]; out != "" {
+			return out + "\n", nil
+		}
 		return "", errors.New("no engine runs in tests")
 	}
-	return &App{controlRoot: filepath.Join(root, "control"), run: run}, os.Getenv("CODEX_HOME"), bundle
 }
 
 // bundleVersion makes the bundle look newer or older than what it installed.
@@ -459,7 +471,7 @@ func TestActions(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			app, codexHome, bundle := setupApp(t)
 			tc.before(t, app, codexHome, bundle)
-			tc.want.Folder = codexHome
+			tc.want.Folder, tc.want.Found = codexHome, true
 			if got, err := app.Actions("codex"); err != nil || got != tc.want {
 				t.Fatalf("Actions = %+v, %v\nwant %+v", got, err, tc.want)
 			}
@@ -484,7 +496,7 @@ func TestRemove(t *testing.T) {
 	if _, err := app.Remove("codex"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := app.Actions("codex"); err != nil || got != (Actions{SetUp: "setup", Folder: codexHome}) {
+	if got, err := app.Actions("codex"); err != nil || got != (Actions{SetUp: "setup", Folder: codexHome, Found: true}) {
 		t.Fatalf("Actions after Remove = %+v, %v", got, err)
 	}
 	if _, err := app.Remove("claude"); err == nil {
@@ -616,7 +628,7 @@ func TestHelperNotice(t *testing.T) {
 		t.Fatalf("Actions = %+v, %v", got, err)
 	}
 	// Setup's warnings and a settings problem both reach the result.
-	got := setupResult(setup.Report{Warnings: []string{"w"}, SettingsProblem: "p"})
+	got := setupResult("codex", setup.Report{Warnings: []string{"w"}, SettingsProblem: "p"})
 	if !slices.Equal(got.Warnings, []string{"w", "p"}) {
 		t.Fatalf("Warnings = %v", got.Warnings)
 	}
@@ -665,5 +677,241 @@ func TestPlainWarnings(t *testing.T) {
 	}
 	if strings.Contains(plain, "someone") {
 		t.Fatal("plain text leaks a name")
+	}
+}
+
+const (
+	otherReason   = "Set up by another installation. Agent Chime leaves it as it is."
+	windowsReason = "Setting up agents from the app is not available on Windows yet."
+	newerReason   = "A newer engine is installed."
+)
+
+// helperApp lays out a helper whose Info.plist names id.
+func helperApp(t *testing.T, id string) string {
+	t.Helper()
+	app := filepath.Join(t.TempDir(), "Helper.app")
+	plist := `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>` + id + `</string></dict></plist>`
+	if err := errors.Join(os.MkdirAll(filepath.Join(app, "Contents"), 0o700), os.WriteFile(filepath.Join(app, "Contents", "Info.plist"), []byte(plist), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	return app
+}
+
+// Who wrote the shared record is decided once, from the record's helper, else
+// from the first consumer's engine answering the probe.
+func TestOriginalInstalled(t *testing.T) {
+	type consumers = map[string]installruntime.Consumer
+	ours, theirs := helperApp(t, helperID), helperApp(t, "com.777genius.agent-notifications")
+	missing := filepath.Join(t.TempDir(), "Gone.app")
+	opencode := consumers{"opencode-notifications": {Commands: []string{"/rt/bin/e", "opencode-event"}}}
+	for _, tc := range []struct {
+		name   string
+		l      installruntime.Ledger
+		probe  string // "" fails as an engine without the probe does
+		want   bool
+		probed []string
+	}{
+		{"no record", installruntime.Ledger{}, "", false, nil},
+		{"record with no consumers", installruntime.Ledger{RuntimeRoot: "/rt", Native: &installruntime.NativeRecord{Path: theirs}}, "", false, nil},
+		{"helper ours", installruntime.Ledger{Consumers: opencode, Native: &installruntime.NativeRecord{Path: ours}}, "", false, nil},
+		{"helper the original's", installruntime.Ledger{Consumers: opencode, Native: &installruntime.NativeRecord{Path: theirs}}, "agent-chime-engine 1", true, nil},
+		{"helper plist unreadable, probe ours", installruntime.Ledger{Consumers: opencode, Native: &installruntime.NativeRecord{Path: missing}}, "agent-chime-engine 1", false, []string{"/rt/bin/e"}},
+		{"helper plist unreadable, probe fails", installruntime.Ledger{Consumers: opencode, Native: &installruntime.NativeRecord{Path: missing}}, "", true, []string{"/rt/bin/e"}},
+		{"no helper, probe ours", installruntime.Ledger{Consumers: opencode}, "agent-chime-engine 1", false, []string{"/rt/bin/e"}},
+		{"no helper, probe unknown command", installruntime.Ledger{Consumers: opencode}, "", true, []string{"/rt/bin/e"}},
+		{"no helper, probe answers something else", installruntime.Ledger{Consumers: opencode}, "agent-chime-engine 2", true, []string{"/rt/bin/e"}},
+		{"no helper, Codex probed under its runtime root", installruntime.Ledger{RuntimeRoot: "/other",
+			Consumers: consumers{"codex:/h/hooks.json": {RuntimeRoot: "/cx", Commands: []string{"sh -c x"}}}}, "agent-chime-engine 1", false,
+			[]string{filepath.Join("/cx", "bin", "claude-notifications-darwin-arm64")}},
+		{"no helper, first consumer by name", installruntime.Ledger{Consumers: consumers{
+			"sibling": {Registration: "accepted-peer"}, "opencode-notifications": {Commands: []string{"/o"}}, "gemini-notifications": {Commands: []string{"/g"}}}},
+			"agent-chime-engine 1", false, []string{"/g"}},
+		{"no helper, no consumer names an engine", installruntime.Ledger{Consumers: consumers{"sibling": {Registration: "accepted-peer"}, "x": {Commands: []string{"relative"}}}}, "agent-chime-engine 1", true, nil},
+	} {
+		var calls [][]string
+		got := originalInstalled(tc.l, "darwin", "arm64", fakeEngine(&calls, tc.probe, ""))
+		var probed []string
+		for _, c := range calls {
+			if !slices.Equal(c[1:], []string{"test-notification", "--probe"}) {
+				t.Errorf("%s: ran %q", tc.name, c)
+			}
+			probed = append(probed, c[0])
+		}
+		if got != tc.want || !slices.Equal(probed, tc.probed) {
+			t.Errorf("%s: original %v, probed %q; want %v, %q", tc.name, got, probed, tc.want, tc.probed)
+		}
+	}
+}
+
+// openCodeGemini isolates the folders OpenCode and Gemini CLI are looked for in.
+func openCodeGemini(t *testing.T) (opencode, gemini string) {
+	t.Helper()
+	t.Setenv("OPENCODE_CONFIG_DIR", "")
+	t.Setenv("GEMINI_CLI_HOME", "")
+	return filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "opencode"), filepath.Join(os.Getenv("HOME"), ".gemini")
+}
+
+func wantActions(t *testing.T, app *App, agent string, want Actions) {
+	t.Helper()
+	if got, err := app.Actions(agent); err != nil || got != want {
+		t.Fatalf("Actions(%s) = %+v, %v\nwant %+v", agent, got, err, want)
+	}
+}
+
+func TestActionsOpenCodeGemini(t *testing.T) {
+	app, codexHome, _ := setupApp(t)
+	opencode, gemini := openCodeGemini(t)
+	wantActions(t, app, "opencode", Actions{SetUp: "setup", Folder: opencode})
+	wantActions(t, app, "gemini", Actions{SetUp: "setup", Folder: gemini})
+	if err := errors.Join(os.MkdirAll(opencode, 0o700), os.MkdirAll(gemini, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	// Recorded with Agent Chime's engine (webhook-only, so decided by the probe).
+	app.controlRoot = observertest.OpenCode(t, false)
+	wantActions(t, app, "opencode", Actions{SetUp: "repair", Remove: true, Folder: opencode, Found: true})
+	wantActions(t, app, "gemini", Actions{SetUp: "setup", Folder: gemini, Found: true})
+	app.controlRoot, _ = observertest.Gemini(t, "", "/engine", "gemini-event")
+	wantActions(t, app, "gemini", Actions{SetUp: "repair", Remove: true, Folder: gemini, Found: true})
+	// A newer engine under the recorded runtime is never replaced.
+	app.run = fakeEngine(nil, "agent-chime-engine 1", "claude-notifications v99.0.0")
+	wantActions(t, app, "gemini", Actions{Remove: true, Reason: newerReason, Folder: gemini, Found: true})
+	app.run = fakeEngine(nil, "agent-chime-engine 1", "claude-notifications v0.0.1")
+	wantActions(t, app, "gemini", Actions{SetUp: "repair", Remove: true, Folder: gemini, Found: true})
+	// The original's record: every agent is left as it is.
+	app.run = fakeEngine(nil, "", "")
+	wantActions(t, app, "codex", Actions{Other: true, Reason: otherReason, Folder: codexHome, Found: true})
+	wantActions(t, app, "opencode", Actions{Other: true, Reason: otherReason, Folder: opencode, Found: true})
+	wantActions(t, app, "gemini", Actions{Other: true, Reason: otherReason, Folder: gemini, Found: true})
+}
+
+func TestActionsUnknownAgent(t *testing.T) {
+	app, _, _ := setupApp(t)
+	for _, agent := range []string{"", "claude", "pi", "qoder", "cursor", "OpenCode"} {
+		if _, err := app.Actions(agent); err == nil {
+			t.Errorf("Actions(%q) succeeded", agent)
+		}
+		if _, err := app.SetUp(agent); err == nil {
+			t.Errorf("SetUp(%q) succeeded", agent)
+		}
+		if _, err := app.Remove(agent); err == nil {
+			t.Errorf("Remove(%q) succeeded", agent)
+		}
+	}
+}
+
+func TestNoBundleReason(t *testing.T) {
+	app, codexHome, _ := setupApp(t)
+	opencode, gemini := openCodeGemini(t)
+	t.Setenv("AGENT_CHIME_ENGINE_BUNDLE", filepath.Join(t.TempDir(), "missing"))
+	for agent, dir := range map[string]string{"codex": codexHome, "opencode": opencode, "gemini": gemini} {
+		wantActions(t, app, agent, Actions{Reason: noBundleText, Folder: dir, Found: isDir(dir)})
+		if _, err := app.SetUp(agent); err == nil || err.Error() != noBundleText {
+			t.Errorf("SetUp(%s) = %v", agent, err)
+		}
+	}
+}
+
+func TestActionsWindows(t *testing.T) {
+	app, codexHome, _ := setupApp(t)
+	opencode, gemini := openCodeGemini(t)
+	var calls [][]string
+	app.goos, app.run = "windows", fakeEngine(&calls, "agent-chime-engine 1", "")
+	for agent, dir := range map[string]string{"codex": codexHome, "opencode": opencode, "gemini": gemini} {
+		wantActions(t, app, agent, Actions{Reason: windowsReason, Folder: dir, Found: isDir(dir)})
+		_, setUpErr := app.SetUp(agent)
+		_, removeErr := app.Remove(agent)
+		for _, err := range []error{setUpErr, removeErr} {
+			if err == nil || err.Error() != windowsReason {
+				t.Errorf("%s: %v", agent, err)
+			}
+		}
+	}
+	if len(calls) != 0 {
+		t.Fatalf("ran %q", calls)
+	}
+}
+
+// engineRuns answers the probe as Agent Chime's engine, fails --version, and
+// lets every other run succeed unless failure names its command.
+func engineRuns(calls *[][]string, failure map[string]string) engine.Runner {
+	return func(_ context.Context, bin string, _ []string, args ...string) (string, error) {
+		*calls = append(*calls, append([]string{bin}, args...))
+		switch {
+		case args[0] == "test-notification":
+			return "agent-chime-engine 1\n", nil
+		case args[0] == "--version":
+			return "", errors.New("no such file")
+		case failure[args[0]] != "":
+			return failure[args[0]], errors.New("exit status 1")
+		}
+		return "", nil
+	}
+}
+
+// runsOf keeps the runs of one engine command.
+func runsOf(calls [][]string, command string) (found [][]string) {
+	for _, c := range calls {
+		if c[1] == command {
+			found = append(found, c)
+		}
+	}
+	return found
+}
+
+func TestSetUpAndRemoveOpenCodeGemini(t *testing.T) {
+	app, _, bundle := setupApp(t)
+	openCodeGemini(t)
+	var calls [][]string
+	app.run = engineRuns(&calls, nil)
+	bin := filepath.Join(bundle, "bin", "claude-notifications-"+runtime.GOOS+"-"+runtime.GOARCH)
+	// Nothing recorded yet: the runtime root is named.
+	got, err := app.SetUp("opencode")
+	if err != nil || got.Message != "OpenCode is set up." || got.NextStep != "Restart OpenCode." {
+		t.Fatalf("SetUp = %+v, %v", got, err)
+	}
+	runs := runsOf(calls, "setup-opencode")
+	if len(runs) != 1 || runs[0][0] != bin || !slices.Contains(runs[0], "--runtime-root") ||
+		!slices.Contains(runs[0], filepath.Join(app.controlRoot, "runtime")) || !slices.Contains(runs[0], app.controlRoot) {
+		t.Fatalf("runs %q", runs)
+	}
+	if len(runsOf(calls, "config")) != 1 {
+		t.Fatalf("config init not run: %q", calls)
+	}
+	// A recorded runtime root is never named again.
+	app.controlRoot, calls = observertest.OpenCode(t, false), nil
+	got, err = app.SetUp("gemini")
+	if err != nil || got.Message != "Gemini CLI is set up." || got.NextStep != "Restart Gemini CLI." {
+		t.Fatalf("SetUp = %+v, %v", got, err)
+	}
+	if runs = runsOf(calls, "setup-gemini"); len(runs) != 1 || slices.Contains(runs[0], "--runtime-root") {
+		t.Fatalf("runs %q", runs)
+	}
+	// Remove runs only for an agent in the record.
+	calls = nil
+	if got, err = app.Remove("opencode"); err != nil || got.Message != "Agent Chime's setup is removed from OpenCode." {
+		t.Fatalf("Remove = %+v, %v", got, err)
+	}
+	if runs = runsOf(calls, "setup-opencode"); !slices.EqualFunc(runs, [][]string{{bin, "setup-opencode", "remove", "--control-root", app.controlRoot}}, slices.Equal) {
+		t.Fatalf("runs %q", runs)
+	}
+	if _, err = app.Remove("gemini"); err == nil || len(runsOf(calls, "setup-gemini")) != 0 {
+		t.Fatalf("Remove(gemini) not in the record = %v, runs %q", err, calls)
+	}
+	// An engine failure is its own last line, with no home folder.
+	app.run = engineRuns(&calls, map[string]string{"setup-gemini": "setup-gemini: cannot write /Users/someone/.gemini/settings.json\n"})
+	if _, err = app.SetUp("gemini"); err == nil || err.Error() != "cannot write ~/.gemini/settings.json" {
+		t.Fatalf("SetUp = %v", err)
+	}
+	// The original's record: nothing runs but the probe.
+	calls, app.run = nil, fakeEngine(&calls, "", "")
+	_, setUpErr := app.SetUp("opencode")
+	_, removeErr := app.Remove("opencode")
+	if setUpErr == nil || setUpErr.Error() != otherReason || removeErr == nil || removeErr.Error() != otherReason {
+		t.Fatalf("SetUp = %v, Remove = %v", setUpErr, removeErr)
+	}
+	for _, c := range calls {
+		if c[1] != "test-notification" {
+			t.Fatalf("ran %q", c)
+		}
 	}
 }

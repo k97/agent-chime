@@ -13,8 +13,12 @@ import (
 	"github.com/777genius/agent-notifications/internal/config"
 )
 
-// Env says where setup reads and writes. "" means the real default.
-type Env struct{ Bundle, CodexHome, ControlRoot string }
+// Env says where setup reads and writes. "" means the real default. Engine is
+// the bundled engine binary; FirstRuntime says the record names no runtime yet.
+type Env struct {
+	Bundle, CodexHome, ControlRoot, Engine string
+	FirstRuntime                           bool
+}
 
 // Report is what a setup did.
 type Report struct {

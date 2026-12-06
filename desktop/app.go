@@ -17,6 +17,8 @@ import (
 	"github.com/777genius/agent-notifications/desktop/settings"
 	"github.com/777genius/agent-notifications/desktop/setup"
 	"github.com/777genius/agent-notifications/internal/codexsetup"
+	"github.com/777genius/agent-notifications/internal/desktopinstall"
+	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/sounds"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -34,6 +36,7 @@ type App struct {
 	controlRoot string              // "" means installruntime.ControlRoot()
 	run         engine.Runner       // nil means engine.ExecRunner; tests never run an engine
 	setupMu     sync.Mutex          // one setup or remove at a time; never a.mu, which Installs takes
+	goos        string              // "" means runtime.GOOS
 }
 
 var errNoEngine = errors.New("no engine found: see Preferences")
@@ -191,14 +194,35 @@ func (a *App) OpenOSSettings() error {
 // Actions says what Preferences offers for an agent's setup. SetUp is "setup",
 // "update", "repair" or "" with Reason saying why not. Folder is the agent's
 // folder in use: an app opened from Finder does not see a CODEX_HOME set only
-// in a shell. Notice is shown beside the button before Set up runs.
+// in a shell; Found says it exists. Notice is shown beside the button before
+// Set up runs. Other says the original installation wrote the shared record.
 type Actions struct {
 	SetUp                  string
 	Remove                 bool
 	Reason, Folder, Notice string
+	Found, Other           bool
 }
 
-const noBundle = "This copy of Agent Chime has no engine inside. Download it again."
+const (
+	noBundle       = "This copy of Agent Chime has no engine inside. Download it again."
+	noWindows      = "Setting up agents from the app is not available on Windows yet."
+	otherInstall   = "Set up by another installation. Agent Chime leaves it as it is."
+	newerInstalled = "A newer engine is installed."
+)
+
+// setupAgents names the agents the app sets up, as the user knows them.
+var setupAgents = map[string]string{"codex": "Codex", "opencode": "OpenCode", "gemini": "Gemini CLI"}
+
+// consumerIDs are the record's names of the agents the bundled engine sets up.
+var consumerIDs = map[string]string{"opencode": desktopinstall.OpenCodeConsumerID, "gemini": desktopinstall.GeminiConsumerID}
+
+// engineSetup is the setup and removal of an agent the bundled engine sets up.
+func engineSetup(agent string) (func(context.Context, engine.Runner, setup.Env) (setup.Report, error), func(context.Context, engine.Runner, setup.Env) error) {
+	if agent == "gemini" {
+		return setup.Gemini, setup.RemoveGemini
+	}
+	return setup.OpenCode, setup.RemoveOpenCode
+}
 
 // SetupResult is what a setup or remove did, in plain words.
 type SetupResult struct {
@@ -206,30 +230,45 @@ type SetupResult struct {
 	Warnings          []string
 }
 
-// Actions reads files only: it runs no engine.
+func (a *App) os() string {
+	if a.goos == "" {
+		return runtime.GOOS
+	}
+	return a.goos
+}
+
+// Actions reads files and asks the recorded engines (probe, --version) only.
 func (a *App) Actions(agent string) (Actions, error) {
-	if agent != "codex" {
+	if _, ok := setupAgents[agent]; !ok {
 		return Actions{}, fmt.Errorf("setting up %q is not supported yet", agent)
 	}
 	home, _ := os.UserHomeDir()
-	dir := engine.AgentDir("codex", home, os.Getenv)
-	act := Actions{Folder: dir, Remove: codexsetup.HasManagedHooks(dir)}
-	installed, bundled := engine.PluginVersion(filepath.Join(dir, codexsetup.InstallDirName)), engine.PluginVersion(bundleDir())
-	plugin, _ := engine.PluginEnabled(filepath.Join(dir, "config.toml"))
-	switch {
-	case plugin:
-		act.Reason = "A Codex plugin named claude-notifications-go is enabled. Disable it in Codex first, or you may get every notification twice."
-	// Never a downgrade, with or without our hooks: hooks removed outside the app leave the engine.
-	case installed != "" && bundled == "":
-		act.Reason = noBundle
-	case engine.Newer(installed, bundled):
-		act.Reason = "A newer engine is installed."
-	case !act.Remove:
-		act.SetUp = "setup"
-	case engine.Newer(bundled, installed):
-		act.SetUp = "update"
-	default: // also an engine or helper gone missing
-		act.SetUp = "repair"
+	dir := engine.AgentDir(agent, home, os.Getenv)
+	act := Actions{Folder: dir, Found: isDir(dir)}
+	if a.os() == "windows" {
+		act.Reason = noWindows
+		return act, nil
+	}
+	l, _, _ := installruntime.ReadOwnership(a.controlRoot) // unreadable: the engine says why when it runs
+	if originalInstalled(l, a.os(), runtime.GOARCH, a.runner()) {
+		act.Other, act.Reason = true, otherInstall
+		return act, nil
+	}
+	bundle := bundleDir()
+	if agent == "codex" {
+		codexActions(&act, bundle)
+	} else {
+		_, act.Remove = l.Consumers[consumerIDs[agent]]
+		switch {
+		case engineBinary(bundle, a.os(), runtime.GOARCH) == "":
+			act.Remove, act.Reason = false, noBundle // removing runs the bundled engine too
+		case newerRecorded(l, bundle, a.os(), runtime.GOARCH, a.runner()):
+			act.Reason = newerInstalled
+		case act.Remove:
+			act.SetUp = "repair"
+		default:
+			act.SetUp = "setup"
+		}
 	}
 	if act.SetUp != "" {
 		act.Notice = helperNotice(a.controlRoot)
@@ -237,7 +276,28 @@ func (a *App) Actions(agent string) (Actions, error) {
 	return act, nil
 }
 
-// SetUp sets up, updates or repairs the agent's hooks from the bundle inside the app.
+func codexActions(act *Actions, bundle string) {
+	act.Remove = codexsetup.HasManagedHooks(act.Folder)
+	installed, bundled := engine.PluginVersion(filepath.Join(act.Folder, codexsetup.InstallDirName)), engine.PluginVersion(bundle)
+	plugin, _ := engine.PluginEnabled(filepath.Join(act.Folder, "config.toml"))
+	switch {
+	case plugin:
+		act.Reason = "A Codex plugin named claude-notifications-go is enabled. Disable it in Codex first, or you may get every notification twice."
+	// Never a downgrade, with or without our hooks: hooks removed outside the app leave the engine.
+	case bundled == "":
+		act.Reason = noBundle
+	case engine.Newer(installed, bundled):
+		act.Reason = newerInstalled
+	case !act.Remove:
+		act.SetUp = "setup"
+	case engine.Newer(bundled, installed):
+		act.SetUp = "update"
+	default: // also an engine or helper gone missing
+		act.SetUp = "repair"
+	}
+}
+
+// SetUp sets up, updates or repairs the agent from the bundle inside the app.
 func (a *App) SetUp(agent string) (SetupResult, error) {
 	a.setupMu.Lock()
 	defer a.setupMu.Unlock()
@@ -252,20 +312,41 @@ func (a *App) SetUp(agent string) (SetupResult, error) {
 	if bundle == "" {
 		return SetupResult{}, errors.New(noBundle)
 	}
-	r, err := setup.Codex(context.Background(), setup.Env{Bundle: bundle, CodexHome: act.Folder, ControlRoot: a.controlRoot})
+	var r setup.Report
+	if agent == "codex" {
+		r, err = setup.Codex(context.Background(), setup.Env{Bundle: bundle, CodexHome: act.Folder, ControlRoot: a.controlRoot})
+	} else {
+		l, _, lerr := installruntime.ReadOwnership(a.controlRoot)
+		e := setup.Env{Bundle: bundle, ControlRoot: a.controlRoot, Engine: engineBinary(bundle, a.os(), runtime.GOARCH), FirstRuntime: lerr == nil && l.RuntimeRoot == ""}
+		install, _ := engineSetup(agent)
+		r, err = install(context.Background(), a.runner(), e)
+		err = plainError(err)
+	}
 	a.Installs()
 	if err != nil {
 		return SetupResult{}, err
 	}
-	return setupResult(r), nil
+	return setupResult(agent, r), nil
 }
 
-func setupResult(r setup.Report) SetupResult {
+// plainError shows an engine failure without a home folder.
+func plainError(err error) error {
+	if err == nil {
+		return nil
+	}
+	return errors.New(plainWarnings([]string{err.Error()})[0])
+}
+
+func setupResult(agent string, r setup.Report) SetupResult {
 	warnings := r.Warnings
 	if r.SettingsProblem != "" {
 		warnings = append(warnings, r.SettingsProblem)
 	}
-	return SetupResult{Message: "Codex is set up.", NextStep: "In Codex, open /hooks, trust the Agent Chime entries, then start a new session.", Warnings: plainWarnings(warnings)}
+	next := "Restart " + setupAgents[agent] + "."
+	if agent == "codex" {
+		next = "In Codex, open /hooks, trust the Agent Chime entries, then start a new session."
+	}
+	return SetupResult{Message: setupAgents[agent] + " is set up.", NextStep: next, Warnings: plainWarnings(warnings)}
 }
 
 const (
@@ -306,7 +387,7 @@ func plainWarnings(in []string) []string {
 	return out
 }
 
-// Remove removes the hooks Agent Chime set up for the agent, keeping the settings file.
+// Remove removes what Agent Chime set up for the agent, keeping the settings file.
 func (a *App) Remove(agent string) (SetupResult, error) {
 	a.setupMu.Lock()
 	defer a.setupMu.Unlock()
@@ -314,10 +395,26 @@ func (a *App) Remove(agent string) (SetupResult, error) {
 	if err != nil {
 		return SetupResult{}, err
 	}
-	err = setup.RemoveCodex(context.Background(), setup.Env{CodexHome: act.Folder, ControlRoot: a.controlRoot})
+	if !act.Remove {
+		if act.Reason != "" {
+			return SetupResult{}, errors.New(act.Reason)
+		}
+		return SetupResult{}, fmt.Errorf("%s is not set up by Agent Chime.", setupAgents[agent])
+	}
+	switch agent {
+	case "codex":
+		err = setup.RemoveCodex(context.Background(), setup.Env{CodexHome: act.Folder, ControlRoot: a.controlRoot})
+	default:
+		e := setup.Env{ControlRoot: a.controlRoot, Engine: engineBinary(bundleDir(), a.os(), runtime.GOARCH)}
+		_, remove := engineSetup(agent)
+		err = plainError(remove(context.Background(), a.runner(), e))
+	}
 	a.Installs()
 	if err != nil {
 		return SetupResult{}, err
 	}
-	return SetupResult{Message: "Agent Chime's hooks are removed from Codex."}, nil
+	if agent == "codex" {
+		return SetupResult{Message: "Agent Chime's hooks are removed from Codex."}, nil
+	}
+	return SetupResult{Message: "Agent Chime's setup is removed from " + setupAgents[agent] + "."}, nil
 }

@@ -40,7 +40,7 @@ var cannotSend = map[State]string{
 
 const (
 	pluginName = "claude-notifications-go"
-	probeReply = "agent-chime-engine 1"
+	ProbeReply = "agent-chime-engine 1" // what Agent Chime's engine prints for test-notification --probe
 	runTimeout = 10 * time.Second
 )
 
@@ -132,8 +132,24 @@ func Newer(bundled, installed string) bool {
 	return len(b) == 3 && len(i) == 3 && slices.Compare(b, i) > 0
 }
 
-// AgentDir is the folder an agent keeps its own configuration in.
+// AgentDir is the folder an agent keeps its own configuration in, as the
+// engine resolves it.
 func AgentDir(agent, home string, getenv func(string) string) string {
+	switch agent {
+	case "opencode":
+		if dir := strings.TrimSpace(getenv("OPENCODE_CONFIG_DIR")); dir != "" {
+			return dir
+		}
+		if dir := strings.TrimSpace(getenv("XDG_CONFIG_HOME")); dir != "" {
+			return filepath.Join(dir, "opencode")
+		}
+		return filepath.Join(home, ".config", "opencode")
+	case "gemini": // GEMINI_CLI_HOME is the folder .gemini is in
+		if dir := strings.TrimSpace(getenv("GEMINI_CLI_HOME")); dir != "" {
+			home = dir
+		}
+		return filepath.Join(home, ".gemini")
+	}
 	variable := map[string]string{"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}[agent]
 	if dir := getenv(variable); dir != "" {
 		return dir
@@ -249,7 +265,7 @@ func locate(agent, goos, root string, run Runner) Install {
 		return i
 	}
 	i.State = Original
-	if out, err := i.invoke(context.Background(), run, "test-notification", "--probe"); err == nil && strings.TrimSpace(out) == probeReply {
+	if out, err := i.invoke(context.Background(), run, "test-notification", "--probe"); err == nil && strings.TrimSpace(out) == ProbeReply {
 		i.State = Ready
 		if !i.hasHelper() {
 			i.State = NoHelper
