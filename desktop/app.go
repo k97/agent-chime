@@ -249,8 +249,8 @@ func (a *App) Actions(agent string) (Actions, error) {
 		act.Reason = noWindows
 		return act, nil
 	}
-	l, _, _ := installruntime.ReadOwnership(a.controlRoot) // unreadable: the engine says why when it runs
-	if originalInstalled(l, a.os(), runtime.GOARCH, a.runner()) {
+	l, _, lerr := installruntime.ReadOwnership(a.controlRoot) // unreadable: the engine says why when it runs
+	if originalHere(l, lerr, home, a.os(), runtime.GOARCH, a.runner()) {
 		act.Other, act.Reason = true, otherInstall
 		return act, nil
 	}

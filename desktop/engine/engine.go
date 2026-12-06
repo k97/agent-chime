@@ -223,22 +223,39 @@ func (i Install) Version(ctx context.Context, run Runner) (string, error) {
 	return line, err
 }
 
+type pluginEntry struct{ Scope, InstallPath string }
+
+// claudePlugins reads Claude Code's plugin registry; nil when it cannot be read.
+func claudePlugins(home string, getenv func(string) string) map[string][]pluginEntry {
+	data, err := os.ReadFile(filepath.Join(AgentDir("claude", home, getenv), "plugins", "installed_plugins.json"))
+	if err != nil {
+		return nil
+	}
+	var registry struct{ Plugins map[string][]pluginEntry }
+	if json.Unmarshal(data, &registry) != nil {
+		return nil
+	}
+	return registry.Plugins
+}
+
+// ClaudePluginInstalled reports whether Claude Code's registry lists the
+// engine's plugin from any marketplace. Agent Chime has no Claude Code plugin,
+// so such a plugin is the original's. A registry that cannot be read lists none.
+func ClaudePluginInstalled(home string, getenv func(string) string) bool {
+	for id, entries := range claudePlugins(home, getenv) {
+		if strings.HasPrefix(id, pluginName+"@") && len(entries) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // claudeRoot returns "" when Claude Code's registry does not name an install.
 func claudeRoot(home string, getenv func(string) string) string {
 	if root := getenv("AGENT_CHIME_CLAUDE_ROOT"); root != "" {
 		return root
 	}
-	data, err := os.ReadFile(filepath.Join(AgentDir("claude", home, getenv), "plugins", "installed_plugins.json"))
-	if err != nil {
-		return ""
-	}
-	var registry struct {
-		Plugins map[string][]struct{ Scope, InstallPath string }
-	}
-	if json.Unmarshal(data, &registry) != nil {
-		return ""
-	}
-	entries := registry.Plugins[pluginName+"@"+pluginName]
+	entries := claudePlugins(home, getenv)[pluginName+"@"+pluginName]
 	if len(entries) == 0 {
 		return ""
 	}

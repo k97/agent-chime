@@ -21,6 +21,7 @@ import (
 	"github.com/777genius/agent-notifications/desktop/internal/setuptest"
 	"github.com/777genius/agent-notifications/desktop/settings"
 	"github.com/777genius/agent-notifications/desktop/setup"
+	"github.com/777genius/agent-notifications/internal/codexsetup"
 	"github.com/777genius/agent-notifications/internal/config"
 	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/logging"
@@ -795,6 +796,83 @@ func TestActionsOpenCodeGemini(t *testing.T) {
 	wantActions(t, app, "codex", Actions{Other: true, Reason: otherReason, Folder: codexHome, Found: true})
 	wantActions(t, app, "opencode", Actions{Other: true, Reason: otherReason, Folder: opencode, Found: true})
 	wantActions(t, app, "gemini", Actions{Other: true, Reason: otherReason, Folder: gemini, Found: true})
+}
+
+// The original's Codex hooks from releases that wrote no record (1.42.0 to
+// 1.43.1), or its Claude Code plugin, mean the original is installed. Decided
+// from files alone: no engine runs.
+func TestActionsOriginalFromFiles(t *testing.T) {
+	hooks := func(t *testing.T, _ *App, codexHome string) {
+		t.Helper()
+		data, err := codexsetup.RenderHooksJSON(filepath.Join(codexHome, codexsetup.InstallDirName))
+		if err == nil {
+			err = os.WriteFile(filepath.Join(codexHome, "hooks.json"), data, 0o600)
+		}
+		if err != nil || !codexsetup.HasManagedHooks(codexHome) {
+			t.Fatalf("staging the original's hooks: %v", err)
+		}
+	}
+	plugins := func(data string) func(*testing.T, *App, string) {
+		return func(t *testing.T, _ *App, _ string) {
+			t.Helper()
+			dir := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "plugins")
+			if err := errors.Join(os.MkdirAll(dir, 0o700), os.WriteFile(filepath.Join(dir, "installed_plugins.json"), []byte(data), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for name, tc := range map[string]struct {
+		before func(t *testing.T, app *App, codexHome string)
+		other  bool
+	}{
+		"Codex hooks, no record": {hooks, true},
+		"Codex hooks, a record without Codex (Agent Chime's OpenCode)": {func(t *testing.T, app *App, codexHome string) {
+			hooks(t, app, codexHome)
+			app.controlRoot = observertest.OpenCode(t, false)
+		}, true},
+		"Codex hooks, record unreadable": {func(t *testing.T, app *App, codexHome string) {
+			hooks(t, app, codexHome)
+			if err := errors.Join(os.MkdirAll(app.controlRoot, 0o700), os.WriteFile(filepath.Join(app.controlRoot, "ownership.json"), []byte("{"), 0o600)); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		"Claude Code plugin":                        {plugins(`{"version":2,"plugins":{"claude-notifications-go@claude-notifications-go":[{"scope":"user","installPath":"/p"}]}}`), true},
+		"Claude Code plugin, another marketplace":   {plugins(`{"plugins":{"claude-notifications-go@someone-else":[{"scope":"project","installPath":"/p"}]}}`), true},
+		"Claude Code plugin listed with no install": {plugins(`{"plugins":{"claude-notifications-go@claude-notifications-go":[]}}`), false},
+		"another Claude Code plugin":                {plugins(`{"plugins":{"claude-notifications-go-extra@m":[{"scope":"user"}],"other@claude-notifications-go":[{"scope":"user"}]}}`), false},
+		"plugin list malformed":                     {plugins(`{"plugins":`), false},
+		"plugin list unreadable": {func(t *testing.T, _ *App, _ string) {
+			if err := os.MkdirAll(filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "plugins", "installed_plugins.json"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}, false},
+		"nothing": {func(*testing.T, *App, string) {}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			app, codexHome, _ := setupApp(t)
+			opencode, gemini := openCodeGemini(t)
+			var calls [][]string
+			app.run = fakeEngine(&calls, "agent-chime-engine 1", "")
+			tc.before(t, app, codexHome)
+			if !tc.other {
+				if got, err := app.Actions("codex"); err != nil || got.Other || got.SetUp == "" {
+					t.Fatalf("Actions(codex) = %+v, %v", got, err)
+				}
+				return
+			}
+			for agent, dir := range map[string]string{"codex": codexHome, "opencode": opencode, "gemini": gemini} {
+				wantActions(t, app, agent, Actions{Other: true, Reason: otherReason, Folder: dir, Found: isDir(dir)})
+				_, setUpErr := app.SetUp(agent)
+				_, removeErr := app.Remove(agent)
+				if setUpErr == nil || setUpErr.Error() != otherReason || removeErr == nil || removeErr.Error() != otherReason {
+					t.Errorf("%s: SetUp = %v, Remove = %v", agent, setUpErr, removeErr)
+				}
+			}
+			if len(calls) != 0 {
+				t.Fatalf("ran %q", calls)
+			}
+		})
+	}
 }
 
 func TestActionsUnknownAgent(t *testing.T) {

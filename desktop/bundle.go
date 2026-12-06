@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/777genius/agent-notifications/desktop/engine"
+	"github.com/777genius/agent-notifications/internal/codexsetup"
 	"github.com/777genius/agent-notifications/internal/desktopinstall"
 	"github.com/777genius/agent-notifications/internal/installruntime"
 )
@@ -55,6 +56,23 @@ func ask(run engine.Runner, bin string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	return run(ctx, bin, nil, args...)
+}
+
+// originalHere is the one place that decides whether the original
+// installation is here, which Agent Chime then leaves alone for every agent.
+// Files first, so a hit runs nothing: the original's Claude Code plugin; or
+// Agent Chime's Codex hook commands with no Codex entry in a readable record,
+// which only the original's releases 1.42.0 to 1.43.1 leave (they wrote none;
+// Agent Chime writes the hooks and the entry in one transaction). Then the record.
+func originalHere(l installruntime.Ledger, readErr error, home, goos, goarch string, run engine.Runner) bool {
+	if engine.ClaudePluginInstalled(home, os.Getenv) {
+		return true
+	}
+	codexRecorded := slices.ContainsFunc(slices.Collect(maps.Keys(l.Consumers)), func(id string) bool { return strings.HasPrefix(id, "codex:") })
+	if readErr == nil && !codexRecorded && codexsetup.HasManagedHooks(engine.AgentDir("codex", home, os.Getenv)) {
+		return true
+	}
+	return originalInstalled(l, goos, goarch, run)
 }
 
 // originalInstalled reports whether the record was written by the original
