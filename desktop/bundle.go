@@ -62,7 +62,8 @@ func ask(run engine.Runner, bin string, args ...string) (string, error) {
 // with no consumer is no one's. Its helper's identifier decides; with none, or
 // one that cannot be read, the first agent engine recorded (Codex, OpenCode,
 // Gemini CLI) answering the probe does. One that does not answer as ours, or
-// cannot be found, is the original's; with no agent engine recorded it is not.
+// cannot be found, is the original's, and so is a record with no agent engine:
+// Agent Chime never writes other consumers, and its desktop records carry its helper.
 func originalInstalled(l installruntime.Ledger, goos, goarch string, run engine.Runner) bool {
 	if len(l.Consumers) == 0 {
 		return false
@@ -72,7 +73,6 @@ func originalInstalled(l installruntime.Ledger, goos, goarch string, run engine.
 			return id != helperID
 		}
 	}
-	recorded := false
 	for _, id := range slices.Sorted(maps.Keys(l.Consumers)) {
 		c, bin := l.Consumers[id], ""
 		switch {
@@ -87,14 +87,13 @@ func originalInstalled(l installruntime.Ledger, goos, goarch string, run engine.
 		default: // never run another consumer's command, such as an MCP client's
 			continue
 		}
-		recorded = true
 		if !filepath.IsAbs(bin) { // a relative one would be found from the working directory
 			continue
 		}
 		out, err := ask(run, bin, "test-notification", "--probe")
 		return err != nil || strings.TrimSpace(out) != engine.ProbeReply
 	}
-	return recorded
+	return true
 }
 
 // newerRecorded reports whether the record's engine says it is newer than the

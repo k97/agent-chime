@@ -727,8 +727,12 @@ func TestOriginalInstalled(t *testing.T) {
 			"sibling": {Registration: "accepted-peer"}, "opencode-notifications": {Commands: []string{"/o"}}, "gemini-notifications": {Commands: []string{"/g"}}}},
 			"agent-chime-engine 1", false, []string{"/g"}},
 		// Only the Codex, OpenCode and Gemini CLI engines are ever run: other commands are not ours to run.
-		{"no helper, no agent engine recorded", installruntime.Ledger{Consumers: consumers{"sibling": {Registration: "accepted-peer"}, "x": {Commands: []string{"/x"}}}}, "agent-chime-engine 1", false, nil},
-		{"no helper, an MCP client's command first", installruntime.Ledger{Consumers: consumers{"agentnotify-mcp:x": {Commands: []string{"/bin/rm", "-rf", "/"}}}}, "agent-chime-engine 1", false, nil},
+		// Agent Chime never writes other consumers, and its desktop records carry its helper: fail safe.
+		{"no helper, no agent engine recorded", installruntime.Ledger{Consumers: consumers{"sibling": {Registration: "accepted-peer"}, "x": {Commands: []string{"/x"}}}}, "agent-chime-engine 1", true, nil},
+		{"no helper, only Pi", installruntime.Ledger{Consumers: consumers{"pi-notifications": {Commands: []string{"/p"}}}}, "agent-chime-engine 1", true, nil},
+		{"no helper, only Qoder", installruntime.Ledger{Consumers: consumers{"qoder-notifications": {Commands: []string{"/q"}}}}, "agent-chime-engine 1", true, nil},
+		{"helper unreadable, only Qoder", installruntime.Ledger{Consumers: consumers{"qoder-notifications": {Commands: []string{"/q"}}}, Native: &installruntime.NativeRecord{Path: missing}}, "agent-chime-engine 1", true, nil},
+		{"no helper, only an MCP client's command", installruntime.Ledger{Consumers: consumers{"agentnotify-mcp:x": {Commands: []string{"/bin/rm", "-rf", "/"}}}}, "agent-chime-engine 1", true, nil},
 		{"no helper, an MCP client's command before OpenCode", installruntime.Ledger{Consumers: consumers{"agentnotify-mcp:x": {Commands: []string{"/bin/rm", "-rf", "/"}},
 			"opencode-notifications": {Commands: []string{"/o"}}}}, "", true, []string{"/o"}},
 		{"no helper, agent engine recorded with a relative path", installruntime.Ledger{Consumers: consumers{"gemini-notifications": {Commands: []string{"relative"}}}}, "agent-chime-engine 1", true, nil},
