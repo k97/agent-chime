@@ -11,7 +11,7 @@ const supported: [id: string, name: string, logo: IconName][] = [["codex", "Code
 const soon: [id: string, name: string, logo: IconName][] = [["claude", "Claude Code", "claude-code-logo"], ["qoder", "Qoder", "qoder-logo"], ["cursor", "Cursor CLI", "cursor-logo"], ["pi", "Pi", "pi-logo"]];
 
 export const doneKey = "picker-done";
-const otherText = "Set up by another installation. Agent Chime leaves it as it is.";
+const otherText = "Set up by another installation. Agent Chime leaves it as it is.", notFound = "Not found on this Mac";
 
 type Line = {agent: string; kind: "ok" | "info" | "bad"; text: string};
 const rows: Record<string, Actions | string | undefined> = {}; // an Actions, or the error text of the read
@@ -32,6 +32,9 @@ export async function load(ctx: Ctx) {
     ctx.render();
 }
 
+/** A Set up or Remove is running: nothing else may read or change the agents. */
+export const busy = () => phase === "running";
+
 /** First launch: nothing is set up by Agent Chime yet and the screen was not answered before. */
 export const needsFirst = (ctx: Ctx) => loaded() && !supported.some(([id]) => found(id)?.Remove) && ctx.remember(doneKey) !== "1";
 
@@ -41,7 +44,7 @@ function stateLine(agent: string): string {
     if (typeof a === "string") return a;
     if (a.Other) return a.Reason || otherText;
     if (a.Reason) return a.Reason;
-    if (!a.Found) return "Not found on this Mac";
+    if (!a.Found) return notFound;
     if (phase === "running" && acting === "" && ticked(agent)) return "Setting up…";
     if (phase === "running" && acting === agent) return "Removing…";
     return a.Remove ? "Set up by Agent Chime" + (a.SetUp === "update" ? ". An update is ready." : "") : "Found on this Mac";
@@ -56,10 +59,12 @@ function row(id: string, name: string, logo: IconName, first: boolean): string {
     }
     const a = found(id), locked = phase !== "ready";
     const notice = a && tickable(a) && a.Notice ? `<span class="small subtle">${esc(a.Notice)}</span>` : "";
+    const looked = a && stateLine(id) === notFound ? `<span class="small subtle">Looked in ${esc(a.Folder.replace(/^\/(?:Users|home)\/[^/]+/, "~"))}</span>` : "";
+    const result = done ? `<span class="note${done.kind === "bad" ? " bad" : ""}">${esc(done.text)}</span>` : ""; // a Remove's, until the next run
     const running = phase === "running" && (acting ? acting === id : ticked(id));
     const remove = !first && a?.Remove && !a.Other
         ? `<button class="btn" data-act="pk-remove" data-agent="${id}" aria-label="Remove Agent Chime's setup from ${name}" ${locked ? `aria-disabled="true"` : ""}>Remove</button>` : "";
-    return `<div class="frow pick" data-key="pk-${id}"><label class="pickl"><input type="checkbox" data-act="pk-tick" data-agent="${id}" ${ticked(id) ? "checked" : ""} ${locked || !tickable(a) ? "disabled" : ""}>${head}<span class="small subtle">${esc(stateLine(id))}</span>${notice}</span></label>
+    return `<div class="frow pick" data-key="pk-${id}"><label class="pickl"><input type="checkbox" data-act="pk-tick" data-agent="${id}" ${ticked(id) ? "checked" : ""} ${locked || !tickable(a) ? "disabled" : ""}>${head}<span class="small subtle">${esc(stateLine(id))}</span>${looked}${result}${notice}</span></label>
       ${running ? `<progress aria-label="${acting ? "Removing" : "Setting up"} ${name}"></progress>` : ""}${remove}</div>`;
 }
 
@@ -89,15 +94,19 @@ async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][
     for (const [agent, job] of jobs) {
         try {
             const r = await job();
-            lines.push({agent, kind: r.Warnings?.length ? "bad" : agent === "codex" && !removing ? "info" : "ok", text: text(r)});
+            lines.push({agent, kind: r.Warnings?.length || agent === "codex" && !removing ? "info" : "ok", text: text(r)});
         } catch (e) {
             lines.push({agent, kind: "bad", text: `${name(agent)} was not ${removing ? "removed" : "set up"}. ${e instanceof Error ? e.message : String(e)}`});
         }
     }
-    phase = "results";
-    acting = "";
     for (const k in ticks) delete ticks[k]; // the next time starts from the defaults
-    ctx.focus = '[data-act="pk-close"]';
+    if (removing) { // no Done: read the rows again while locked, so no stale Remove shows, then every row works again
+        await load(ctx);
+        ticks[acting] = false; // not set up again by the next Set up unless ticked
+        ctx.focus = `[data-key="pk-${acting}"] [data-act="pk-tick"]`;
+    } else ctx.focus = '[data-act="pk-close"]';
+    phase = removing ? "ready" : "results";
+    acting = "";
     ctx.render();
     ctx.check(); // setup changes what each agent offers: read it again
 }

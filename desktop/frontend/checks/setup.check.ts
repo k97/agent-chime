@@ -36,4 +36,16 @@ let opened = 0;
 click(ctx as any, {dataset: {act: "file"}} as any);
 await new Promise(r => setTimeout(r));
 assert.equal(opened, 1);
+// Check again is off while the picker sets agents up: a reload mid-run would redraw the queued rows.
+let release!: () => void;
+const gate = new Promise<void>(r => { release = r; });
+(globalThis as any).fakeApp.SetUp = async () => { await gate; return {Message: "", NextStep: "", Warnings: null}; };
+const picker = await import("../src/picker.ts");
+await picker.load(ctx as any);
+assert.match(render(ctx as any), /data-act="check" >/);
+click(ctx as any, {dataset: {act: "pk-set"}} as any);
+assert.match(render(ctx as any), /data-act="check" disabled>/);
+release();
+for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r));
+assert.match(render(ctx as any), /data-act="check" >/);
 console.log("setup ok");

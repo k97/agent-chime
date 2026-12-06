@@ -107,7 +107,7 @@ await settle();
 assert.deepEqual(calls, ["set:codex", "set:opencode", "set:gemini"]);
 html = render(ctx, {first: true});
 for (const t of ["codex is set up.", "OpenCode was not set up. opencode failed", "gemini is set up."]) assert.ok(html.includes(t), t);
-assert.equal([...html.matchAll(/<span class="lead (ok|info|bad)">/g)].map(m => m[1]).join(), "info,bad,bad"); // a step inside Codex, error, warning
+assert.equal([...html.matchAll(/<span class="lead (ok|info|bad)">/g)].map(m => m[1]).join(), "info,bad,info"); // a step inside Codex, error, a success with a warning (a note, never the triangle)
 click(ctx, btn("pk-close"));
 // Only Codex has a step inside the agent; any other success is the green tick, though Go always sends a next step.
 await reset({codex: act(), opencode: act(), gemini: act({Found: false})});
@@ -208,15 +208,39 @@ click(ctx, btn("pk-set"));
 await settle();
 assert.deepEqual(calls, ["set:opencode", "set:gemini"], "Codex is not set up again");
 click(ctx, btn("pk-close"));
-await reset({codex: act({Remove: true, SetUp: "repair"}), opencode: act(), gemini: act({Found: false})});
+// A Remove: one at a time while it runs; then the result shows on its row and the other rows work again, no Done.
+const setUpRow = act({Remove: true, SetUp: "repair"});
+await reset({codex: setUpRow, opencode: setUpRow, gemini: act({Found: false})});
+gate.codex = new Promise(r => { release = r; });
 click(ctx, btn("pk-remove", "codex"));
 html = render(ctx, {first: false});
 assert.match(rowOf(html, "codex"), /Removing…/);
+assert.match(rowOf(html, "opencode"), /data-act="pk-remove"[^>]*aria-disabled="true"/, "locked while a Remove runs: run() would ignore it");
+table = {codex: act(), opencode: setUpRow, gemini: act({Found: false})}; // what Go says after
+release();
 await settle();
 assert.deepEqual(calls, ["remove:codex"]);
 html = render(ctx, {first: false});
-assert.ok(html.includes("codex is removed.") && html.includes(">Done<"));
-click(ctx, btn("pk-close"));
-assert.equal(ctx.first, false);
-assert.ok(!render(ctx, {first: false}).includes(">Done<"));
+assert.ok(!html.includes(">Done<") && html.includes('data-act="pk-set"'));
+assert.ok(rowOf(html, "codex").includes('<span class="note">codex is removed.</span>') && !/pk-remove/.test(rowOf(html, "codex")), "the result on its row, read again");
+assert.ok(!/ checked/.test(rowOf(html, "codex")), "the agent just removed is not ticked to be set up again");
+assert.match(rowOf(html, "opencode"), /data-act="pk-remove" data-agent="opencode" aria-label="[^"]*" >/);
+assert.equal(ctx.focus, '[data-key="pk-codex"] [data-act="pk-tick"]');
+failing.add("opencode");
+click(ctx, btn("pk-remove", "opencode"));
+await settle();
+assert.deepEqual(calls, ["remove:codex", "remove:opencode"], "the next Remove works without Done");
+html = render(ctx, {first: false});
+assert.ok(rowOf(html, "opencode").includes('<span class="note bad">OpenCode was not removed. opencode failed</span>'));
+assert.ok(!html.includes("codex is removed."), "only the latest result shows");
+
+// 9. A row whose folder was not found says where the app looked, home as ~, escaped.
+await reset({codex: act({Found: false, Folder: "/Users/someone/.codex"}), opencode: act({Found: false, Folder: "/opt/<b>oc"}), gemini: act({Folder: "/home/someone/.gemini"})});
+html = render(ctx, {first: true});
+assert.ok(rowOf(html, "codex").includes('<span class="small subtle">Looked in ~/.codex</span>'));
+assert.ok(rowOf(html, "opencode").includes("Looked in /opt/&lt;b&gt;oc") && !html.includes("<b>"));
+assert.ok(!rowOf(html, "gemini").includes("Looked in"), "found rows do not say it");
+await reset({codex: act({Found: false, Other: true, SetUp: "", Reason: other}), opencode: act({Found: false, SetUp: "", Reason: noBundle}), gemini: act()});
+html = render(ctx, {first: true});
+assert.ok(!html.includes("Looked in"), "only rows that read Not found on this Mac");
 console.log("picker ok");

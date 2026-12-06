@@ -64,7 +64,7 @@ export function render(ctx: Ctx): string {
     const {html, ok} = engine(ctx.installs, ctx.observers);
     let copyLabel = copied ? "Copied" : "Copy";
     if (busy === "copy") copyLabel = "Copying…";
-    return `<div class="head"><h1>Preferences</h1><button class="btn cta" data-act="check" ${ctx.checking ? "disabled" : ""}>${icon("refresh-linear")}${ctx.checking ? "Checking…" : "Check again"}</button></div>
+    return `<div class="head"><h1>Preferences</h1><button class="btn cta" data-act="check" ${ctx.checking || picker.busy() ? "disabled" : ""}>${icon("refresh-linear")}${ctx.checking ? "Checking…" : "Check again"}</button></div>
       <div aria-live="polite">${failure ? box(failure, true) : ""}</div>
       <div class="banner ${ok ? "" : "warn"}" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong>
         ${ctx.path ? `<span class="small subtle">Settings file: <span translate="no">${esc(ctx.path)}</span></span>` : ""}</div>
@@ -118,7 +118,7 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
     const failed = (e: unknown) => { failure = esc(e instanceof Error ? e.message : String(e)); ctx.render(); };
     switch (b.dataset.act) {
         case "check":
-            return ctx.check();
+            return picker.busy() || ctx.check(); // a reload mid-run would redraw the queued rows from new reads
         case "os":
             return void App.OpenOSSettings().catch(failed);
         case "file":
