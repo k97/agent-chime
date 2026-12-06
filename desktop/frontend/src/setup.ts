@@ -7,7 +7,7 @@ import {repo, version} from "./about";
 import type {Ctx} from "./main";
 import type {Actions, SetupResult} from "../bindings/github.com/777genius/agent-notifications/desktop/models";
 
-const names: Record<string, string> = {claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", pi: "Pi", qoder: "Qoder"};
+const names: Record<string, string> = {claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", gemini: "Gemini CLI", pi: "Pi", qoder: "Qoder"};
 const states: Record<string, [build: string, text: string, label: string, ok: boolean]> = {
     [State.Ready]: ["Agent Chime build", "Play and Send test work.", "Ready", true],
     [State.NoHelper]: ["Agent Chime build", "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.", "Limited", false],

@@ -31,6 +31,7 @@ type CueChange struct {
 var cueEvents = map[string][]string{
 	"opencode": {"task_complete", "question", "permission_request", "opencode_error"},
 	"cursor":   {"agent_stopping"},
+	"gemini":   {"task_complete", "permission_request"},
 }
 
 // CueEvents lists the events an observer agent reports.

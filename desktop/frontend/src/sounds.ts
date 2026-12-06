@@ -22,10 +22,10 @@ export const events: [string, string, IconName][] = [
     ["api_error", "API error", "danger-triangle-linear"],
     ["api_error_overloaded", "API overloaded", "cloud-linear"],
 ];
-export const agents: Record<string, string> = {"": "All", claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", pi: "Pi", qoder: "Qoder"};
-export const agentIcons: Record<string, IconName> = {"": "boxicons-grid-circle", claude: "claude-code-logo", codex: "codex-logo", opencode: "opencode-logo", cursor: "cursor-logo", pi: "pi-logo", qoder: "qoder-logo"};
+export const agents: Record<string, string> = {"": "All", claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", gemini: "Gemini CLI", pi: "Pi", qoder: "Qoder"};
+export const agentIcons: Record<string, IconName> = {"": "boxicons-grid-circle", claude: "claude-code-logo", codex: "codex-logo", opencode: "opencode-logo", cursor: "cursor-logo", gemini: "gemini-cli-logo", pi: "pi-logo", qoder: "qoder-logo"};
 // Agents that only report events: their tabs are drawn and saved by cues.ts.
-const observed = (a: string | null) => a === "opencode" || a === "cursor";
+const observed = (a: string | null) => a === "opencode" || a === "cursor" || a === "gemini";
 // Observers with a sounds tab: they have no engine, so any engine plays for them and none sends their test.
 const engineless = (a: string | null) => a === "pi" || a === "qoder";
 
@@ -246,7 +246,7 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
 
 // Why Play or Send test is off, if either is, from the state of the installs in scope.
 function limitText(installs: Install[], canPlay: boolean, canTest: boolean, observers: boolean): string {
-    // An observer agent (Cursor, OpenCode) is set up, but cannot play these sounds.
+    // An observer agent (Cursor, Gemini CLI, OpenCode) is set up, but cannot play these sounds.
     if (!canPlay && installs.some(i => i.State === State.NotDownloaded)) return "Play and Send test need the engine, and the Codex plugin is installed without it. You can still edit sounds.";
     if (!canPlay && observers) return "Play and Send test need the Claude Code or Codex engine, which isn't installed. You can still edit sounds (see Preferences).";
     if (!canPlay) return "No engine found. You can edit sounds; Play and Send test need an engine (see Preferences).";

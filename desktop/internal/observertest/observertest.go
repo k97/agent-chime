@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/777genius/agent-notifications/internal/agentnotify/portable"
+	"github.com/777genius/agent-notifications/internal/desktopinstall"
 	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/observerpolicy"
 	"github.com/777genius/agent-notifications/internal/opencodeinstall"
@@ -93,6 +94,19 @@ func Qoder(t testing.TB, desktop bool, commands ...string) (controlRoot, runtime
 	b := sibling(t, portable.Pi) // only its roots and owner are used
 	commit(t, b, "qoder-notifications", installruntime.Consumer{Registration: "receipt", Commands: commands},
 		route(t, "qoderNotifications", desktop))
+	return b.ControlRoot, b.RuntimeRoot
+}
+
+// Gemini registers the Gemini consumer with route as the policy route object
+// ("" leaves it unset) and one command, as a real install has several.
+func Gemini(t testing.TB, route string, commands ...string) (controlRoot, runtimeRoot string) {
+	t.Helper()
+	b := sibling(t, portable.Pi) // only its roots and owner are used
+	var patch map[string]json.RawMessage
+	if route != "" {
+		patch = map[string]json.RawMessage{"route": json.RawMessage(route)}
+	}
+	commit(t, b, desktopinstall.GeminiConsumerID, installruntime.Consumer{Registration: "receipt", Commands: commands}, patch)
 	return b.ControlRoot, b.RuntimeRoot
 }
 

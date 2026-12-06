@@ -69,8 +69,11 @@ func (a *App) LoadCues(agent string) (settings.CueView, error) {
 	if err != nil {
 		return settings.CueView{}, err
 	}
-	if agent == "cursor" {
+	switch agent {
+	case "cursor":
 		return settings.LoadCursor(cursorSource(o))
+	case "gemini":
+		return settings.LoadGemini(o.RuntimeRoot)
 	}
 	return settings.LoadOpenCode(context.Background(), openCodeSource(o), openCodeEngine(o))
 }
@@ -82,8 +85,11 @@ func (a *App) SaveCues(agent, revision string, changes []settings.CueChange) (se
 	if err != nil {
 		return settings.CueView{}, err
 	}
-	if agent == "cursor" {
+	switch agent {
+	case "cursor":
 		return settings.SaveCursor(cursorSource(o), revision, changes)
+	case "gemini":
+		return settings.SaveGemini(o.RuntimeRoot, revision, changes)
 	}
 	return settings.SaveOpenCode(context.Background(), openCodeSource(o), openCodeEngine(o), revision, changes)
 }

@@ -311,6 +311,76 @@ func TestObserversListsQoderFromConsumer(t *testing.T) {
 	}
 }
 
+func TestObserversListsGeminiFromRecord(t *testing.T) {
+	const on = `{"geminiNotifications":{"desktop":true,"webhook":false}}`
+	root, runtimeRoot := observertest.Gemini(t, on, "/engine", "gemini-event")
+	o := observed(t, root)
+	// Gemini's engine reads the shared settings file, so Config stays empty.
+	if o.Agent != "gemini" || o.State != ObserverManaged || o.Reason != "" || o.ControlRoot != root ||
+		o.RuntimeRoot != runtimeRoot || o.Config != "" || o.Binary != "" {
+		t.Fatalf("observer = %+v", o)
+	}
+	write(t, filepath.Join(root, "transaction.json"), []byte(`{}`))
+	damaged := "Gemini CLI is registered but its installation doesn't check out. Run its setup again."
+	if o = observed(t, root); o.State != ObserverDamaged || o.Reason != damaged {
+		t.Fatalf("recovery: %+v", o)
+	}
+	root, _ = observertest.Gemini(t, on) // no command
+	if o = observed(t, root); o.State != ObserverDamaged || o.Reason != damaged {
+		t.Fatalf("no command: %+v", o)
+	}
+}
+
+// internal/geminiinstall.channels decodes the route with struct tags: any
+// capitalisation of the key and fields matches, both fields must be present,
+// and desktop alone decides this app's switches.
+func TestGeminiConsentReadAsTheEngineReadsIt(t *testing.T) {
+	const noConsent = "Desktop notifications weren't allowed when Gemini CLI was set up. Run its setup again with desktop allowed."
+	for name, tc := range map[string]struct {
+		route string
+		on    bool
+	}{
+		"route absent":        {"", false},
+		"key absent":          {`{"foreign":{"keep":true}}`, false},
+		"entry null":          {`{"geminiNotifications":null}`, false},
+		"both fields true":    {`{"geminiNotifications":{"desktop":true,"webhook":true}}`, true},
+		"webhook off":         {`{"geminiNotifications":{"desktop":true,"webhook":false}}`, true},
+		"desktop off":         {`{"geminiNotifications":{"desktop":false,"webhook":true}}`, false},
+		"key capitalised":     {`{"GeminiNotifications":{"desktop":true,"webhook":true}}`, true},
+		"fields capitalised":  {`{"geminiNotifications":{"Desktop":true,"WEBHOOK":false}}`, true},
+		"webhook missing":     {`{"geminiNotifications":{"desktop":true}}`, false},
+		"desktop missing":     {`{"geminiNotifications":{"webhook":true}}`, false},
+		"desktop not boolean": {`{"geminiNotifications":{"desktop":"true","webhook":true}}`, false},
+		"entry not an object": {`{"geminiNotifications":true}`, false},
+		"other agent's entry": {`{"qoderNotifications":{"desktop":true,"webhook":true}}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, _ := observertest.Gemini(t, tc.route, "/engine", "gemini-event")
+			o := observed(t, root)
+			if tc.on && (o.State != ObserverManaged || o.Reason != "") ||
+				!tc.on && (o.State != ObserverNoConsent || o.Reason != noConsent) {
+				t.Fatalf("observer = %+v", o)
+			}
+		})
+	}
+}
+
+// Detection comes from the install record only: a ~/.gemini folder lists nothing.
+func TestGeminiNotDetectedFromHomeDir(t *testing.T) {
+	home := t.TempDir()
+	testenv.Set(t, home)
+	if err := os.MkdirAll(filepath.Join(home, ".gemini", "extensions"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	control := filepath.Join(t.TempDir(), "control")
+	if err := installruntime.EnsurePrivateDirectory(control); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := Observers(t.Context(), "linux", "amd64", control); err != nil || len(got) != 0 {
+		t.Fatalf("Observers = %+v, %v", got, err)
+	}
+}
+
 // An agent's own folder never counts: only the ledger says what is set up.
 func TestNoPiOrQoderWithoutLedger(t *testing.T) {
 	home := t.TempDir()

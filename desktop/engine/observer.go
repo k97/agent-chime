@@ -38,7 +38,7 @@ const qoderConsumer = "qoder-notifications"
 // Observer is an agent registered in the shared install ledger that only
 // reports events. It is not an Install: it has no engine of its own to probe.
 type Observer struct {
-	Agent  string // "opencode" | "cursor" | "pi" | "qoder"
+	Agent  string // "opencode" | "cursor" | "pi" | "qoder" | "gemini"
 	State  ObserverState
 	Reason string // plain words; "" when managed
 
@@ -122,7 +122,30 @@ func Observers(ctx context.Context, goos, goarch, controlRoot string) ([]Observe
 			found = append(found, o.consented("Qoder", desktop))
 		}
 	}
+	if c, ok := ledger.Consumers[desktopinstall.GeminiConsumerID]; ok {
+		// Gemini's engine reads the shared settings file, so Config stays empty.
+		// Its receipt, binary and native hook checks are not repeated here.
+		o := Observer{Agent: "gemini", ControlRoot: controlRoot, RuntimeRoot: c.RuntimeRoot}
+		if snapshotErr != nil || snapshot.Installation.Recovery || ledger.Owner != "existing-installer" || len(c.Commands) == 0 || c.RuntimeRoot == "" {
+			found = append(found, o.damaged(fmt.Sprintf(damagedReason, "Gemini CLI")))
+		} else {
+			found = append(found, o.consented("Gemini CLI", geminiDesktop(snapshot.Fields["route"])))
+		}
+	}
 	return found, nil
+}
+
+// geminiDesktop reads desktop consent as internal/geminiinstall does: the route is
+// decoded by struct tags, so any capitalisation matches, and an entry missing
+// either field, or any route that does not decode, allows nothing.
+func geminiDesktop(route json.RawMessage) bool {
+	var policy struct {
+		Gemini *struct{ Desktop, Webhook *bool } `json:"geminiNotifications"`
+	}
+	if len(route) == 0 || json.Unmarshal(route, &policy) != nil || policy.Gemini == nil {
+		return false
+	}
+	return policy.Gemini.Desktop != nil && policy.Gemini.Webhook != nil && *policy.Gemini.Desktop
 }
 
 // verifiedOpenCode reports whether the registered engine and plugin are the ones

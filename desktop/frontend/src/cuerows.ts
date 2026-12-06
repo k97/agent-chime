@@ -9,6 +9,7 @@ export type Seen = {Agent: string; State: string; Reason: string; SharedFile: bo
 const agents: Record<string, [name: string, guide: string]> = {
     opencode: ["OpenCode", "opencode-notifications.md"],
     cursor: ["Cursor CLI", "cursor-notifications.md"],
+    gemini: ["Gemini CLI", "gemini-notifications.md"],
 };
 const docs = "https://github.com/k97/agent-chime/blob/HEAD/docs/"; // opened in the browser by cues.ts
 const events: Record<string, string> = {task_complete: "Task complete", question: "Question", permission_request: "Permission request",
@@ -52,6 +53,7 @@ export function allNotes(observers: Seen[]): string[] {
         if (o.Agent === "opencode") return ["OpenCode keeps its own settings file, so changes here don't reach it."];
         if (o.Agent === "pi") return [o.SharedFile ? "Pi follows these settings unless its own tab overrides them."
             : "Pi uses another settings file, so changes here don't reach it."];
+        if (o.Agent === "gemini") return ["Gemini CLI follows these switches unless its own tab overrides them. It ignores sound files, volume and titles."];
         if (o.Agent === "qoder") return ["Qoder plays only the five built-in sounds, so a sound pack chosen here stays silent in Qoder."];
         if (o.Agent !== "cursor") return [];
         return [o.SharedFile ? "Cursor CLI follows these switches unless its own tab overrides them. It ignores sound files, volume and titles."

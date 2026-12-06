@@ -92,6 +92,29 @@ func TestCursorCuesThroughTheApp(t *testing.T) {
 	}
 }
 
+// Gemini's engine reads the shared file, so its tab edits agents.gemini there.
+func TestGeminiCuesThroughTheApp(t *testing.T) {
+	testenv.Set(t, t.TempDir())
+	root, _ := observertest.Gemini(t, `{"geminiNotifications":{"desktop":true,"webhook":false}}`, "/engine", "gemini-event")
+	app := &App{controlRoot: root}
+	found, err := app.Observers()
+	if err != nil || len(found) != 1 || found[0].Agent != "gemini" || found[0].Config != "" {
+		t.Fatalf("Observers = %+v, %v", found, err)
+	}
+	v, err := app.LoadCues("gemini")
+	shared, sharedErr := settings.Load("", "")
+	if err != nil || sharedErr != nil || v.Agent != "gemini" || v.Path != shared.Path || len(v.Events) != 2 {
+		t.Fatalf("LoadCues = %+v, %v (%v)", v, err, sharedErr)
+	}
+	v, err = app.SaveCues("gemini", v.Revision, []settings.CueChange{{Status: "task_complete", Field: "enabled"}})
+	if err != nil || v.Events[0].Enabled || !v.Events[0].Overridden {
+		t.Fatalf("SaveCues = %+v, %v", v, err)
+	}
+	if _, err := app.SaveCues("gemini", v.Revision, []settings.CueChange{{Status: "agent_stopping", Field: "enabled"}}); err == nil {
+		t.Fatal("accepted another agent's event")
+	}
+}
+
 // The OpenCode engine is run only as discovered for that very call: a binary
 // changed since the screen loaded is never run again. The runner is a fake.
 func TestOpenCodeCuesUseAFreshObserver(t *testing.T) {
