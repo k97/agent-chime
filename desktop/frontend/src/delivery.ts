@@ -214,8 +214,8 @@ function typing(ctx: Ctx, key: string, text: string, type: string, t?: HTMLInput
     // The chat ID goes with the service chosen for it, in one save.
     save(ctx, service ? v => [{Key: "webhook.preset", Value: service.text, Inherit: false}, {Key: key, Value: text, Inherit: false}] : set(key, address || chat ? text : Number(text)),
         saved => {
-            queued.set(key, queued.get(key)! - 1);
-            if (!queued.get(key)) queued.delete(key);
+            const left = queued.get(key)! - 1;
+            if (left) queued.set(key, left); else queued.delete(key);
             if (address || chat) done(key, sent, saved);
             else if (typed.get(key) === sent) typed.delete(key); // a number refused shows the stored value again
             carried(service, saved);
