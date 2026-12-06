@@ -286,7 +286,7 @@ func codexActions(act *Actions, bundle string) {
 	// Never a downgrade, with or without our hooks: hooks removed outside the app leave the engine.
 	case bundled == "":
 		act.Reason = noBundle
-	case engine.Newer(installed, bundled):
+	case engine.Newer(installed, bundled): // fails open on purpose for an unreadable version; "-alpha.N" suffixes compare equal
 		act.Reason = newerInstalled
 	case !act.Remove:
 		act.SetUp = "setup"

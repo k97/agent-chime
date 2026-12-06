@@ -726,7 +726,12 @@ func TestOriginalInstalled(t *testing.T) {
 		{"no helper, first consumer by name", installruntime.Ledger{Consumers: consumers{
 			"sibling": {Registration: "accepted-peer"}, "opencode-notifications": {Commands: []string{"/o"}}, "gemini-notifications": {Commands: []string{"/g"}}}},
 			"agent-chime-engine 1", false, []string{"/g"}},
-		{"no helper, no consumer names an engine", installruntime.Ledger{Consumers: consumers{"sibling": {Registration: "accepted-peer"}, "x": {Commands: []string{"relative"}}}}, "agent-chime-engine 1", true, nil},
+		// Only the Codex, OpenCode and Gemini CLI engines are ever run: other commands are not ours to run.
+		{"no helper, no agent engine recorded", installruntime.Ledger{Consumers: consumers{"sibling": {Registration: "accepted-peer"}, "x": {Commands: []string{"/x"}}}}, "agent-chime-engine 1", false, nil},
+		{"no helper, an MCP client's command first", installruntime.Ledger{Consumers: consumers{"agentnotify-mcp:x": {Commands: []string{"/bin/rm", "-rf", "/"}}}}, "agent-chime-engine 1", false, nil},
+		{"no helper, an MCP client's command before OpenCode", installruntime.Ledger{Consumers: consumers{"agentnotify-mcp:x": {Commands: []string{"/bin/rm", "-rf", "/"}},
+			"opencode-notifications": {Commands: []string{"/o"}}}}, "", true, []string{"/o"}},
+		{"no helper, agent engine recorded with a relative path", installruntime.Ledger{Consumers: consumers{"gemini-notifications": {Commands: []string{"relative"}}}}, "agent-chime-engine 1", true, nil},
 	} {
 		var calls [][]string
 		got := originalInstalled(tc.l, "darwin", "arm64", fakeEngine(&calls, tc.probe, ""))
@@ -773,8 +778,12 @@ func TestActionsOpenCodeGemini(t *testing.T) {
 	app.controlRoot, _ = observertest.Gemini(t, "", "/engine", "gemini-event")
 	wantActions(t, app, "gemini", Actions{SetUp: "repair", Remove: true, Folder: gemini, Found: true})
 	// A newer engine under the recorded runtime is never replaced.
-	app.run = fakeEngine(nil, "agent-chime-engine 1", "claude-notifications v99.0.0")
+	var calls [][]string
+	app.run = fakeEngine(&calls, "agent-chime-engine 1", "claude-notifications v99.0.0")
 	wantActions(t, app, "gemini", Actions{Remove: true, Reason: newerReason, Folder: gemini, Found: true})
+	if !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, []string{"/engine", "--version"}) }) {
+		t.Fatalf("the recorded engine was not asked: %q", calls)
+	}
 	app.run = fakeEngine(nil, "agent-chime-engine 1", "claude-notifications v0.0.1")
 	wantActions(t, app, "gemini", Actions{SetUp: "repair", Remove: true, Folder: gemini, Found: true})
 	// The original's record: every agent is left as it is.
@@ -912,6 +921,52 @@ func TestSetUpAndRemoveOpenCodeGemini(t *testing.T) {
 	for _, c := range calls {
 		if c[1] != "test-notification" {
 			t.Fatalf("ran %q", c)
+		}
+	}
+}
+
+// The guard asks the engine where the record keeps it: the OpenCode or Gemini
+// CLI consumer's own binary, else the runtime root as OpenCode and Gemini CLI
+// lay it out, else as Codex does (bin/).
+func TestNewerRecorded(t *testing.T) {
+	const name = "claude-notifications-darwin-arm64"
+	bundle := t.TempDir()
+	if err := errors.Join(os.MkdirAll(filepath.Join(bundle, ".claude-plugin"), 0o700),
+		os.WriteFile(filepath.Join(bundle, ".claude-plugin", "plugin.json"), []byte(`{"version":"2.0.0"}`), 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name    string
+		l       installruntime.Ledger
+		answers string // the binary that answers --version
+		want    bool
+		asked   []string
+	}{
+		{"no runtime recorded", installruntime.Ledger{}, "", false, nil},
+		{"runtime made by OpenCode", installruntime.Ledger{RuntimeRoot: "/c/runtime", Consumers: map[string]installruntime.Consumer{
+			"opencode-notifications": {Commands: []string{"/c/runtime/" + name, "opencode-event"}}}}, "/c/runtime/" + name, true, []string{"/c/runtime/" + name}},
+		{"runtime made by Gemini CLI, then Codex", installruntime.Ledger{RuntimeRoot: "/c/runtime", Consumers: map[string]installruntime.Consumer{
+			"codex:/h/hooks.json":  {RuntimeRoot: "/cx", Commands: []string{"sh -c x"}},
+			"gemini-notifications": {Commands: []string{"/c/runtime/" + name, "gemini-event"}}}}, "/c/runtime/" + name, true, []string{"/c/runtime/" + name}},
+		{"runtime made by OpenCode, its consumer gone", installruntime.Ledger{RuntimeRoot: "/c/runtime", Consumers: map[string]installruntime.Consumer{
+			"codex:/h/hooks.json": {RuntimeRoot: "/cx"}}}, filepath.Join("/c/runtime", name), true, []string{filepath.Join("/c/runtime", name)}},
+		{"runtime made by Codex", installruntime.Ledger{RuntimeRoot: "/cx", Consumers: map[string]installruntime.Consumer{
+			"codex:/h/hooks.json": {RuntimeRoot: "/cx"}}}, filepath.Join("/cx", "bin", name), true, []string{filepath.Join("/cx", name), filepath.Join("/cx", "bin", name)}},
+		{"recorded engine cannot be asked", installruntime.Ledger{RuntimeRoot: "/cx"}, "", false, []string{filepath.Join("/cx", name), filepath.Join("/cx", "bin", name)}},
+	} {
+		var asked []string
+		run := func(_ context.Context, bin string, _ []string, args ...string) (string, error) {
+			if !slices.Equal(args, []string{"--version"}) {
+				t.Errorf("%s: ran %q", tc.name, args)
+			}
+			asked = append(asked, bin)
+			if bin != tc.answers {
+				return "", errors.New("no such file")
+			}
+			return "claude-notifications v99.0.0\n", nil
+		}
+		if got := newerRecorded(tc.l, bundle, "darwin", "arm64", run); got != tc.want || !slices.Equal(asked, tc.asked) {
+			t.Errorf("%s: newer %v, asked %q; want %v, %q", tc.name, got, asked, tc.want, tc.asked)
 		}
 	}
 }
