@@ -1,5 +1,83 @@
 # Agent Chime: design and build sign-off
 
+## Agent picker (2026-12-07)
+
+Open `index.html` and tick "First-launch agent picker" (the Picker menu and "Original installed" change its state), or choose Preferences for the same list as an Agents group. These are macOS WebKit renders with invented data. Agents are ticked and set up together with one Set up button; Remove stays in Preferences only.
+
+![First launch, light](shots/picker-first-light.png)
+
+![First launch, dark](shots/picker-first-dark.png)
+
+![Agents group at the top of Preferences, dark](shots/picker-prefs-dark.png)
+
+![Results after Set up, dark](shots/picker-results-dark.png)
+
+![Original installed, dark](shots/picker-original-dark.png)
+
+**Copy.** Owner-given copy is marked (given); everything else is proposed and needs approval.
+
+| Where | Text |
+| --- | --- |
+| First-launch title (given) | `Choose your agents` |
+| First-launch line under the title (proposed) | `Agent Chime sets up the agents you tick. You can change this later in Preferences.` |
+| Buttons (given) | `Set up`, `Not now` |
+| Button after the results (proposed) | `Done` |
+| Preferences group heading (given) | `Agents` |
+| Row state | `Found on this Mac`, `Not found on this Mac`, `Set up by Agent Chime`, `Setting up…` (given) |
+| Row state, original installed | `Set up by another installation. Agent Chime leaves it as it is.` (given) |
+| Line under the list, original installed (proposed) | `You can still change sounds and delivery in Agent Chime.` |
+| Remove button, Preferences only | `Remove` (proposed; the app's existing word) |
+| Results (proposed; the first two follow the plan's strings, the third is new) | `Codex is set up. In Codex, open /hooks, trust the Agent Chime entries, then start a new session.` / `OpenCode is set up. Restart OpenCode.` / `Gemini CLI was not set up. Its settings folder was not found.` |
+| Windows rows (given, not drawn) | `Setting up agents from the app is not available on Windows yet.` |
+
+**Drawn:** first launch (ready, setting up, results), Preferences group (ready, with one agent set up and Remove offered), original installed (first-launch layout; Preferences shows the same rows with the checkbox on). Agent logos are the ones the app already shows. In the results, a done line has a green tick, a needed step in the agent an info mark, and an error a warning triangle.
+
+**Not drawn:**
+
+- Windows: every row shows the Windows line above, Set up is disabled, `Not now` still closes the first-launch screen.
+- A build with no engine inside: same as Windows with the existing reason text.
+- Results inside Preferences and a setting-up state inside Preferences: they use the same rows as first launch; the mockup menu shows them.
+- Remove in progress and its result line.
+
+:::question
+Is this the agent picker to build?
+
+- [ ] Yes, build it like this
+- [ ] Yes, with the changes in my comments
+- [ ] No, try again
+
+Recommended: Yes, build it like this
+:::
+
+:::question
+Is the proposed copy right (the line under the title, `Done`, the three result lines, and the line under the list when the original is installed)?
+
+- [ ] Yes, use it as proposed
+- [ ] Yes, with the changes in my comments
+
+Recommended: Yes, use it as proposed
+:::
+
+:::question
+Should rows for agents Agent Chime cannot set up yet (Pi, Qoder, Cursor CLI) appear in the list?
+
+- [ ] No, show only Codex, OpenCode and Gemini CLI
+- [ ] Yes, show them as `Not available yet`
+
+Recommended: No, show only Codex, OpenCode and Gemini CLI
+:::
+
+:::question
+Can an agent that is `Not found on this Mac` still be ticked and set up?
+
+In the mockup it can, but it starts unticked. Only agents found on this Mac start ticked.
+
+- [ ] Yes, tickable, starts unticked
+- [ ] No, the box is off until the agent is found
+
+Recommended: Yes, tickable, starts unticked
+:::
+
 ## Delivery view and launch screen (2026-12-05)
 
 Open `index.html` and choose Delivery, or tick "Starting screen". These are macOS WebKit renders with invented data.
