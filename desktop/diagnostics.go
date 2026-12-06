@@ -221,7 +221,9 @@ var secrets = []struct {
 	find *regexp.Regexp
 	with string
 }{
-	{regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s"']+`), "<url>"}, // webhook URLs carry tokens
+	// net/url quotes the address it was given, scheme or not, with %q: a quote or space inside it is escaped, not an end.
+	{regexp.MustCompile(`\b(Get|Post|Put|Patch|Head|Delete|parse) "(?:\\.|[^"\\\n])*"`), `${1} "<url>"`},
+	{regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://\S+`), "<url>"}, // webhook URLs carry tokens; up to the next space, so a quote inside one ends nothing
 	{regexp.MustCompile(`[\w.+-]+@[\w-]+(\.[\w-]+)+`), "<email>"},
 	{regexp.MustCompile(`(?i)((?:token|secret|password|passwd|api[_-]?key|authorization|chat[_-]?id)["']?\s*[:=]\s*["']?(?:bearer |basic )?)[^\s"',}]+`), "${1}<redacted>"},
 	{regexp.MustCompile(`-(Users|home)-[^/\\\s"']+`), "-<folder>"}, // agents name transcript folders after project paths

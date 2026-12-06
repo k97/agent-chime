@@ -322,7 +322,7 @@ function webhooks() {
       ${line("enabled", "Enabled", toggle(h.enabled && !needsChat, "Webhooks enabled", "hook-enabled", needsChat ? "disabled" : ""))}
       <details class="events" ${state.eventsOpen ? "open" : ""}><summary data-act="events">Choose events</summary>${list.map(event).join("")}</details>
     </div>
-    <p class="sub small subtle">Claude Code, Codex and Qoder send everything above. Pi and Gemini CLI send without your custom headers or payload fields. Cursor CLI sends plain JSON to the address. Pi, Gemini CLI and Cursor CLI send webhooks only if webhooks were chosen when they were set up. OpenCode keeps its own settings.</p>`;
+    <p class="sub small subtle">Claude Code, Codex and Qoder send everything above. Pi and Gemini CLI send without your custom headers or payload fields. Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers. Pi, Gemini CLI and Cursor CLI send webhooks only if webhooks were chosen when they were set up. OpenCode keeps its own settings.</p>`;
 }
 
 function deliveryChange(t, key) {

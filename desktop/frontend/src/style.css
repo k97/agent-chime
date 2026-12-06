@@ -141,7 +141,7 @@ select.missing { border-color: var(--alert-text); color: var(--alert-text); }
 .off-row .name, .off-row > .i { opacity: .45; }
 .extra { display: flex; gap: 8px; align-items: center; padding: 0 16px 12px 48px; }
 .extra[hidden] { display: none; }
-input[type="text"] { flex: 1; min-width: 0; min-height: 32px; padding: 0 10px; border-radius: var(--r-s); border: 1px solid var(--border); background: var(--bg); color: inherit; }
+input[type="text"], input[type="password"] { flex: 1; min-width: 0; min-height: 32px; padding: 0 10px; border-radius: var(--r-s); border: 1px solid var(--border); background: var(--bg); color: inherit; }
 .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 14px; border-radius: var(--r-m); border: 1px solid var(--border); background: var(--raised); color: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .btn.cta { background: var(--cta); border-color: var(--cta); color: var(--on-cta); }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
@@ -157,7 +157,14 @@ h2 { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-sub
 .frow > .select { min-width: 140px; }
 .num { display: flex; align-items: center; gap: 8px; }
 input[type="number"] { width: 72px; min-width: 0; min-height: 32px; padding: 0 10px; border-radius: var(--r-s); border: 1px solid var(--border); background: var(--bg); color: inherit; font-variant-numeric: tabular-nums; }
+.hooks .frow > input:is([type="text"], [type="password"]) { flex: 0 1 260px; }
+.events { border-top: 1px solid var(--line); }
+.events summary { padding: 17px 16px; font-weight: 500; cursor: pointer; transition: background-color var(--fast); }
+.events summary:hover { background: var(--hover); }
+.events summary:focus-visible { outline-offset: -3px; } /* the group clips an outer ring */
+.events > .frow { border-top: 1px solid var(--line); }
 .sub { padding: 0 17px; }
+.group + .sub { margin-top: 8px; }
 h2 + .sub { margin: 0 0 8px; }
 .addrule { justify-content: flex-start; align-items: flex-end; }
 .addrule label { display: grid; gap: 2px; flex: 1 1 130px; min-width: 0; }

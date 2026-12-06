@@ -124,7 +124,7 @@ function render() {
     const f = document.activeElement as HTMLInputElement | null;
     const inMain = !!f && main.contains(f) && f !== main;
     const key = f?.closest<HTMLElement>("[data-key]")?.dataset.key, act = f?.dataset.act, name = f?.name, value = f?.value;
-    const caret = f?.type === "text" ? [f.selectionStart, f.selectionEnd] : null;
+    const caret = f?.type === "text" || f?.type === "password" ? [f.selectionStart, f.selectionEnd] : null;
     const hint = ctx.focus; // used by this render only, so it never fires on a later one
     ctx.focus = undefined;
     replacing = true; // Chromium fires focusout on the removed field; that is not the user leaving it
@@ -133,6 +133,7 @@ function render() {
     } finally {
         replacing = false;
     }
+    if (current === "delivery") delivery.rendered(main); // before focus returns, so the caret lands in the text put back
     nav.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.dataset.view === current ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
     nav.querySelector("#engine-line")!.innerHTML = setup.engine(ctx.installs, ctx.observers).html;
     if (!inMain) return;
@@ -179,6 +180,9 @@ main.addEventListener("click", e => {
     const b = (e.target as Element).closest("button");
     if (b && !b.disabled) views[current].click(ctx, b);
 });
+// Pressing a switch marked data-hold-focus leaves the field being typed in, so that field's text goes with the switch
+// in one save, and no save redraws the switch between the press and the release.
+main.addEventListener("mousedown", e => (e.target as Element).closest("[data-hold-focus]") && e.preventDefault());
 // Enter saves a title even when change does not fire (its value has not changed since focus).
 // Not the Enter that confirms an IME candidate (WebKit reports it as keyCode 229).
 const enter = (e: Event) => e instanceof KeyboardEvent && e.key === "Enter" && !e.isComposing && e.keyCode !== 229;

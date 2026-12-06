@@ -2,6 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,6 +60,57 @@ func TestReport(t *testing.T) {
 	}
 	if !strings.Contains(got, "Claude Code: desktop on") {
 		t.Errorf("no settings in\n%s", got)
+	}
+}
+
+// Neither the stored webhook address nor an engine log line quoting it, as written
+// or as net/url quotes it, shows its secret part.
+func TestDiagnosticsHideWebhookAddress(t *testing.T) {
+	home := t.TempDir()
+	testenv.Set(t, home)
+	root := filepath.Join(home, "engine")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const stored = "https://hooks.example.invalid/services/secret"
+	view, err := settings.LoadDelivery(root, "", "darwin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	value, _ := json.Marshal(stored)
+	view, err = settings.SaveDelivery(root, "", "darwin", view.Revision, []settings.DeliveryChange{{Key: "webhook.url", Value: value}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if file, err := os.ReadFile(view.Path); err != nil || !strings.Contains(string(file), stored) {
+		t.Fatalf("the address was not stored: %v", err)
+	}
+	log := []string{"[2026-12-03 10:00:00] [ERROR] webhook " + stored + " failed"}
+	quote := func(op, address string) {
+		err := &url.Error{Op: op, URL: address, Err: errors.New("no route")}
+		log = append(log, "[2026-12-03 10:00:01] [ERROR] Webhook failed: "+err.Error())
+	}
+	for _, address := range []string{
+		stored,
+		"https://hooks.example.invalid/a'secret",
+		`https://hooks.example.invalid/x?t=a"secret`,
+		"https://hooks.example.invalid/a b/secret",
+	} {
+		quote("Post", address)
+	}
+	quote("parse", "hooks.example.invalid/%zz/secret") // no scheme
+	quote("parse", ":secret")
+	log = append(log, "[2026-12-03 10:00:02] [WARN] rejected https://hooks.example.invalid/a'secret")
+	if err := os.WriteFile(filepath.Join(root, "notification-debug.log"), []byte(strings.Join(log, "\n")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	run := func(context.Context, string, []string, ...string) (string, error) { return "v9\n", nil }
+	got := report("test system", "web", []engine.Install{{Agent: "claude", Root: root, State: engine.Ready}}, nil, nil, home, func(string) string { return "" }, run)
+	if strings.Contains(got, "secret") {
+		t.Errorf("leaked the address in\n%s", got)
+	}
+	if !strings.Contains(got, "no route") {
+		t.Errorf("the quoted lines lost their cause:\n%s", got)
 	}
 }
 

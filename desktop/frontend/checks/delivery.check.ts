@@ -30,13 +30,35 @@ let rev = 1, refuse = "";
 const stored: Record<string, unknown> = {}; // what the file holds for all agents
 const overridden: Record<string, Set<string>> = {claude: new Set(["teamMode"])};
 let rules: object[] = [{gitBranch: "main", folder: "scratch"}];
+// The shared webhook as the file holds it. url is the secret: the view only ever shows it masked.
+const hook = {enabled: false, preset: "slack", format: "json", chat: "", url: "", variable: false, off: new Set<string>(), muted: new Set<string>()}; // off: the event itself is off; muted: its webhook switch is
+const hookEvents = ["task_complete", "review_complete", "question", "plan_ready", "session_limit_reached", "api_error", "api_error_overloaded", "permission_request", "agent_error", "agent_stopping"];
+const webhookView = () => ({Enabled: hook.enabled, Preset: hook.preset, Format: hook.format, ChatID: hook.chat, UsesVariable: hook.variable,
+    Address: hook.variable ? "${HOOK_URL}" : hook.url ? "https://hooks.example.invalid/…" : "",
+    Events: hookEvents.map(Status => ({Status, Enabled: !hook.muted.has(Status), EventOff: hook.off.has(Status)}))});
 const deliveryView = (Agent: string, os = "darwin") => ({Path: "/c/config.json", Revision: `r${rev}`, Agent,
     Fields: keys[os][Agent].map(Key => ({Key, Value: stored[Key] ?? defaults[Key] ?? false, Overridden: !!overridden[Agent]?.has(Key)})),
-    Rules: Agent ? null : structuredClone(rules), Webhook: null});
-const current = (revision: string) => {
+    Rules: Agent ? null : structuredClone(rules), Webhook: Agent ? null : webhookView()});
+// The refusals the Go side makes before anything is written (desktop/settings/webhook.go).
+const keep = (changes: any[]) => {
+    const next = {...hook};
+    for (const c of changes) {
+        if (c.Key === "webhook.enabled") next.enabled = c.Value;
+        else if (c.Key === "webhook.preset") next.preset = c.Value;
+        else if (c.Key === "webhook.format") next.format = c.Value;
+        else if (c.Key === "webhook.url") next.url = c.Value;
+        else if (c.Key === "webhook.chatId") next.chat = c.Value;
+        else if (c.Key.startsWith("webhook.event.")) hook.muted[c.Value ? "delete" : "add"](c.Key.slice(14));
+    }
+    if (next.enabled && !next.url) throw new Error("Enter the webhook address before turning webhooks on.");
+    if (next.enabled && next.preset === "telegram" && !next.chat) throw new Error("Telegram also needs a chat ID.");
+    Object.assign(hook, next);
+};
+const current = (revision: string, apply = () => {}) => {
     const error = refuse || (revision === `r${rev}` ? "" : "x.json: ConfigConflict");
     refuse = "";
     if (error) throw new Error(error);
+    apply(); // may refuse: then nothing is written and the revision stays
     rev++;
 };
 Object.assign(globalThis, {
@@ -45,8 +67,9 @@ Object.assign(globalThis, {
         LoadDelivery: async (a: string) => (calls.push(["LoadDelivery", a]), deliveryView(a)),
         SaveDelivery: async (a: string, revision: string, changes: any[]) => {
             calls.push(["SaveDelivery", a, revision, changes]);
-            current(revision);
+            current(revision, () => keep(changes.filter(c => c.Key.startsWith("webhook."))));
             for (const c of changes) {
+                if (c.Key.startsWith("webhook.")) continue;
                 if (c.Key === "rule.add") rules.push(c.Value);
                 else if (c.Key === "rule.remove") rules.splice(c.Value, 1);
                 else if (c.Inherit) overridden[a]?.delete(c.Key);
@@ -78,10 +101,11 @@ const delivery = await import("../src/delivery.ts");
 const sounds = await import("../src/sounds.ts");
 
 const store = new Map<string, string>();
+const remembered: unknown[][] = []; // everything that was ever sent to localStorage
 const seen = (Agent: string, SharedFile = true) => ({Agent, State: "managed", Reason: "", SharedFile});
 const ctx: any = {installs: [{Agent: "claude", State: "ready"}, {Agent: "codex", State: "absent"}],
     observers: [seen("cursor"), seen("pi"), seen("qoder"), seen("opencode")], observersError: "", path: "",
-    render() {}, check() {}, remember: (k: string, v?: string) => (v !== undefined && store.set(k, v), store.get(k) ?? null)};
+    render() {}, check() {}, remember: (k: string, v?: string) => (remembered.push([k, v]), v !== undefined && store.set(k, v), store.get(k) ?? null)};
 const settle = () => new Promise(done => setTimeout(done, 5));
 const sent = (name: string) => calls.filter(c => c[0] === name);
 const at = (key: string) => ({closest: () => ({dataset: {key}})});
@@ -107,11 +131,13 @@ assert.match(html, /Gemini CLI, Cursor CLI and OpenCode ignore these and always 
 assert.match(html, /An older engine may ignore some of these\./);
 
 // Only the view's fields are drawn, grouped on All, with the mute rules and the add row last.
+// The webhook rows, by the events they carry. The first eight are Claude Code's; Qoder and Cursor CLI add the last two.
+const hookKeys = (events = hookEvents.slice(0, 8), middle: string[] = []) => ["webhook.preset", "webhook.url", ...middle, "webhook.enabled", ...events.map(e => `webhook.event.${e}`)];
 const page = (agent: string, mac = true, observers: any[] = []) => ({agent, name: agent ? {claude: "Claude Code", codex: "Codex", qoder: "Qoder", pi: "Pi"}[agent]! : "All", observers, mac});
 for (const os of ["darwin", "windows"]) {
     for (const agent of ["", "claude", "codex", "qoder", "pi"]) {
         html = deliveryHTML(deliveryView(agent, os), page(agent, os === "darwin"));
-        assert.deepEqual(drawn(html), [...keys[os][agent], ...(agent ? [] : ["rule0", "draft"])], `${os} ${agent}`);
+        assert.deepEqual(drawn(html), [...keys[os][agent], ...(agent ? [] : ["rule0", "draft", ...hookKeys()])], `${os} ${agent}`);
         assert.equal(html.includes("Ghostty is matched exactly. Other terminals are matched by window title and need Screen Recording permission."), os === "darwin", `${os} ${agent}`);
         assert.equal(html.includes("Mute rules"), !agent);
         assert.match(html, /An older engine may ignore some of these\.<\/p>$/);
@@ -262,6 +288,236 @@ assert.deepEqual(rules, [{status: "question"}]);
 delivery.click(ctx, button("rule-remove", "rule0"));
 assert.equal(ctx.focus, '[data-key="draft"] [data-act="d-event"]');
 await settle();
+
+// Webhooks: on the All tab only. The address is a secret: it is never drawn, never in an attribute, never remembered.
+const token = "T0-secret-token", addr = `https://hooks.example.invalid/services/${token}`;
+const tag = (h: string, id: string) => h.match(new RegExp(`<(?:input|select)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
+const dis = (t: string) => /\sdisabled[\s>]/.test(t);
+const addressBox = {value: ""}, foldBox: any = {open: false, ontoggle: null};
+const root: any = {querySelector: (sel: string) => sel.includes("webhook.url") ? addressBox : sel.includes("details") ? foldBox : null};
+const shownAddress = () => (addressBox.value = "", delivery.rendered(root), addressBox.value); // what the person sees in the field after a render
+const switchBox = {disabled: true}, whyBox = {textContent: "x"};
+const hooks = {querySelector: (sel: string) => sel.includes("webhook.enabled") ? switchBox : sel.includes("h-why") ? whyBox : null};
+const hookEl = (key: string, more: object) => ({dataset: {act: "hook"}, name: "", closest: (sel: string) => sel === ".hooks" ? hooks : {dataset: {key}}, ...more}) as any;
+const typeIn = (key: string, value: string, type = "input") => delivery.change(ctx, hookEl(key, {value}), type);
+const toggled = (key: string, checked: boolean) => delivery.change(ctx, hookEl(key, {checked}), "change");
+const saves = () => sent("SaveDelivery").map(c => (c[3] as any[]).map(x => [x.Key, x.Value]));
+const reload = async () => (delivery.open(ctx), await settle());
+const copy = "Claude Code, Codex and Qoder send everything above. Pi and Gemini CLI send without your custom headers or payload fields. Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers. Pi, Gemini CLI and Cursor CLI send webhooks only if webhooks were chosen when they were set up. OpenCode keeps its own settings.";
+
+// Agent tabs draw no webhook group, whatever their view holds.
+for (const agent of ["claude", "codex", "qoder", "pi"]) assert.doesNotMatch(deliveryHTML({...deliveryView(agent), Webhook: webhookView()}, page(agent)), /<h2>Webhooks|webhook\./, agent);
+
+// The group: service menu, address, Enabled, then the events inside a native details, closed at first.
+html = delivery.render(ctx);
+assert.match(html, /<h2>Webhooks<\/h2>/);
+for (const [value, label] of [["slack", "Slack"], ["discord", "Discord"], ["telegram", "Telegram"], ["lark", "Lark"], ["custom", "Custom"]])
+    assert.ok(html.includes(`<option value="${value}"${value === "slack" ? " selected" : ""}>${label}</option>`), label);
+assert.doesNotMatch(html, /id="h-chat"|id="h-format"/, "chat ID only for Telegram, format only for Custom");
+assert.ok(html.includes(copy));
+assert.ok(html.indexOf("</details>") < html.indexOf(copy) && html.indexOf(copy) < html.indexOf("An older engine may ignore"));
+const foldHTML = /<details class="events">\s*<summary[^>]*>Choose events<\/summary>(.*)<\/details>/s.exec(html)![1];
+assert.deepEqual([...foldHTML.matchAll(/data-key="([^"]*)"/g)].map(m => m[1]), hookKeys(hookEvents).filter(k => k.startsWith("webhook.event."))); // this page has Qoder and a shared Cursor CLI
+assert.ok(html.indexOf('data-key="webhook.enabled"') < html.indexOf("<details"), "Enabled sits above the events");
+assert.match(html, /data-key="webhook\.enabled" data-hold-focus/);
+// The address: a password field, always empty, no value attribute, and the system leaves what is typed alone.
+let address = tag(html, "h-url");
+assert.match(address, /type="password"/);
+assert.doesNotMatch(address, /\svalue=/);
+assert.match(address, /autocorrect="off" autocapitalize="off" spellcheck="false"/);
+assert.match(address, /autocomplete="off"/);
+// With no address, Enabled is off-limits and says why; typing one is enough (in place: a redraw would empty the field).
+assert.ok(dis(tag(html, "h-enabled")));
+assert.match(tag(html, "h-enabled"), /aria-describedby="h-why"/);
+assert.match(html, /id="h-why">Enter the webhook address before turning webhooks on\.</);
+typeIn("webhook.url", addr);
+assert.deepEqual([switchBox.disabled, whyBox.textContent], [false, ""]);
+typeIn("webhook.url", "  ");
+assert.deepEqual([switchBox.disabled, whyBox.textContent], [true, "Enter the webhook address before turning webhooks on."], "blank is nothing typed");
+typeIn("webhook.url", addr);
+html = delivery.render(ctx);
+assert.ok(!dis(tag(html, "h-enabled")) && !html.includes("Enter the webhook address"));
+assert.doesNotMatch(tag(html, "h-url"), /\svalue=/);
+assert.ok(!html.includes(token), "the typed address is not in the page");
+assert.equal(shownAddress(), addr, "but the field still has it");
+// A redraw never saves a half-typed address: only leaving the field does.
+calls.length = 0;
+await redraw();
+assert.deepEqual(saves().flat().filter(c => c[0] === "webhook.url"), []);
+assert.equal(shownAddress(), addr);
+// First enable: service, address and switch, in one save.
+calls.length = 0;
+toggled("webhook.enabled", true);
+typeIn("webhook.url", addr, "focusout"); // the field is left before that save is done: nothing is saved twice
+await settle();
+assert.deepEqual(saves(), [[["webhook.preset", "slack"], ["webhook.url", addr], ["webhook.enabled", true]]]);
+assert.equal(hook.url, addr);
+// Saved once: nothing typed is left, so leaving the field or Enter saves nothing more, and the field is empty.
+calls.length = 0;
+typeIn("webhook.url", addr, "focusout");
+typeIn("webhook.url", addr, "keydown");
+typeIn("webhook.url", addr, "change");
+await settle();
+assert.equal(sent("SaveDelivery").length, 0);
+assert.equal(shownAddress(), "");
+html = delivery.render(ctx);
+assert.ok(html.includes('placeholder="https://hooks.example.invalid/…"') && !html.includes(token));
+// Turning off sends the switch alone.
+calls.length = 0;
+toggled("webhook.enabled", false);
+await settle();
+assert.deepEqual(saves(), [[["webhook.enabled", false]]]);
+
+// Leaving the field saves the address by itself (as a click on the switch from another field does): once, however it is left.
+calls.length = 0;
+const second = `${addr}-2`;
+typeIn("webhook.url", second);
+typeIn("webhook.url", second, "change");
+typeIn("webhook.url", second, "keydown");
+typeIn("webhook.url", second, "focusout");
+await settle();
+assert.deepEqual(saves(), [[["webhook.url", second]]]);
+assert.equal(shownAddress(), "");
+// An address already stored makes Enabled available at once, and enabling then sends the service and the switch.
+assert.ok(!dis(tag(delivery.render(ctx), "h-enabled")));
+calls.length = 0;
+toggled("webhook.enabled", true);
+await settle();
+assert.deepEqual(saves(), [[["webhook.preset", "slack"], ["webhook.enabled", true]]]);
+toggled("webhook.enabled", false);
+await settle();
+// Entering the Enter key alone (the browser sends no change after a redraw) saves a typed address once too.
+calls.length = 0;
+typeIn("webhook.url", second, "input");
+await redraw();
+calls.length = 0;
+typeIn("webhook.url", second, "keydown");
+await settle();
+assert.deepEqual(saves(), [[["webhook.url", second]]]);
+
+// Menus save their value; Telegram also needs a chat ID, Custom shows the format.
+calls.length = 0;
+delivery.change(ctx, hookEl("webhook.preset", {value: "telegram"}), "change");
+await settle();
+assert.deepEqual(saves(), [[["webhook.preset", "telegram"]]]);
+html = delivery.render(ctx);
+assert.deepEqual(drawn(html).filter(k => k.startsWith("webhook.")).slice(0, 4), ["webhook.preset", "webhook.url", "webhook.chatId", "webhook.enabled"]);
+assert.ok(dis(tag(html, "h-enabled")));
+assert.match(html, /id="h-why">Telegram also needs a chat ID\.</);
+assert.doesNotMatch(tag(html, "h-chat"), /id="h-chat"[^>]*\svalue="[^"]/);
+assert.match(tag(html, "h-chat"), /autocorrect="off" autocapitalize="off" spellcheck="false"/);
+typeIn("webhook.chatId", "-100200");
+assert.deepEqual([switchBox.disabled, whyBox.textContent], [false, ""]);
+await redraw();
+assert.match(delivery.render(ctx), /id="h-chat"[^>]* value="-100200"/, "typed chat ID kept over a redraw");
+calls.length = 0;
+typeIn("webhook.chatId", "-100200", "keydown");
+typeIn("webhook.chatId", "-100200", "focusout");
+typeIn("webhook.chatId", "-100200", "change");
+await settle();
+assert.deepEqual(saves(), [[["webhook.chatId", "-100200"]]], "saved once");
+assert.match(delivery.render(ctx), /id="h-chat"[^>]* value="-100200"/, "now as the file has it");
+// Chat ID typed and not yet left: the first enable carries it.
+await reload();
+calls.length = 0;
+typeIn("webhook.chatId", "-100300");
+toggled("webhook.enabled", true);
+await settle();
+assert.deepEqual(saves(), [[["webhook.preset", "telegram"], ["webhook.chatId", "-100300"], ["webhook.enabled", true]]]);
+toggled("webhook.enabled", false);
+await settle();
+delivery.change(ctx, hookEl("webhook.preset", {value: "custom"}), "change");
+await settle();
+html = delivery.render(ctx);
+assert.doesNotMatch(html, /id="h-chat"/);
+assert.ok(html.includes('<option value="json" selected>JSON</option>') && html.includes(">Text</option>"));
+calls.length = 0;
+delivery.change(ctx, hookEl("webhook.format", {value: "text"}), "change");
+await settle();
+assert.deepEqual(saves(), [[["webhook.format", "text"]]]);
+
+// A stored service or format that is empty or unknown shows as the select's own value, never as another choice.
+for (const [preset, option] of [["", '<option value="" selected></option>'], ["teams", '<option value="teams" selected>teams</option>']]) {
+    hook.preset = preset;
+    hook.format = preset ? "xml" : "";
+    await reload();
+    html = delivery.render(ctx);
+    assert.ok(html.includes(option), `preset ${preset}`);
+    assert.ok(!/<option value="(slack|discord|telegram|lark|custom)" selected/.test(html), `preset ${preset}`);
+    hook.preset = "custom";
+    await reload();
+    assert.ok(delivery.render(ctx).includes(hook.format ? '<option value="xml" selected>xml</option>' : '<option value="" selected></option>'), `format ${hook.format}`);
+}
+hook.preset = "slack";
+hook.format = "json";
+
+// An address with a variable says where it must be set.
+const variableNote = "The address uses a variable. It must be set where the agent runs.";
+hook.variable = true;
+await reload();
+html = delivery.render(ctx);
+assert.ok(html.includes(variableNote));
+assert.match(tag(html, "h-url"), /aria-describedby="h-url-var"/);
+assert.match(html, /id="h-url-var"[^>]*>The address uses a variable/);
+hook.variable = false;
+await reload();
+assert.ok(!delivery.render(ctx).includes(variableNote));
+
+// Events: one switch each; a switch whose event is off is disabled and says so, tied to it.
+hook.off.add("plan_ready");
+await reload();
+html = delivery.render(ctx);
+assert.ok(dis(tag(html, "h-ev-plan_ready")));
+assert.match(tag(html, "h-ev-plan_ready"), /aria-describedby="h-off-plan_ready"/);
+assert.match(html, /id="h-off-plan_ready"[^>]*>This event is off\.</);
+assert.ok(!dis(tag(html, "h-ev-question")) && !html.includes('id="h-off-question"'));
+assert.equal((html.match(/This event is off\./g) ?? []).length, 1);
+hook.off.clear();
+calls.length = 0;
+toggled("webhook.event.question", false);
+await settle();
+assert.deepEqual(saves(), [[["webhook.event.question", false]]]);
+assert.ok(!/id="h-ev-question"[^>]* checked/.test(delivery.render(ctx)));
+// Agent error is for Qoder, Agent stopped for Cursor CLI on the shared file.
+const rowsFor = (observers: any[]) => drawn(deliveryHTML(deliveryView(""), page("", true, observers))).filter(k => k.startsWith("webhook.event."));
+assert.deepEqual(rowsFor([]), hookKeys().filter(k => k.startsWith("webhook.event.")));
+assert.deepEqual(rowsFor([seen("qoder")]).slice(8), ["webhook.event.agent_error"]);
+assert.deepEqual(rowsFor([seen("cursor")]).slice(8), ["webhook.event.agent_stopping"]);
+assert.deepEqual(rowsFor([seen("cursor", false), seen("pi"), seen("opencode")]).slice(8), []);
+assert.deepEqual(rowsFor([seen("qoder"), seen("cursor")]).slice(8), ["webhook.event.agent_error", "webhook.event.agent_stopping"]);
+
+// The fold: closed at first, and once opened it stays open across redraws, tabs and views.
+delivery.rendered(root);
+assert.doesNotMatch(delivery.render(ctx), /<details class="events" open>/);
+foldBox.open = true;
+foldBox.ontoggle();
+await redraw();
+assert.match(delivery.render(ctx), /<details class="events" open>/);
+tab("claude");
+await settle();
+tab("");
+await settle();
+assert.match(delivery.render(ctx), /<details class="events" open>/);
+foldBox.open = false;
+foldBox.ontoggle();
+assert.doesNotMatch(delivery.render(ctx), /<details class="events" open>/);
+
+// A conflict drops what was typed: neither shown afterwards nor saved over the new file.
+typeIn("webhook.url", `${addr}-3`);
+typeIn("webhook.chatId", "-100999");
+rev++; // an edit outside the app
+calls.length = 0;
+delivery.change(ctx, control("field", "replaceBanner", {checked: true}), "change");
+await settle();
+assert.equal(shownAddress(), "");
+assert.doesNotMatch(delivery.render(ctx), /value="-100999"/);
+typeIn("webhook.url", `${addr}-3`, "focusout");
+typeIn("webhook.chatId", "-100999", "focusout");
+await settle();
+assert.deepEqual(calls.map(c => c[0]), ["SaveDelivery", "LoadDelivery"]);
+
+// Nothing the address held went to storage.
+assert.ok(!JSON.stringify(remembered).includes("secret") && !JSON.stringify(remembered).includes("hooks.example"));
 
 // Use default on an agent tab removes its override, and focus goes to the field.
 tab("claude");

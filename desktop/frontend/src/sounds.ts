@@ -11,7 +11,7 @@ import {box, message, mustReload, reloadNotice} from "./cues";
 import {allNotes} from "./cuerows";
 import type {Ctx} from "./main";
 
-const events: [string, string, IconName][] = [
+export const events: [string, string, IconName][] = [
     ["task_complete", "Task complete", "check-circle-linear"],
     ["review_complete", "Review ready", "eye-linear"],
     ["question", "Question", "question-circle-linear"],

@@ -4,13 +4,17 @@
 /** A mute rule as stored: a missing or null condition matches anything, and gitBranch "" means no branch. */
 export type Rule = {name?: string; status?: string | null; gitBranch?: string | null; folder?: string | null};
 export type Field = {Key: string; Value: any; Overridden: boolean};
-export type DeliveryView = {Path: string; Revision: string; Agent: string; Fields: Field[] | null; Rules: Rule[] | null};
+/** The shared webhook as the page gets it. Address is masked and may be a ${NAME}; the stored address never arrives. */
+export type Webhook = {Enabled: boolean; Preset: string; Format: string; ChatID: string; Address: string; UsesVariable: boolean;
+    Events: {Status: string; Enabled: boolean; EventOff: boolean}[] | null};
+export type DeliveryView = {Path: string; Revision: string; Agent: string; Fields: Field[] | null; Rules: Rule[] | null; Webhook?: Webhook | null};
 /** The add row of the mute rules. branch is "any", "none" or "name". */
 export type Draft = {status: string; branch: string; name: string; folder: string};
 /** The tab on screen. mac picks the macOS captions; refused is the number field whose entry was not saved;
- *  typed holds numbers being typed, by field, drawn instead of the stored value. */
+ *  typed holds text being typed, by field, drawn instead of the stored value (never the address: addressTyped says one is);
+ *  eventsOpen is the webhook events fold; glyph draws an event's icon. */
 export type Seen = {agent: string; name: string; observers: {Agent: string; SharedFile: boolean}[]; mac?: boolean; draft?: Draft; refused?: string;
-    typed?: Record<string, string>};
+    typed?: Record<string, string>; addressTyped?: boolean; eventsOpen?: boolean; glyph?: (status: string) => string};
 
 export const emptyDraft: Draft = {status: "", branch: "any", name: "", folder: ""};
 
@@ -37,6 +41,11 @@ const events: [string, string][] = [["task_complete", "Task complete"], ["review
     ["permission_request", "Permission request"], ["plan_ready", "Plan ready"], ["session_limit_reached", "Session limit"],
     ["agent_error", "Agent error"], ["api_error", "API error"], ["api_error_overloaded", "API overloaded"]];
 const others: Record<string, string> = {pi: "Pi", cursor: "Cursor CLI"}; // observers whose own file All may not reach
+export const presets: [string, string][] = [["slack", "Slack"], ["discord", "Discord"], ["telegram", "Telegram"], ["lark", "Lark"], ["custom", "Custom"]];
+const formats: [string, string][] = [["json", "JSON"], ["text", "Text"]];
+const hookLabels = Object.fromEntries([...events, ["agent_stopping", "Agent stopped"]]);
+const attrs = `autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"`; // what is typed is a secret or an id: the system must not rewrite it
+const hookCopy = "Claude Code, Codex and Qoder send everything above. Pi and Gemini CLI send without your custom headers or payload fields. Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers. Pi, Gemini CLI and Cursor CLI send webhooks only if webhooks were chosen when they were set up. OpenCode keeps its own settings.";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]!);
 const notice = (html: string) => `<p class="notice"><span>${html}</span></p>`;
@@ -101,6 +110,45 @@ function rules(list: Rule[], d: Draft) {
         <button class="btn" data-act="rule-add"${ruleOf(d) ? "" : " disabled"}>Add</button></div></div>`;
 }
 
+/** Why Enabled can't be turned on yet, or "". address: one has been typed; chat is the chat ID as typed or stored. */
+export function hookNeeds(w: Webhook, address: boolean, chat: string) {
+    if (w.Enabled) return ""; // never trap a webhook that is already on
+    if (!address && !w.Address) return "Enter the webhook address before turning webhooks on.";
+    return w.Preset === "telegram" && !chat.trim() ? "Telegram also needs a chat ID." : "";
+}
+
+// A stored value the menu doesn't offer, empty or unknown, is its own selected option rather than the first one.
+const choice = (attrs: string, options: [string, string][], value: string) =>
+    menu(attrs, options.some(([v]) => v === value) ? options : [[value, esc(value)], ...options], value);
+
+function webhook(w: Webhook, s: Seen) {
+    const line = (key: string, id: string, label: string, control: string, notes = "", extra = "") =>
+        `<div class="frow" data-key="${key}"${extra}><span><label class="name" for="${id}">${label}</label>${notes}</span>${control}</div>`;
+    const chat = s.typed?.["webhook.chatId"] ?? w.ChatID, why = hookNeeds(w, !!s.addressTyped, chat);
+    const variable = w.UsesVariable ? `<span class="note" id="h-url-var">The address uses a variable. It must be set where the agent runs.</span>` : "";
+    // The address is never a value attribute: the page puts what was typed back after a draw (delivery.rendered).
+    const rows = [
+        line("webhook.preset", "h-preset", "Service", choice(`id="h-preset" data-act="hook"`, presets, w.Preset)),
+        line("webhook.url", "h-url", "Address", `<input type="password" id="h-url" data-act="hook" placeholder="${esc(w.Address || "https://…")}" ${attrs}${variable ? ` aria-describedby="h-url-var"` : ""}>`, variable),
+        w.Preset === "telegram" ? line("webhook.chatId", "h-chat", "Chat ID", `<input type="text" id="h-chat" data-act="hook" value="${esc(chat)}" ${attrs}>`) : "",
+        w.Preset === "custom" ? line("webhook.format", "h-format", "Format", choice(`id="h-format" data-act="hook"`, formats, w.Format)) : "",
+        // data-hold-focus: pressing the switch leaves the field being typed in, so its text goes with the switch in one save.
+        line("webhook.enabled", "h-enabled", "Enabled", `<input type="checkbox" switch class="toggle" id="h-enabled" data-act="hook"${w.Enabled ? " checked" : ""}${why ? " disabled" : ""} aria-describedby="h-why">`,
+            `<span class="small subtle" id="h-why">${why}</span>`, " data-hold-focus"),
+    ].join("");
+    const registered = (agent: string) => s.observers.some(o => o.Agent === agent);
+    const shown = (e: {Status: string}) => e.Status === "agent_error" ? registered("qoder")
+        : e.Status !== "agent_stopping" || s.observers.some(o => o.Agent === "cursor" && o.SharedFile);
+    const event = (e: {Status: string; Enabled: boolean; EventOff: boolean}) => {
+        const id = `h-ev-${e.Status}`, off = `h-off-${e.Status}`;
+        return `<div class="frow${e.EventOff ? " off-row" : ""}" data-key="webhook.event.${e.Status}">${s.glyph?.(e.Status) ?? ""}<span><label class="name" for="${id}">${hookLabels[e.Status] ?? esc(e.Status)}</label>${
+            e.EventOff ? `<span class="small subtle" id="${off}">This event is off.</span>` : ""}</span><input type="checkbox" switch class="toggle" id="${id}" data-act="hook"${
+            e.Enabled ? " checked" : ""}${e.EventOff ? ` disabled aria-describedby="${off}"` : ""}></div>`;
+    };
+    return `<h2>Webhooks</h2><div class="group hooks">${rows}<details class="events"${s.eventsOpen ? " open" : ""}><summary data-act="events">Choose events</summary>${
+        (w.Events ?? []).filter(shown).map(event).join("")}</details></div><p class="sub small subtle">${hookCopy}</p>`;
+}
+
 export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
     if (!view) return `<p class="subtle" role="status">Loading settings…</p>`;
     const all = !seen.agent, fields = view.Fields ?? [];
@@ -109,6 +157,6 @@ export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
     const top = all ? `<p class="intro small subtle">Gemini CLI, Cursor CLI and OpenCode ignore these and always notify at once.</p>`
         + seen.observers.filter(o => others[o.Agent] && !o.SharedFile).map(o => notice(`${others[o.Agent]} uses another settings file, so changes here don't reach it.`)).join("") : "";
     return top + group("When to notify", fields.filter(f => !shared(f))) + group("Claude Code, Codex and Qoder", fields.filter(shared))
-        + (all ? rules(view.Rules ?? [], seen.draft ?? emptyDraft) : "")
+        + (all ? rules(view.Rules ?? [], seen.draft ?? emptyDraft) : "") + (all && view.Webhook ? webhook(view.Webhook, seen) : "")
         + `<p class="small subtle footnote">An older engine may ignore some of these.</p>`;
 }
