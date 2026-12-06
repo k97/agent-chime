@@ -60,10 +60,10 @@ Recommended: Yes, build it like this
 :::
 
 :::question
-How long should the launch screen stay?
+How long should it stay?
 
 - [x] Only while the app is loading
-- [ ] At least a moment, so it is not a flash
+- [ ] At least one second
 
 Recommended: Only while the app is loading
 :::

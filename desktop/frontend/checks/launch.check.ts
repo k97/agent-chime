@@ -37,7 +37,7 @@ registerHooks({
         if (specifier === "./about") return data("export const repo = '', version = '', render = () => '', click = () => {}, change = () => {};");
         // The other views are not under test; setup is real, because its engine line is where a failed load shows.
         if (/^\.\/(sounds|sessions|delivery)$/.test(specifier)) return data(`export {esc} from "${new URL("src/esc.ts", frontend)}";
-            export const box = h => h, render = () => "", click = () => {}, change = () => {}, refresh = () => {}, flush = () => {}, open = () => {}, rendered = () => {};`);
+            export const box = h => h, render = () => { if (globalThis.drawThrows) throw new Error("draw failed"); return ""; }, click = () => {}, change = () => {}, refresh = () => {}, flush = () => {}, open = () => {}, rendered = () => {};`);
         return next(specifier.startsWith(".") && !/\.ts(\?|$)/.test(specifier) ? `${specifier}.ts` : specifier, context);
     },
     load(url, context, next) { // Vite fills import.meta.env; Node does not
@@ -58,10 +58,10 @@ class Fake {
     removeAttribute() {}
 }
 const nav = new Fake(), main = new Fake(), screen = new Fake();
-const timers: unknown[][] = [];
+const timers: unknown[][] = [], listeners: Record<string, (() => void)[]> = {};
 Object.assign(globalThis, {
     HTMLInputElement: class {},
-    addEventListener() {},
+    addEventListener: (type: string, fn: () => void, opts?: {once?: boolean}) => (listeners[type] ??= []).push(opts?.once ? function once() { listeners[type] = listeners[type].filter(f => f !== once); fn(); } : fn),
     localStorage: {getItem: () => null, setItem() {}},
     setInterval: (...a: unknown[]) => timers.push(["interval", ...a]),
     setTimeout: (...a: unknown[]) => timers.push(["timeout", ...a]),
@@ -104,5 +104,34 @@ ok.ok([]);
 obs.ok([]);
 await settle();
 assert.equal(screen2.removed, true, "a successful first load takes the screen away");
+
+// 5. An error the app does not catch must not leave the screen up either. A throw while a view is imported
+// happens before main.ts runs, so index.html carries a tiny script ahead of the module that listens for it.
+const inline = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
+assert.ok(inline, "index.html has no inline script before the module");
+assert.ok(html.indexOf("<script>") < html.indexOf('<script type="module"'), "it must run before the module");
+const fire = (type: string) => [...(listeners[type] ?? [])].forEach(f => f());
+const pending = () => ({Installs: () => new Promise(() => {}), Observers: () => new Promise(() => {}), Actions: () => new Promise(() => {})});
+(globalThis as any).fakeApp = pending();
+for (const type of ["error", "unhandledrejection"]) {
+    const s = new Fake();
+    (globalThis as any).document.getElementById = (id: string) => id === "launch" ? s : null;
+    for (const k in listeners) listeners[k] = [];
+    new Function(inline)();
+    assert.equal(s.removed, false, "the listener alone does not remove it");
+    fire(type);
+    assert.equal(s.removed, true, `an uncaught ${type} takes the screen away`);
+}
+// render() throwing as main.ts starts: the browser reports the throw as an error event.
+const stuck = new Fake();
+(globalThis as any).document.getElementById = () => stuck;
+for (const k in listeners) listeners[k] = [];
+new Function(inline)();
+(globalThis as any).drawThrows = true;
+await assert.rejects(import("../src/main.ts?throws"), /draw failed/);
+(globalThis as any).drawThrows = false;
+assert.equal(stuck.removed, false, "main.ts never reached its own removal");
+fire("error");
+assert.equal(stuck.removed, true, "a throw at start takes the screen away");
 console.log("launch: ok");
 process.exit(0); // the page's own 5 s poll would keep Node alive if it were real
