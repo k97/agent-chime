@@ -573,11 +573,11 @@ assert.deepEqual(calls.map(c => c[0]), ["SaveDelivery", "Load", "Save"]);
 assert.equal(sent("Save")[0][2], `r${rev - 1}`);
 assert.doesNotMatch(sounds.render(ctx), /changed outside/);
 // The footer button opens the shared settings file. It is drawn on All and on tabs that use that file, not on a
-// tab with a file of its own (a Pi that sets its own file has SharedFile false).
+// tab with a file of its own (a Pi that sets its own file has SharedFile false). Qoder's flag is always false: it still uses the shared file.
 const open = "Open settings file";
 for (const [agent, observers, want] of [["", [], true], ["claude", [], true], ["codex", [], true],
     ["qoder", [{Agent: "qoder", SharedFile: true}], true], ["pi", [{Agent: "pi", SharedFile: true}], true],
-    ["pi", [{Agent: "pi", SharedFile: false}], false], ["qoder", [{Agent: "qoder", SharedFile: false}], false]] as const) {
+    ["pi", [{Agent: "pi", SharedFile: false}], false], ["pi", [], false], ["qoder", [{Agent: "qoder", SharedFile: false}], true]] as const) {
     html = deliveryHTML(deliveryView(agent), page(agent, true, [...observers]));
     assert.equal(html.includes(`data-act="open-file"`), want, `${agent} ${JSON.stringify(observers)}`);
     if (want) assert.match(html, new RegExp(`<button class="btn" data-act="open-file">${open}</button>`));

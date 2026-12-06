@@ -149,8 +149,9 @@ function webhook(w: Webhook, s: Seen) {
         (w.Events ?? []).filter(shown).map(event).join("")}</details></div><p class="sub small subtle">${hookCopy}</p>`;
 }
 
-// The shared file is the one All, Claude Code and Codex use; an observer tab has it only when the flag says so.
-const openable = (s: Seen) => s.observers.find(o => o.Agent === s.agent)?.SharedFile ?? true;
+// Every Delivery tab edits the shared file except Pi's, which edits its own: the flag is checked for Pi only.
+// Qoder's Config is empty, so its flag is always false though it reads the shared file.
+const openable = (s: Seen) => s.agent !== "pi" || s.observers.some(o => o.Agent === "pi" && o.SharedFile);
 
 export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
     if (!view) return `<p class="subtle" role="status">Loading settings…</p>`;
