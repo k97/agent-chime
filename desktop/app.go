@@ -269,32 +269,39 @@ func setupResult(r setup.Report) SetupResult {
 }
 
 const (
-	helperWarningPrefix = "runtime committed; native registration reconciliation incomplete:"
+	helperWarningPrefix = "runtime committed; native registration reconciliation incomplete: "
 	helperWarning       = "Another notification helper is registered on this Mac. Clicking a notification may open it instead of Agent Chime."
 )
 
-// A home folder at a word start, so /opt/home/x/ is left alone. Windows
-// separators may be doubled: the engine quotes paths with %q.
+// The one engine failure that means another helper is registered, as
+// native_registration.go words it (the path is quoted with %q). The same
+// prefix also carries other failures, and errors.Join puts several on lines.
+var callbackReader = regexp.MustCompile(`LaunchServices still prefers a different callback reader "(?:[^"\\]|\\.)*"; explicitly reconcile that registration`)
+
+// A home folder at a word start, so /opt/home/x/ is left alone. A name may hold
+// one space ("First Last") when a separator follows. The separator is optional
+// at the end of the path; Windows ones may be doubled (the engine quotes paths
+// with %q), forward or back, and the drive and Users are any case.
 var (
-	unixHome = regexp.MustCompile(`(^|[\s"'(=:])/(?:Users|home)/[^/\s"']+/`)
-	winHome  = regexp.MustCompile(`(^|[\s"'(=:])[A-Za-z]:\\+Users\\+[^\\\s"']+(\\+)`)
+	unixHome = regexp.MustCompile(`(^|[\s"'(=])(?:file://)?/(?:Users|home)/(?:[^/\s"'),;:]+ [^/\s"'),;:]+(/)|[^/\s"'),;:]+(/?))`)
+	winHome  = regexp.MustCompile(`(?i)(^|[\s"'(=])[a-z]:[\\/]+users[\\/]+(?:[^\\/\s"'),;:]+ [^\\/\s"'),;:]+([\\/]+)|[^\\/\s"'),;:]+([\\/]*))`)
 )
 
-// plainWarnings puts the engine's warnings in words for a person: the known
-// helper warning becomes one plain sentence (its text and path are dropped) and
-// a home folder in any other warning shows as ~.
+// plainWarnings puts the engine's warnings in words for a person. The
+// callback-reader failure becomes one plain sentence (its path is dropped) and
+// the rest of that warning is kept, so no other failure is hidden. A home
+// folder anywhere shows as ~. The input is not changed.
 func plainWarnings(in []string) []string {
 	if in == nil {
 		return nil
 	}
 	out := make([]string, len(in))
 	for i, w := range in {
-		if strings.HasPrefix(w, helperWarningPrefix) {
-			out[i] = helperWarning
-			continue
+		if callbackReader.MatchString(w) {
+			w = strings.TrimPrefix(callbackReader.ReplaceAllLiteralString(w, helperWarning), helperWarningPrefix)
 		}
-		w = unixHome.ReplaceAllString(w, "${1}~/")
-		out[i] = winHome.ReplaceAllString(w, "${1}~${2}")
+		w = unixHome.ReplaceAllString(w, "${1}~${2}${3}")
+		out[i] = winHome.ReplaceAllString(w, "${1}~${2}${3}")
 	}
 	return out
 }

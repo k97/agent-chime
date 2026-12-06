@@ -623,20 +623,35 @@ func TestHelperNotice(t *testing.T) {
 }
 
 func TestPlainWarnings(t *testing.T) {
-	const raw = `runtime committed; native registration reconciliation incomplete: LaunchServices still prefers a different callback reader "/Users/someone/Library/Application Support/agent-notifications/native/generation-abc.app"; explicitly reconcile that registration`
+	const pre = "runtime committed; native registration reconciliation incomplete: "
+	const clause = `LaunchServices still prefers a different callback reader "/Users/someone/Library/Application Support/agent-notifications/native/generation-abc.app"; explicitly reconcile that registration`
+	const raw = pre + clause
 	const plain = "Another notification helper is registered on this Mac. Clicking a notification may open it instead of Agent Chime."
 	for _, c := range []struct {
 		name     string
 		in, want []string
 	}{
 		{"none", nil, nil},
-		{"helper warning", []string{raw}, []string{plain}},
-		{"prefix only", []string{"runtime committed; native registration reconciliation incomplete:"}, []string{plain}},
+		{"callback reader", []string{raw}, []string{plain}},
+		{"callback reader, path with quote", []string{pre + `LaunchServices still prefers a different callback reader "/Users/someone/a\"b.app"; explicitly reconcile that registration`}, []string{plain}},
+		{"prefix only", []string{strings.TrimSpace(pre)}, []string{strings.TrimSpace(pre)}},
+		{"other failure under the prefix", []string{pre + "register active native bundle: boom"}, []string{pre + "register active native bundle: boom"}},
+		{"deferred", []string{pre + "native registration deferred during installation recovery"}, []string{pre + "native registration deferred during installation recovery"}},
+		{"other failure with a home path", []string{pre + "unregister obsolete native bundle /Users/someone/x.app: exit 1"}, []string{pre + "unregister obsolete native bundle ~/x.app: exit 1"}},
+		{"joined, reader first", []string{pre + "register active native bundle: boom\n" + clause}, []string{"register active native bundle: boom\n" + plain}},
+		{"joined, reader last, with a home path", []string{pre + "query preferred native registration: /Users/someone/x failed\n" + clause}, []string{"query preferred native registration: ~/x failed\n" + plain}},
 		{"unrelated", []string{"hooks.json was backed up"}, []string{"hooks.json was backed up"}},
 		{"unix home", []string{`could not read /Users/someone/.codex/config.toml here`}, []string{`could not read ~/.codex/config.toml here`}},
 		{"linux home", []string{`/home/someone/.codex/hooks.json is odd`}, []string{`~/.codex/hooks.json is odd`}},
+		{"home with a space", []string{`open "/Users/First Last/Library/x.app"`}, []string{`open "~/Library/x.app"`}},
+		{"home without a trailing slash", []string{`bad "/Users/someone" folder`, `bad /Users/someone`}, []string{`bad "~" folder`, `bad ~`}},
+		{"space after a bare home keeps the text", []string{`see /Users/someone and /tmp/y`}, []string{`see ~ and /tmp/y`}},
+		{"file url", []string{`open file:///Users/someone/Library/x`}, []string{`open ~/Library/x`}},
 		{"windows home", []string{`cannot open "C:\Users\someone\.codex\hooks.json"`}, []string{`cannot open "~\.codex\hooks.json"`}},
 		{"windows home as %q prints it", []string{`cannot open "C:\\Users\\someone\\.codex\\hooks.json"`}, []string{`cannot open "~\\.codex\\hooks.json"`}},
+		{"windows forward slashes", []string{`cannot open C:/Users/someone/.codex/hooks.json`}, []string{`cannot open ~/.codex/hooks.json`}},
+		{"windows lowercase", []string{`cannot open c:\users\someone\.codex`}, []string{`cannot open ~\.codex`}},
+		{"windows home with a space", []string{`cannot open "C:\Users\First Last\.codex"`}, []string{`cannot open "~\.codex"`}},
 		{"other path kept", []string{`see /opt/home/someone/x and /tmp/y`}, []string{`see /opt/home/someone/x and /tmp/y`}},
 		{"several", []string{"first", raw, "in /Users/someone/Library/x", "second"}, []string{"first", plain, "in ~/Library/x", "second"}},
 	} {
