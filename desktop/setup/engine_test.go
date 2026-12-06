@@ -182,7 +182,7 @@ func TestEngineSettingsProblem(t *testing.T) {
 	legacy := `{"errorCode":"ConfigLegacyImportRequired"}` + "\nConfigLegacyImportRequired\n"
 	for name, install := range map[string]func(context.Context, engine.Runner, Env) (Report, error){"OpenCode": OpenCode, "Gemini CLI": Gemini} {
 		r := &recorder{t: t, failCommand: "config", fail: legacy}
-		want := name + " is set up. Notification settings from an earlier version were found and were left as they are."
+		want := "Notification settings from an earlier version were found and were left as they are."
 		if got, err := install(context.Background(), r.run, e); err != nil || got.SettingsProblem != want {
 			t.Errorf("%s: %q, %v", name, got.SettingsProblem, err)
 		}

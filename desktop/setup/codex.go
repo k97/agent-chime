@@ -48,7 +48,7 @@ func Codex(ctx context.Context, e Env) (Report, error) {
 		if errors.As(err, &ce) {
 			code = ce.Code
 		}
-		r.SettingsProblem = settingsProblem("Codex", code) // hooks are registered by now
+		r.SettingsProblem = settingsProblem(code) // hooks are registered by now
 		return r, nil
 	case errors.As(err, &ce) && ce.Code == config.ConfigLegacyImportRequired:
 		return r, plainError{legacySettings, err}
