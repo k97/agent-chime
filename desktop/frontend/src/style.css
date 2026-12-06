@@ -30,6 +30,11 @@
 /* macOS: the traffic lights sit in the top strip; the rail centres them, and the sidebar toggle sits beside them. */
 .mac { --rail: 78px; --bar: 28px; }
 .titlebar { position: fixed; inset: 0 0 auto; height: var(--bar); z-index: 10; --wails-draggable: drag; }
+/* The launch screen (index.html) covers the window until the first load ends. Below the titlebar strip, so that keeps its drag fallback. */
+#launch { position: fixed; inset: 0; z-index: 5; display: grid; place-content: center; justify-items: center; gap: 12px; padding: 24px; text-align: center; background: var(--bg); --wails-draggable: drag; }
+#launch img { display: block; }
+#launch progress { width: 160px; accent-color: var(--primary); }
+body:has(#launch) > :is(nav, main) { visibility: hidden; } /* no sidebar, and no fixed toggle showing through */
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #1e1e1f;

@@ -38,25 +38,34 @@ Recommended: Yes, build it like this
 
 - Is this the Delivery page to build? "Yes, build it like this".
 - The webhook events: "Fold the events under a "Choose events" line that opens on click".
+- Is this the launch screen to build? "Yes, build it like this".
+- How long the launch screen stays: "Only while the app is loading".
 
 The All tab renders above were retaken after the events were folded.
 
 **Still open (not answered):**
 
 - Whether to download the two Solar icons. Delivery keeps `cloud-linear`, and nothing was downloaded.
-- Whether the launch screen is right.
-- How long the launch screen stays.
 
 :::question
 Is this the launch screen to build?
 
 It uses the app's own icon, the name, "Starting…" and the system's progress bar.
 
-- [ ] Yes, build it like this
+- [x] Yes, build it like this
 - [ ] Yes, with the changes in my comments
 - [ ] No, try again
 
 Recommended: Yes, build it like this
+:::
+
+:::question
+How long should the launch screen stay?
+
+- [x] Only while the app is loading
+- [ ] At least a moment, so it is not a flash
+
+Recommended: Only while the app is loading
 :::
 
 :::question

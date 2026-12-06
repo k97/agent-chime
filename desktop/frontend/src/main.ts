@@ -203,6 +203,7 @@ setInterval(() => document.hidden || reloadSessions(), 5000);
 
 render();
 reloadSessions();
-check(); // the window is drawn first: probing the engines can take seconds
+// The launch screen stays only while the first check runs, however it ends: no minimum time, no fade.
+check().finally(() => document.getElementById("launch")?.remove()); // the window is drawn first: probing the engines can take seconds
 
 if (import.meta.env.VITE_AGENTATION === "1") void import("./agentation");

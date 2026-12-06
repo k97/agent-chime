@@ -1,0 +1,108 @@
+// Run: node checks/launch.check.ts (Node 23.6+ strips the types). Outside tsconfig: no @types/node.
+// The launch screen is plain HTML in index.html. This runs src/main.ts against a fake page and a fake App
+// to see when main.ts takes the screen away: after the first load, whichever way it ends, and no sooner or later.
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {registerHooks} from "node:module";
+
+const frontend = new URL("../", import.meta.url);
+const html = readFileSync(new URL("index.html", frontend), "utf8");
+const css = readFileSync(new URL("src/style.css", frontend), "utf8");
+
+// 1. The page's first HTML: the screen is in the body before the script, with the copy from the brief.
+const body = html.slice(html.indexOf("<body"), html.indexOf("<script"));
+const launch = body.match(/<[^>]+id="launch"[^>]*>[\s\S]*<\/(div|section)>/)?.[0] ?? "";
+assert.ok(launch, "index.html has no #launch element before the script");
+assert.match(launch, /<h1>Agent Chime<\/h1>/);
+assert.match(launch, /<p class="subtle">Starting…<\/p>/);
+assert.match(launch, /<progress aria-label="Starting Agent Chime"><\/progress>/); // no value: indeterminate
+assert.match(launch, /width="128" height="128"/);
+assert.match(launch, /<source media="\(prefers-color-scheme: dark\)" srcset="[^"]*icon-dark\.svg">/);
+assert.match(launch, /<img src="[^"]*icon-light\.svg" alt=""/);
+assert.ok(body.indexOf('id="launch"') < body.indexOf("<main"), "the screen must come first");
+assert.ok(!/<progress[^>]*\svalue=/.test(launch), "the progress bar must be indeterminate");
+// The window stays draggable and the sidebar stays out of sight while the screen shows.
+assert.match(css, /#launch\s*\{[^}]*--wails-draggable:\s*drag/);
+assert.match(css, /body:has\(#launch\)\s*>\s*:is\(nav, main\)\s*\{[^}]*visibility:\s*hidden/);
+
+// 2. main.ts against a fake page.
+const data = (js: string) => ({url: `data:text/javascript,${encodeURIComponent(js)}`, shortCircuit: true});
+registerHooks({
+    resolve(specifier, context, next) {
+        if (specifier.endsWith("/agent-notifications/desktop")) return data("export const App = new Proxy({}, {get: (_, name) => globalThis.fakeApp[name]});") // read per call: the second run swaps it;
+        if (specifier.endsWith("/engine/models")) return data(`export const State = {Ready: "ready", NoHelper: "no-helper", Original: "original", NotDownloaded: "not-downloaded", Absent: "absent"};
+            export const ObserverState = {ObserverManaged: "managed"};`);
+        if (specifier === "@wailsio/runtime") return data("export const Window = {}, Browser = {}, Clipboard = {};");
+        if (specifier === "./style.css") return data("");
+        if (specifier === "./about") return data("export const repo = '', version = '', render = () => '', click = () => {}, change = () => {};");
+        // The other views are not under test; setup is real, because its engine line is where a failed load shows.
+        if (/^\.\/(sounds|sessions|delivery)$/.test(specifier)) return data(`export {esc} from "${new URL("src/esc.ts", frontend)}";
+            export const box = h => h, render = () => "", click = () => {}, change = () => {}, refresh = () => {}, flush = () => {}, open = () => {}, rendered = () => {};`);
+        return next(specifier.startsWith(".") && !/\.ts(\?|$)/.test(specifier) ? `${specifier}.ts` : specifier, context);
+    },
+    load(url, context, next) { // Vite fills import.meta.env; Node does not
+        const loaded = next(url, context);
+        return url.includes("/src/main.ts") ? {...loaded, source: String(loaded.source).replace("import.meta.env.VITE_AGENTATION", "undefined")} : loaded;
+    },
+});
+
+class Fake {
+    innerHTML = ""; dataset: Record<string, string> = {}; removed = false;
+    classes = new Set<string>(); found = new Map<string, Fake>();
+    classList = {toggle: (c: string, on?: boolean) => (on ?? !this.classes.has(c)) ? this.classes.add(c) : this.classes.delete(c), contains: (c: string) => this.classes.has(c)};
+    querySelector(sel: string) { return this.found.get(sel) ?? this.found.set(sel, new Fake()).get(sel)!; }
+    querySelectorAll() { return []; }
+    remove() { this.removed = true; }
+    addEventListener() {}
+    setAttribute() {}
+    removeAttribute() {}
+}
+const nav = new Fake(), main = new Fake(), screen = new Fake();
+const timers: unknown[][] = [];
+Object.assign(globalThis, {
+    HTMLInputElement: class {},
+    addEventListener() {},
+    localStorage: {getItem: () => null, setItem() {}},
+    setInterval: (...a: unknown[]) => timers.push(["interval", ...a]),
+    setTimeout: (...a: unknown[]) => timers.push(["timeout", ...a]),
+    document: Object.assign(new Fake(), {
+        documentElement: new Fake(), body: Object.assign(new Fake(), {insertAdjacentHTML() {}}), hidden: false,
+        querySelector: (sel: string) => sel === "nav" ? nav : sel === "main" ? main : null,
+        getElementById: (id: string) => id === "launch" ? screen : null,
+    }),
+});
+Object.defineProperty(globalThis, "navigator", {value: {userAgent: "Linux"}, configurable: true});
+
+// Each load answers when the check says so.
+const later = <T>() => { let ok!: (v: T) => void, no!: (e: Error) => void; const p = new Promise<T>((a, b) => { ok = a; no = b; }); return {p, ok, no}; };
+const installs = later<unknown[]>(), observers = later<unknown[]>();
+(globalThis as any).fakeApp = {Installs: () => installs.p, Observers: () => observers.p, Actions: () => new Promise(() => {})};
+const settle = () => new Promise(done => setImmediate(done)); // real timers: the fake setTimeout above never fires
+
+await import("../src/main.ts");
+await settle();
+assert.equal(screen.removed, false, "the screen shows while the first load runs");
+installs.no(new Error("the engine probe failed"));
+await settle();
+assert.equal(screen.removed, false, "one load of two is not the end");
+observers.no(new Error("the observer list failed"));
+await settle();
+assert.equal(screen.removed, true, "a failed first load takes the screen away, or the app is stuck on it");
+assert.match(nav.found.get("#engine-line")!.innerHTML, /No engine found/, "and the app shows its own error state");
+
+// 3. Nothing times the screen: the page set no timer of its own but the 5 s sessions poll.
+assert.deepEqual(timers.map(t => [t[0], t[2]]), [["interval", 5000]]);
+
+// 4. A first load that works takes it away too: run main.ts again from a clean module cache.
+const ok = later<unknown[]>(), obs = later<unknown[]>(), screen2 = new Fake();
+(globalThis as any).fakeApp = {Installs: () => ok.p, Observers: () => obs.p, Actions: () => new Promise(() => {})};
+(globalThis as any).document.getElementById = () => screen2;
+await import("../src/main.ts?again");
+await settle();
+assert.equal(screen2.removed, false);
+ok.ok([]);
+obs.ok([]);
+await settle();
+assert.equal(screen2.removed, true, "a successful first load takes the screen away");
+console.log("launch: ok");
+process.exit(0); // the page's own 5 s poll would keep Node alive if it were real
