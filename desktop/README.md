@@ -1,7 +1,11 @@
 # Agent Chime
 
-Agent Chime (a working name) is a desktop settings app for the notification
-engine in this repository, covering Claude Code and Codex. It edits the
+Agent Chime (a working name) is a desktop app for the notification engine in
+this repository. On macOS it sets up Codex, OpenCode and Gemini CLI from the
+engine inside the app: you choose them on first launch, and can set them up
+again or remove them later under **Preferences > Agents**. When the original
+agent-notifications installation is on the Mac, Agent Chime leaves its whole
+setup as it is and does not set up or remove any agent. The app edits the
 engine's notification settings (Sounds, and Delivery for when and where they
 are sent), previews sounds, sends a test notification and shows the state of
 each engine install. OpenCode, Cursor CLI and Gemini CLI, when set up, get
