@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -264,7 +265,38 @@ func setupResult(r setup.Report) SetupResult {
 	if r.SettingsProblem != "" {
 		warnings = append(warnings, r.SettingsProblem)
 	}
-	return SetupResult{Message: "Codex is set up.", NextStep: "In Codex, open /hooks, trust the Agent Chime entries, then start a new session.", Warnings: warnings}
+	return SetupResult{Message: "Codex is set up.", NextStep: "In Codex, open /hooks, trust the Agent Chime entries, then start a new session.", Warnings: plainWarnings(warnings)}
+}
+
+const (
+	helperWarningPrefix = "runtime committed; native registration reconciliation incomplete:"
+	helperWarning       = "Another notification helper is registered on this Mac. Clicking a notification may open it instead of Agent Chime."
+)
+
+// A home folder at a word start, so /opt/home/x/ is left alone. Windows
+// separators may be doubled: the engine quotes paths with %q.
+var (
+	unixHome = regexp.MustCompile(`(^|[\s"'(=:])/(?:Users|home)/[^/\s"']+/`)
+	winHome  = regexp.MustCompile(`(^|[\s"'(=:])[A-Za-z]:\\+Users\\+[^\\\s"']+(\\+)`)
+)
+
+// plainWarnings puts the engine's warnings in words for a person: the known
+// helper warning becomes one plain sentence (its text and path are dropped) and
+// a home folder in any other warning shows as ~.
+func plainWarnings(in []string) []string {
+	if in == nil {
+		return nil
+	}
+	out := make([]string, len(in))
+	for i, w := range in {
+		if strings.HasPrefix(w, helperWarningPrefix) {
+			out[i] = helperWarning
+			continue
+		}
+		w = unixHome.ReplaceAllString(w, "${1}~/")
+		out[i] = winHome.ReplaceAllString(w, "${1}~${2}")
+	}
+	return out
 }
 
 // Remove removes the hooks Agent Chime set up for the agent, keeping the settings file.

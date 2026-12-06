@@ -621,3 +621,34 @@ func TestHelperNotice(t *testing.T) {
 		t.Fatalf("Warnings = %v", got.Warnings)
 	}
 }
+
+func TestPlainWarnings(t *testing.T) {
+	const raw = `runtime committed; native registration reconciliation incomplete: LaunchServices still prefers a different callback reader "/Users/someone/Library/Application Support/agent-notifications/native/generation-abc.app"; explicitly reconcile that registration`
+	const plain = "Another notification helper is registered on this Mac. Clicking a notification may open it instead of Agent Chime."
+	for _, c := range []struct {
+		name     string
+		in, want []string
+	}{
+		{"none", nil, nil},
+		{"helper warning", []string{raw}, []string{plain}},
+		{"prefix only", []string{"runtime committed; native registration reconciliation incomplete:"}, []string{plain}},
+		{"unrelated", []string{"hooks.json was backed up"}, []string{"hooks.json was backed up"}},
+		{"unix home", []string{`could not read /Users/someone/.codex/config.toml here`}, []string{`could not read ~/.codex/config.toml here`}},
+		{"linux home", []string{`/home/someone/.codex/hooks.json is odd`}, []string{`~/.codex/hooks.json is odd`}},
+		{"windows home", []string{`cannot open "C:\Users\someone\.codex\hooks.json"`}, []string{`cannot open "~\.codex\hooks.json"`}},
+		{"windows home as %q prints it", []string{`cannot open "C:\\Users\\someone\\.codex\\hooks.json"`}, []string{`cannot open "~\\.codex\\hooks.json"`}},
+		{"other path kept", []string{`see /opt/home/someone/x and /tmp/y`}, []string{`see /opt/home/someone/x and /tmp/y`}},
+		{"several", []string{"first", raw, "in /Users/someone/Library/x", "second"}, []string{"first", plain, "in ~/Library/x", "second"}},
+	} {
+		in := slices.Clone(c.in)
+		if got := plainWarnings(c.in); !slices.Equal(got, c.want) {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+		if !slices.Equal(in, c.in) {
+			t.Errorf("%s: input changed to %q", c.name, c.in)
+		}
+	}
+	if strings.Contains(plain, "someone") {
+		t.Fatal("plain text leaks a name")
+	}
+}
