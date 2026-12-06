@@ -35,7 +35,7 @@ make build
 /plugin marketplace add .
 
 # Install plugin
-/plugin install claude-notifications-go@claude-notifications-go
+/plugin install claude-notifications-go@agent-chime
 
 # Restart Claude for hooks to take effect
 

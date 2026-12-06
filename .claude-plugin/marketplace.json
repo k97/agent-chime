@@ -1,6 +1,6 @@
 {
-    "name": "claude-notifications-go",
-    "description": "Agent Chime marketplace; the legacy Claude ID is retained for compatibility",
+    "name": "agent-chime",
+    "description": "Agent Chime marketplace; the plugin keeps the claude-notifications-go ID",
     "owner": {
         "name": "Agent Chime",
         "url": "https://github.com/k97/agent-chime"
@@ -22,7 +22,7 @@
         "homepage": "https://github.com/k97/agent-chime",
         "repository": "https://github.com/k97/agent-chime",
         "metadata": {
-            "renamePolicy": "Legacy Claude install identity. Do not rename; see docs/CLAUDE_PLUGIN_IDENTITY.md."
+            "renamePolicy": "Plugin ID claude-notifications-go@agent-chime. Do not rename; see docs/CLAUDE_PLUGIN_IDENTITY.md."
         },
         "license": "GPL-3.0",
         "keywords": [

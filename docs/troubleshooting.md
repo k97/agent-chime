@@ -291,7 +291,7 @@ TMPDIR="$HOME/.claude/tmp" claude
 Then retry:
 
 ```text
-/plugin install claude-notifications-go@claude-notifications-go
+/plugin install claude-notifications-go@agent-chime
 ```
 
 ### Diagnostics (optional)

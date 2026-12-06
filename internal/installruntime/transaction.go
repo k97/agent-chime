@@ -218,9 +218,11 @@ func writeJSON(path string, value any) error {
 	return durable(path, append(data, '\n'), 0600)
 }
 
+// Peers share one marketplace folder: the original's or Agent Chime's.
 func versionedClaudeCachePeers(oldRoot, newRoot string) bool {
+	marketplace := filepath.Base(filepath.Dir(filepath.Dir(oldRoot)))
 	return oldRoot != newRoot && filepath.Dir(oldRoot) == filepath.Dir(newRoot) &&
-		filepath.Base(filepath.Dir(filepath.Dir(oldRoot))) == "claude-notifications-go" &&
+		(marketplace == "claude-notifications-go" || marketplace == "agent-chime") &&
 		versionedClaudeCacheRoot(oldRoot) && versionedClaudeCacheRoot(newRoot)
 }
 

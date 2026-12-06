@@ -186,7 +186,7 @@ Run these slash commands in the Claude chat, not in your system terminal:
 # 1) Add marketplace
 /plugin marketplace add k97/agent-chime
 # 2) Install plugin
-/plugin install claude-notifications-go@claude-notifications-go
+/plugin install claude-notifications-go@agent-chime
 # 3) Restart Claude
 # 4) Download binary
 /claude-notifications-go:init
@@ -230,10 +230,10 @@ If the binary auto-update didn't work (e.g. no internet at the time), run `/clau
 **Claude:**
 
 ```text
-/plugin uninstall claude-notifications-go@claude-notifications-go
+/plugin uninstall claude-notifications-go@agent-chime
 ```
 
-Optionally also remove the marketplace registration: `/plugin marketplace remove claude-notifications-go`.
+Optionally also remove the marketplace registration: `/plugin marketplace remove agent-chime`.
 
 **Codex:** remove the hooks and runtime registered by this installer manually. Use the same Codex home selected during setup: the explicit `--codex-home` path, otherwise `CODEX_HOME`, otherwise `~/.codex` (`%USERPROFILE%\.codex` on Windows). In that directory, delete only this installer's entries from `hooks.json`, then remove the `claude-notifications-go` directory. Preserve hooks registered for other tools.
 
