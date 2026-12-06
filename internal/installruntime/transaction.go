@@ -219,28 +219,30 @@ func writeJSON(path string, value any) error {
 }
 
 func versionedClaudeCachePeers(oldRoot, newRoot string) bool {
-	if oldRoot == newRoot || filepath.Dir(oldRoot) != filepath.Dir(newRoot) {
-		return false
-	}
-	parent := filepath.Dir(oldRoot)
+	return oldRoot != newRoot && filepath.Dir(oldRoot) == filepath.Dir(newRoot) &&
+		filepath.Base(filepath.Dir(filepath.Dir(oldRoot))) == "claude-notifications-go" &&
+		versionedClaudeCacheRoot(oldRoot) && versionedClaudeCacheRoot(newRoot)
+}
+
+// versionedClaudeCacheRoot reports whether root has Claude's versioned plugin
+// cache shape: .../cache/<marketplace>/claude-notifications-go/<x.y.z>.
+func versionedClaudeCacheRoot(root string) bool {
+	parent := filepath.Dir(root)
 	if filepath.Base(parent) != "claude-notifications-go" ||
-		filepath.Base(filepath.Dir(parent)) != "claude-notifications-go" ||
 		filepath.Base(filepath.Dir(filepath.Dir(parent))) != "cache" {
 		return false
 	}
-	for _, version := range []string{filepath.Base(oldRoot), filepath.Base(newRoot)} {
-		parts := strings.Split(version, ".")
-		if len(parts) != 3 {
+	parts := strings.Split(filepath.Base(root), ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, part := range parts {
+		if len(part) == 0 || len(part) > 9 {
 			return false
 		}
-		for _, part := range parts {
-			if len(part) == 0 || len(part) > 9 {
+		for _, digit := range part {
+			if digit < '0' || digit > '9' {
 				return false
-			}
-			for _, digit := range part {
-				if digit < '0' || digit > '9' {
-					return false
-				}
 			}
 		}
 	}
@@ -696,7 +698,11 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 		!versionedClaudeCachePeers(previous.RuntimeRoot, r.RuntimeRoot)) {
 		return l, fmt.Errorf("consumer runtime relocation requires explicit takeover")
 	}
-	retireOldCache := relocating
+	// Claude prunes a removed plugin's cache folder after 14 days. Release a
+	// removed claude-hooks cache (never the record's root) like a relocation
+	// does, so that cleanup is not a foreign edit to the remaining consumers.
+	retireOldCache := relocating || (r.RemoveConsumer && registered && r.ConsumerID == "claude-hooks" &&
+		previous.RuntimeRoot != l.RuntimeRoot && versionedClaudeCacheRoot(previous.RuntimeRoot))
 	if retireOldCache {
 		for id, consumer := range l.Consumers {
 			if id != r.ConsumerID && consumer.RuntimeRoot == previous.RuntimeRoot {
