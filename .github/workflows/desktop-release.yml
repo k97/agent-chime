@@ -235,12 +235,32 @@ jobs:
           done
           # Last, so it also proves that nothing above changed the signed app.
           codesign --verify --deep --strict --verbose=2 bin/agent-chime.app
+      # Claude Code's plugin hooks download these from the engine release v<plugin version>. Its own
+      # folder, never $RUNNER_TEMP/release: the update manifest and the app's upload read that one.
+      - name: Collect the engine files
+        run: |
+          engine=bin/agent-chime.app/Contents/Resources/engine/bin
+          out="$RUNNER_TEMP/engine"
+          mkdir "$out"
+          for arch in arm64 amd64; do
+            cp "$engine/claude-notifications-darwin-$arch" "$out/"
+          done
+          # -y keeps symlinks, -X drops extra attributes; ditto -k would change what install.sh unpacks.
+          (cd "$engine" && zip -qryX "$out/ClaudeNotifier.app.zip" ClaudeNotifier.app ClaudeNotifier.app.managed-runtime.json)
+          # Inside the folder, so names are bare: install.sh reads exactly "<hash>  <name>".
+          (cd "$out" && shasum -a 256 claude-notifications-darwin-arm64 claude-notifications-darwin-amd64 ClaudeNotifier.app.zip > checksums.txt)
       - uses: actions/upload-artifact@v7
         with:
           name: agent-chime-darwin-universal
           path: ${{ runner.temp }}/release/
           if-no-files-found: error
           retention-days: ${{ github.ref_type == 'tag' && 1 || 7 }} # a tag's copy only feeds the release job
+      - uses: actions/upload-artifact@v7
+        with:
+          name: agent-chime-engine
+          path: ${{ runner.temp }}/engine/
+          if-no-files-found: error
+          retention-days: ${{ github.ref_type == 'tag' && 1 || 7 }}
 
   # The only job with a write token or the updater key, and it runs for a tag only.
   release:
@@ -287,3 +307,20 @@ jobs:
       - name: Remove the updater key
         if: always()
         run: rm -f "$RUNNER_TEMP/updater.key"
+      # Never the Latest release: the app's updater reads releases/latest, which stays the chime-v release.
+      # The owner tags v<version> at the same commit as the chime-v tag.
+      - uses: actions/download-artifact@v8
+        with:
+          name: agent-chime-engine
+          path: ${{ runner.temp }}/engine
+      - name: Draft the engine release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="$(plutil -extract version raw -o - ../.claude-plugin/plugin.json)"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "::notice::Release v$version already exists; the engine is unchanged, no engine release drafted"
+            exit 0
+          fi
+          gh release create "v$version" --draft --latest=false --verify-tag --title "Engine v$version" \
+            --notes "Engine files for the Claude Code plugin. Not an app release." "$RUNNER_TEMP"/engine/*
