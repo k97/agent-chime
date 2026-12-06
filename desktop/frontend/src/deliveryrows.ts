@@ -110,12 +110,15 @@ function rules(list: Rule[], d: Draft) {
         <button class="btn" data-act="rule-add"${ruleOf(d) ? "" : " disabled"}>Add</button></div></div>`;
 }
 
-/** Why Enabled can't be turned on yet, or "". address: one has been typed; chat is the chat ID as typed or stored. */
-export function hookNeeds(w: Webhook, address: boolean, chat: string) {
+/** Why Enabled can't be turned on yet, or "". address: one has been typed; chat is the chat ID as typed or stored;
+ *  preset is the service chosen, which may not be saved yet. */
+export function hookNeeds(w: Webhook, address: boolean, chat: string, preset = w.Preset) {
     if (w.Enabled) return ""; // never trap a webhook that is already on
     if (!address && !w.Address) return "Enter the webhook address before turning webhooks on.";
-    return w.Preset === "telegram" && !chat.trim() ? "Telegram also needs a chat ID." : "";
+    return preset === "telegram" && !chat.trim() ? "Telegram also needs a chat ID." : "";
 }
+/** The hint on the service menu while Telegram is chosen and not saved, because it has no chat ID yet. */
+export const chatHint = (pending: boolean, chat: string) => pending && !chat.trim() ? "Telegram also needs a chat ID." : "";
 
 // A stored value the menu doesn't offer, empty or unknown, is its own selected option rather than the first one.
 const choice = (attrs: string, options: [string, string][], value: string) =>
@@ -124,14 +127,17 @@ const choice = (attrs: string, options: [string, string][], value: string) =>
 function webhook(w: Webhook, s: Seen) {
     const line = (key: string, id: string, label: string, control: string, notes = "", extra = "") =>
         `<div class="frow" data-key="${key}"${extra}><span><label class="name" for="${id}">${label}</label>${notes}</span>${control}</div>`;
-    const chat = s.typed?.["webhook.chatId"] ?? w.ChatID, why = hookNeeds(w, !!s.addressTyped, chat);
+    // A service chosen but not saved: Telegram, until its chat ID is typed (delivery.ts).
+    const pending = s.typed?.["webhook.preset"], preset = pending ?? w.Preset;
+    const chat = s.typed?.["webhook.chatId"] ?? w.ChatID, why = hookNeeds(w, !!s.addressTyped, chat, preset);
     const variable = w.UsesVariable ? `<span class="note" id="h-url-var">The address uses a variable. It must be set where the agent runs.</span>` : "";
     // The address is never a value attribute: the page puts what was typed back after a draw (delivery.rendered).
     const rows = [
-        line("webhook.preset", "h-preset", "Service", choice(`id="h-preset" data-act="hook"`, presets, w.Preset)),
+        line("webhook.preset", "h-preset", "Service", choice(`id="h-preset" data-act="hook" aria-describedby="h-preset-why"`, presets, preset),
+            `<span class="small subtle" id="h-preset-why">${chatHint(!!pending, chat)}</span>`),
         line("webhook.url", "h-url", "Address", `<input type="password" id="h-url" data-act="hook" placeholder="${esc(w.Address || "https://…")}" ${attrs}${variable ? ` aria-describedby="h-url-var"` : ""}>`, variable),
-        w.Preset === "telegram" ? line("webhook.chatId", "h-chat", "Chat ID", `<input type="text" id="h-chat" data-act="hook" value="${esc(chat)}" ${attrs}>`) : "",
-        w.Preset === "custom" ? line("webhook.format", "h-format", "Format", choice(`id="h-format" data-act="hook"`, formats, w.Format)) : "",
+        preset === "telegram" ? line("webhook.chatId", "h-chat", "Chat ID", `<input type="text" id="h-chat" data-act="hook" value="${esc(chat)}" ${attrs}>`) : "",
+        preset === "custom" ? line("webhook.format", "h-format", "Format", choice(`id="h-format" data-act="hook"`, formats, w.Format)) : "",
         // data-hold-focus: pressing the switch leaves the field being typed in, so its text goes with the switch in one save.
         line("webhook.enabled", "h-enabled", "Enabled", `<input type="checkbox" switch class="toggle" id="h-enabled" data-act="hook"${w.Enabled ? " checked" : ""}${why ? " disabled" : ""} aria-describedby="h-why">`,
             `<span class="small subtle" id="h-why">${why}</span>`, " data-hold-focus"),

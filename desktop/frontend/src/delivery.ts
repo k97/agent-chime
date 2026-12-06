@@ -5,7 +5,7 @@ import {ObserverState, State} from "../bindings/github.com/777genius/agent-notif
 import type {DeliveryChange} from "../bindings/github.com/777genius/agent-notifications/desktop/settings/models";
 import * as cues from "./cues";
 import {box, message, mustReload, reloadNotice} from "./cues";
-import {deliveryHTML, emptyDraft, hookNeeds, limits, presets, ruleOf, type DeliveryView} from "./deliveryrows";
+import {chatHint, deliveryHTML, emptyDraft, hookNeeds, limits, presets, ruleOf, type DeliveryView} from "./deliveryrows";
 import {esc} from "./esc";
 import {icon, type IconName} from "./icons";
 import {agentIcons, agents, events, flush} from "./sounds";
@@ -77,6 +77,7 @@ function save(ctx: Ctx, value: (v: DeliveryView) => DeliveryChange | DeliveryCha
             typed.clear();
             notice = reloadNotice(text, views.has(scope));
         } finally {
+            if (!typed.has("webhook.chatId")) typed.delete("webhook.preset"); // a service chosen and not saved lasts until something is typed for it
             after?.(saved);
         }
     });
@@ -177,12 +178,12 @@ export function change(ctx: Ctx, t: HTMLInputElement, type: string) {
 function typing(ctx: Ctx, key: string, text: string, type: string, t?: HTMLInputElement) {
     const address = key === "webhook.url", chat = key === "webhook.chatId";
     if (type === "input") {
-        if (address && !text.trim()) typed.delete(key); // a blank address is nothing typed: the stored one stays
+        if ((address || chat) && !text.trim()) typed.delete(key); // blank is nothing typed: a stored address or chat ID stays
         else typed.set(key, {text});
         return t && reflect(t);
     }
     const entry = typed.get(key);
-    if ((type !== "change" && !entry) || (address && !entry) || (entry?.sent && entry.text === text)) return; // nothing typed, or already being saved
+    if ((type !== "change" && !entry) || ((address || chat) && !entry) || (entry?.sent && entry.text === text)) return; // nothing typed, or already being saved
     notice = null;
     refused = "";
     const view = views.get(agent!);
@@ -196,19 +197,23 @@ function typing(ctx: Ctx, key: string, text: string, type: string, t?: HTMLInput
             return void setTimeout(() => ctx.render()); // after focus has moved on, so Tab is not undone
         }
     }
-    const sent = {text, sent: true};
+    const sent = {text, sent: true}, service = chat ? typed.get("webhook.preset") : undefined;
     typed.set(key, sent);
-    save(ctx, set(key, address || chat ? text : Number(text)), () => { if (typed.get(key) === sent) typed.delete(key); });
+    // The chat ID goes with the service chosen for it, in one save.
+    save(ctx, service ? v => [{Key: "webhook.preset", Value: service.text, Inherit: false}, {Key: key, Value: text, Inherit: false}] : set(key, address || chat ? text : Number(text)),
+        () => { if (typed.get(key) === sent) typed.delete(key); if (typed.get("webhook.preset") === service) typed.delete("webhook.preset"); });
 }
 
 // Enabled, and the reason it can't be turned on, follow what is typed without a redraw, which would empty the address field.
 function reflect(t: HTMLInputElement) {
     const w = views.get(agent!)?.Webhook, group = t.closest(".hooks");
     if (!w || !group) return;
-    const why = hookNeeds(w, typed.has("webhook.url"), typed.get("webhook.chatId")?.text ?? w.ChatID);
-    const toggle = group.querySelector<HTMLInputElement>('[data-key="webhook.enabled"] input'), note = group.querySelector("#h-why");
+    const chat = typed.get("webhook.chatId")?.text ?? w.ChatID, pending = typed.get("webhook.preset");
+    const why = hookNeeds(w, typed.has("webhook.url"), chat, pending?.text ?? w.Preset);
+    const toggle = group.querySelector<HTMLInputElement>('[data-key="webhook.enabled"] input'), note = group.querySelector("#h-why"), hint = group.querySelector("#h-preset-why");
     if (toggle) toggle.disabled = !!why;
     if (note) note.textContent = why;
+    if (hint) hint.textContent = chatHint(!!pending, chat);
 }
 
 /** The webhook controls: menus and switches save on change; the address and chat ID are typed text. */
@@ -218,13 +223,27 @@ function hook(ctx: Ctx, t: HTMLInputElement, key: string, type: string) {
     notice = null;
     refused = "";
     const on = key === "webhook.enabled" || key.startsWith("webhook.event.");
+    if (key === "webhook.preset") {
+        const w = views.get(agent!)?.Webhook;
+        typed.delete(key);
+        if (!typed.get("webhook.chatId")?.sent) typed.delete("webhook.chatId"); // typed for the service that is gone
+        if (w && t.value === w.Preset) return ctx.render(); // the stored service again: nothing pending
+        if (w && t.value === "telegram" && !w.ChatID.trim()) { // it needs a chat ID first: both are saved together
+            typed.set(key, {text: t.value});
+            return ctx.render();
+        }
+    }
     if (key !== "webhook.enabled" || !t.checked) return save(ctx, set(key, on ? t.checked : t.value));
     // Turning webhooks on sends the service, the address and chat ID typed and not saved yet, and the switch, in one save.
     const mine = ["webhook.url", "webhook.chatId"].flatMap(k => { const e = typed.get(k); return e && !e.sent ? [{key: k, entry: e}] : []; });
     mine.forEach(m => m.entry.sent = true); // leaving the field afterwards saves nothing more
+    const service = typed.get("webhook.preset");
     save(ctx, v => {
-        const preset = v.Webhook?.Preset ?? "";
+        const preset = service?.text ?? v.Webhook?.Preset ?? "";
         return [...presets.some(([p]) => p === preset) ? [{Key: "webhook.preset", Value: preset, Inherit: false}] : [],
             ...mine.map(m => ({Key: m.key, Value: m.entry.text, Inherit: false})), {Key: key, Value: true, Inherit: false}] as DeliveryChange[];
-    }, () => mine.forEach(m => { if (typed.get(m.key) === m.entry) typed.delete(m.key); }));
+    }, () => {
+        mine.forEach(m => { if (typed.get(m.key) === m.entry) typed.delete(m.key); });
+        if (typed.get("webhook.preset") === service) typed.delete("webhook.preset");
+    });
 }

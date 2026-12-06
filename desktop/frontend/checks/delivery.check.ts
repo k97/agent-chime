@@ -297,8 +297,8 @@ const dis = (t: string) => /\sdisabled[\s>]/.test(t);
 const addressBox = {value: ""}, foldBox: any = {open: false, ontoggle: null};
 const root: any = {querySelector: (sel: string) => sel.includes("webhook.url") ? addressBox : sel.includes("details") ? foldBox : null};
 const shownAddress = () => (addressBox.value = "", delivery.rendered(root), addressBox.value); // what the person sees in the field after a render
-const switchBox = {disabled: true}, whyBox = {textContent: "x"};
-const hooks = {querySelector: (sel: string) => sel.includes("webhook.enabled") ? switchBox : sel.includes("h-why") ? whyBox : null};
+const switchBox = {disabled: true}, whyBox = {textContent: "x"}, presetWhyBox = {textContent: "x"};
+const hooks = {querySelector: (sel: string) => sel.includes("webhook.enabled") ? switchBox : sel.includes("h-preset-why") ? presetWhyBox : sel.includes("h-why") ? whyBox : null};
 const hookEl = (key: string, more: object) => ({dataset: {act: "hook"}, name: "", closest: (sel: string) => sel === ".hooks" ? hooks : {dataset: {key}}, ...more}) as any;
 const typeIn = (key: string, value: string, type = "input") => delivery.change(ctx, hookEl(key, {value}), type);
 const toggled = (key: string, checked: boolean) => delivery.change(ctx, hookEl(key, {checked}), "change");
@@ -396,28 +396,35 @@ typeIn("webhook.url", second, "keydown");
 await settle();
 assert.deepEqual(saves(), [[["webhook.url", second]]]);
 
-// Menus save their value; Telegram also needs a chat ID, Custom shows the format.
+// Telegram is picked before there is a chat ID: nothing is saved, the Chat ID row appears, and the service and the chat ID go in one save.
+const chatNote = "Telegram also needs a chat ID.";
 calls.length = 0;
 delivery.change(ctx, hookEl("webhook.preset", {value: "telegram"}), "change");
 await settle();
-assert.deepEqual(saves(), [[["webhook.preset", "telegram"]]]);
+assert.deepEqual(saves(), [], "pending, not saved");
 html = delivery.render(ctx);
+assert.ok(html.includes('<option value="telegram" selected>Telegram</option>'), "the menu shows the pending service");
 assert.deepEqual(drawn(html).filter(k => k.startsWith("webhook.")).slice(0, 4), ["webhook.preset", "webhook.url", "webhook.chatId", "webhook.enabled"]);
+assert.match(html, /id="h-preset-why">Telegram also needs a chat ID\.</);
+assert.match(tag(html, "h-preset"), /aria-describedby="h-preset-why"/);
 assert.ok(dis(tag(html, "h-enabled")));
 assert.match(html, /id="h-why">Telegram also needs a chat ID\.</);
 assert.doesNotMatch(tag(html, "h-chat"), /id="h-chat"[^>]*\svalue="[^"]/);
 assert.match(tag(html, "h-chat"), /autocorrect="off" autocapitalize="off" spellcheck="false"/);
 typeIn("webhook.chatId", "-100200");
-assert.deepEqual([switchBox.disabled, whyBox.textContent], [false, ""]);
+assert.deepEqual([switchBox.disabled, whyBox.textContent, presetWhyBox.textContent], [false, "", ""]);
 await redraw();
-assert.match(delivery.render(ctx), /id="h-chat"[^>]* value="-100200"/, "typed chat ID kept over a redraw");
+html = delivery.render(ctx);
+assert.match(html, /id="h-chat"[^>]* value="-100200"/, "typed chat ID kept over a redraw");
+assert.ok(html.includes('<option value="telegram" selected>Telegram</option>'), "and so is the pending service");
 calls.length = 0;
 typeIn("webhook.chatId", "-100200", "keydown");
 typeIn("webhook.chatId", "-100200", "focusout");
 typeIn("webhook.chatId", "-100200", "change");
 await settle();
-assert.deepEqual(saves(), [[["webhook.chatId", "-100200"]]], "saved once");
+assert.deepEqual(saves(), [[["webhook.preset", "telegram"], ["webhook.chatId", "-100200"]]], "saved once, with the service");
 assert.match(delivery.render(ctx), /id="h-chat"[^>]* value="-100200"/, "now as the file has it");
+assert.doesNotMatch(delivery.render(ctx), /Telegram also needs a chat ID\./);
 // Chat ID typed and not yet left: the first enable carries it.
 await reload();
 calls.length = 0;
@@ -436,6 +443,93 @@ calls.length = 0;
 delivery.change(ctx, hookEl("webhook.format", {value: "text"}), "change");
 await settle();
 assert.deepEqual(saves(), [[["webhook.format", "text"]]]);
+
+// The same while webhooks are already on: they stay switchable off, and a blank chat ID never saves.
+const pending = async (preset = "telegram") => { calls.length = 0; delivery.change(ctx, hookEl("webhook.preset", {value: preset}), "change"); await settle(); };
+const chatRow = () => /id="h-chat"/.test(delivery.render(ctx));
+Object.assign(hook, {enabled: true, preset: "slack", format: "json", chat: "", url: addr});
+await reload();
+await pending();
+assert.deepEqual(saves(), []);
+html = delivery.render(ctx);
+assert.ok(chatRow() && !dis(tag(html, "h-enabled")), "on: the chat ID row is drawn and the switch stays usable");
+assert.match(html, /id="h-preset-why">Telegram also needs a chat ID\.</);
+for (const blank of ["", "   "]) { // blank is nothing typed
+    typeIn("webhook.chatId", blank);
+    for (const type of ["change", "keydown", "focusout"]) typeIn("webhook.chatId", blank, type);
+}
+await settle();
+assert.deepEqual(saves(), []);
+typeIn("webhook.chatId", "-100500");
+typeIn("webhook.chatId", "-100500", "focusout");
+await settle();
+assert.deepEqual(saves(), [[["webhook.preset", "telegram"], ["webhook.chatId", "-100500"]]]);
+assert.deepEqual([hook.preset, hook.chat, hook.enabled], ["telegram", "-100500", true]);
+// A stored chat ID is never wiped by a blank field; picking Telegram with one stored needs no chat ID, so it saves at once.
+hook.preset = "slack";
+await reload();
+await pending();
+assert.deepEqual(saves(), [[["webhook.preset", "telegram"]]]);
+typeIn("webhook.chatId", "");
+typeIn("webhook.chatId", "", "focusout");
+await settle();
+assert.equal(hook.chat, "-100500");
+// Picking the stored service again clears the pending one; so does any other service, which saves at once.
+Object.assign(hook, {preset: "slack", chat: ""});
+await reload();
+await pending();
+assert.ok(chatRow());
+await pending("slack");
+assert.deepEqual(saves(), []);
+assert.ok(!chatRow() && !delivery.render(ctx).includes('<option value="telegram" selected'));
+await pending();
+await pending("discord");
+assert.deepEqual(saves(), [[["webhook.preset", "discord"]]]);
+assert.ok(!chatRow());
+// A typed chat ID is dropped with it, and a save that ends meanwhile clears a pending service nothing is typed for.
+Object.assign(hook, {preset: "slack", chat: ""});
+await reload();
+await pending();
+typeIn("webhook.chatId", "-1");
+await pending("slack");
+await pending();
+assert.ok(chatRow() && /id="h-chat"(?![^>]* value="-1")/.test(delivery.render(ctx)), "the old entry went with the pending service");
+await redraw(); // a save ends while the chat ID is blank
+assert.ok(!chatRow());
+await pending();
+typeIn("webhook.chatId", "-2");
+await redraw(); // ... but not while one is being typed
+assert.ok(chatRow() && /id="h-chat"[^>]* value="-2"/.test(delivery.render(ctx)));
+// A conflict reload and a tab change clear it, and nothing typed is saved after.
+rev++; // an edit outside the app
+calls.length = 0;
+toggled("webhook.event.question", true);
+await settle();
+assert.ok(!chatRow(), "conflict");
+typeIn("webhook.chatId", "-2", "focusout");
+await settle();
+assert.deepEqual(calls.map(c => c[0]), ["SaveDelivery", "LoadDelivery"]);
+await pending();
+tab("claude");
+await settle();
+tab("");
+await settle();
+assert.ok(!chatRow(), "tab change");
+assert.deepEqual(saves(), []);
+// The pending service goes into the first enable too.
+Object.assign(hook, {enabled: false, preset: "slack", chat: "", url: addr});
+await reload();
+await pending();
+assert.ok(dis(tag(delivery.render(ctx), "h-enabled")));
+typeIn("webhook.chatId", "-3");
+calls.length = 0;
+toggled("webhook.enabled", true);
+await settle();
+assert.deepEqual(saves(), [[["webhook.preset", "telegram"], ["webhook.chatId", "-3"], ["webhook.enabled", true]]]);
+toggled("webhook.enabled", false);
+await settle();
+Object.assign(hook, {preset: "slack", chat: "", url: addr});
+await reload();
 
 // A stored service or format that is empty or unknown shows as the select's own value, never as another choice.
 for (const [preset, option] of [["", '<option value="" selected></option>'], ["teams", '<option value="teams" selected>teams</option>']]) {
