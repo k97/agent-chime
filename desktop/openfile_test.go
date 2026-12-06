@@ -81,3 +81,44 @@ func TestOpenSettingsFileOpensTheSharedFile(t *testing.T) {
 		t.Errorf("started %q, want %q", *started, want)
 	}
 }
+
+func TestOpenSettingsFileRefusesWhatIsNotAFile(t *testing.T) {
+	testenv.Set(t, t.TempDir())
+	started := stubRun(t)
+	sel, err := config.Resolve(config.SnapshotEnv())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(sel.Path, 0o755); err != nil { // a folder where the file belongs
+		t.Fatal(err)
+	}
+	err = (&App{}).OpenSettingsFile()
+	if err == nil || err.Error() != "The settings path is not a file, so nothing was opened." {
+		t.Fatalf("err = %v", err)
+	}
+	if len(*started) != 0 {
+		t.Errorf("started %q", *started)
+	}
+}
+
+func TestOpenSettingsFileErrorIsReadable(t *testing.T) {
+	testenv.Set(t, t.TempDir())
+	started := stubRun(t)
+	sel, err := config.Resolve(config.SnapshotEnv())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(sel.Path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sel.Path+".tmp", nil, 0o644); err != nil { // a save that was cut short: Resolve asks for recovery
+		t.Fatal(err)
+	}
+	err = (&App{}).OpenSettingsFile()
+	if want := sel.Path + ": " + string(config.ConfigRecoveryRequired); err == nil || err.Error() != want {
+		t.Fatalf("err = %v, want %q", err, want)
+	}
+	if len(*started) != 0 {
+		t.Errorf("started %q", *started)
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
@@ -19,7 +20,7 @@ type Webhook struct {
 	Enabled                bool
 	Preset, Format, ChatID string
 	Address                string // masked; "" when none is stored
-	UsesVariable           bool   // the stored address holds a ${...} name
+	UsesVariable           bool   // the engine would expand something in the stored address: ${NAME} or $NAME
 	Events                 []WebhookEvent
 }
 
@@ -64,14 +65,23 @@ func webhookView(raw json.RawMessage, cfg *config.Config) *Webhook {
 		_ = json.Unmarshal(b, &address)
 	}
 	v := &Webhook{Enabled: w.Enabled, Preset: w.Preset, Format: w.Format, ChatID: w.ChatID,
-		Address: maskAddress(address), UsesVariable: variable.MatchString(address)}
+		Address: maskAddress(address), UsesVariable: usesVariable(address)}
 	for _, status := range webhookEvents() {
 		v.Events = append(v.Events, WebhookEvent{Status: status, Enabled: channelOn(cfg.Statuses[status].Webhook), EventOff: !cfg.IsStatusEnabled(status)})
 	}
 	return v
 }
 
-var variable = regexp.MustCompile(`\$\{[A-Za-z_][A-Za-z0-9_]*\}`)
+// variable is one whole variable name, as ${NAME} or $NAME.
+var variable = regexp.MustCompile(`\$(?:\{[A-Za-z_][A-Za-z0-9_]*\}|[A-Za-z_][A-Za-z0-9_]*)`)
+
+// usesVariable reports whether the engine expands anything in s: it runs
+// os.ExpandEnv over the address, so a lone $ is left alone and $NAME is not.
+func usesVariable(s string) bool {
+	found := false
+	os.Expand(s, func(string) string { found = true; return "" })
+	return found
+}
 
 // plainHost is a host name or bracketed IPv6 address without a zone, and an
 // optional port. url.Parse accepts much more, which may be a pasted secret.
@@ -83,7 +93,8 @@ func maskAddress(raw string) string {
 	if raw == "" || variable.FindString(raw) == raw {
 		return raw
 	}
-	if u, err := url.Parse(raw); err == nil && (u.Scheme == "http" || u.Scheme == "https") && plainHost.MatchString(u.Host) {
+	// An @ with no user part means a / ? or # came first: what shows as the host may be the secret.
+	if u, err := url.Parse(raw); err == nil && (u.Scheme == "http" || u.Scheme == "https") && plainHost.MatchString(u.Host) && (u.User != nil || !strings.Contains(raw, "@")) {
 		return u.Scheme + "://" + u.Host + "/…"
 	}
 	return "…"

@@ -2,8 +2,10 @@ package main
 
 import (
 	"errors"
+	"os"
 	"os/exec"
 
+	"github.com/777genius/agent-notifications/desktop/settings"
 	"github.com/777genius/agent-notifications/internal/config"
 )
 
@@ -36,10 +38,14 @@ var runCommand = func(name string, args ...string) error {
 func (a *App) OpenSettingsFile() error {
 	sel, err := config.Resolve(config.SnapshotEnv())
 	if err != nil {
-		return err
+		return settings.Readable(err)
 	}
 	if !sel.Exists {
 		return errors.New("There is no settings file yet. Open Sounds once to create it.")
+	}
+	// Exists is any entry: a folder would open a file manager, not an editor.
+	if info, err := os.Stat(sel.Path); err != nil || !info.Mode().IsRegular() {
+		return errors.New("The settings path is not a file, so nothing was opened.")
 	}
 	name, args := openFileCommand(goos, sel.Path)
 	return runCommand(name, args...)

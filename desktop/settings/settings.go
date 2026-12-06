@@ -282,6 +282,10 @@ func (e *shownError) Error() string {
 
 func (e *shownError) Unwrap() error { return e.err }
 
+// Readable is how every error leaves this package: a config.Error with a path
+// is shown as the path and its code, not as the raw struct text.
+func Readable(err error) error { return readable(err) }
+
 func readable(err error) error {
 	var se *shownError
 	var ce *config.Error

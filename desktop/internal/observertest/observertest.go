@@ -98,7 +98,7 @@ func Qoder(t testing.TB, desktop bool, commands ...string) (controlRoot, runtime
 }
 
 // Gemini registers the Gemini consumer with route as the policy route object
-// ("" leaves it unset) and one command, as a real install has several.
+// ("" leaves it unset) and any number of commands (a real install has several).
 func Gemini(t testing.TB, route string, commands ...string) (controlRoot, runtimeRoot string) {
 	t.Helper()
 	b := sibling(t, portable.Pi) // only its roots and owner are used

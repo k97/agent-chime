@@ -331,6 +331,52 @@ func TestObserversListsGeminiFromRecord(t *testing.T) {
 	}
 }
 
+// The ledger is edited in place, so the snapshot still reads: what the observer refuses is the edit itself.
+func TestObserversGeminiDamagedByTheLedger(t *testing.T) {
+	const on = `{"geminiNotifications":{"desktop":true,"webhook":false}}`
+	damaged := "Gemini CLI is registered but its installation doesn't check out. Run its setup again."
+	for name, edit := range map[string]func(ledger map[string]any){
+		"owned by another installer": func(l map[string]any) { l["Owner"] = "another-installer" },
+		"empty runtime root": func(l map[string]any) {
+			l["Consumers"].(map[string]any)["gemini-notifications"].(map[string]any)["RuntimeRoot"] = ""
+		},
+		"unchanged": func(map[string]any) {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root, _ := observertest.Gemini(t, on, "/engine", "gemini-event")
+			path := filepath.Join(root, "ownership.json")
+			raw, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var ledger map[string]any
+			if err := json.Unmarshal(raw, &ledger); err != nil {
+				t.Fatal(err)
+			}
+			edit(ledger)
+			if raw, err = json.Marshal(ledger); err != nil {
+				t.Fatal(err)
+			}
+			write(t, path, raw)
+			ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+			defer cancel()
+			if _, err := installruntime.ReadPolicySnapshot(ctx, root); err != nil {
+				t.Fatalf("the snapshot should still read, or the test proves nothing: %v", err)
+			}
+			o := observed(t, root)
+			if name == "unchanged" {
+				if o.State != ObserverManaged {
+					t.Fatalf("control: %+v", o)
+				}
+				return
+			}
+			if o.State != ObserverDamaged || o.Reason != damaged {
+				t.Fatalf("%+v", o)
+			}
+		})
+	}
+}
+
 // internal/geminiinstall.channels decodes the route with struct tags: any
 // capitalisation of the key and fields matches, both fields must be present,
 // and desktop alone decides this app's switches.

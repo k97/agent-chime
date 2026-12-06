@@ -3,9 +3,13 @@ package settings
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/777genius/agent-notifications/internal/config"
 )
 
 func TestMaskAddress(t *testing.T) {
@@ -47,6 +51,14 @@ func TestMaskAddress(t *testing.T) {
 		"http://127.0.0.1:8080/secret":      "http://127.0.0.1:8080/…",
 		"https://[2001:db8::1]:8443/secret": "https://[2001:db8::1]:8443/…",
 		"https://a-b.example.invalid":       "https://a-b.example.invalid/…",
+		// An unencoded / ? or # inside what was meant as the user part ends the host early: the front part may be the secret.
+		"https://tok/en@host.invalid":   "…",
+		"https://tok?en@host.invalid":   "…",
+		"https://tok#en@host.invalid":   "…",
+		"https://us:er/pw@host.invalid": "…",
+		// A bare variable name is shown as stored, like a braced one.
+		"$CHIME_HOOK":        "$CHIME_HOOK",
+		"$CHIME_HOOK/secret": "…",
 	} {
 		if got := maskAddress(raw); got != want {
 			t.Errorf("%q: %q, want %q", raw, got, want)
@@ -121,7 +133,9 @@ func TestWebhookCustomTextRefusesPayloadFields(t *testing.T) {
 
 func TestWebhookReportsVariable(t *testing.T) {
 	path := setup(t)
-	for url, want := range map[string]bool{"https://example.com/${TOKEN}": true, "https://example.invalid/x": false} {
+	// The engine expands the address with os.ExpandEnv: ${NAME} and $NAME, never a lone $.
+	for url, want := range map[string]bool{"https://example.com/${TOKEN}": true, "https://example.invalid/$TOKEN": true, "$CHIME_HOOK": true,
+		"https://example.invalid/x": false, "https://example.invalid/x$": false, "https://example.invalid/$/x": false, "https://example.invalid/${}": false} {
 		write(t, path, `{"notifications":{"webhook":{"url":"`+url+`"}}}`)
 		if v := loadDelivery(t, "").Webhook; v == nil || v.UsesVariable != want {
 			t.Errorf("%s: %+v", url, v)
@@ -236,5 +250,40 @@ func TestWebhookKeysOnlyForAll(t *testing.T) {
 	refused(t, path, "", DeliveryChange{Key: "webhook.enabled", Inherit: true})
 	for _, c := range []DeliveryChange{change("webhook.preset", `"teams"`), change("webhook.format", `"xml"`), change("webhook.url", "null"), change("webhook.chatId", "42")} {
 		refused(t, path, "", c)
+	}
+}
+
+// A save the engine itself refuses, while an address is stored, must say nothing of the address: neither in
+// the reason put in front, nor in the error that is returned.
+func TestRefusalHoldsNoPartOfTheAddress(t *testing.T) {
+	for name, c := range map[string]struct {
+		stored, agent string
+		change        DeliveryChange
+	}{
+		// ApplyEdits refuses the file as it stands, and refusal() explains why.
+		"schema 2 upgrade": {`{"notifications":{"webhook":{"enabled":true,"preset":"","url":"` + hookURL + `"}}}`, "claude", change("teamMode", `"never"`)},
+		// "${}" expands to nothing, which the engine refuses once enabled: a bare ConfigInvalid, with the old address stored.
+		"empty variable name": {`{"notifications":{"webhook":{"enabled":true,"url":"` + hookURL + `"}}}`, "", change("webhook.url", `"${}"`)},
+	} {
+		t.Run(name, func(t *testing.T) {
+			path := setup(t)
+			write(t, path, c.stored)
+			err := refused(t, path, c.agent, c.change)
+			if err == nil {
+				return
+			}
+			var ce *config.Error
+			if !errors.As(err, &ce) {
+				t.Fatalf("not the engine's refusal: %v", err)
+			}
+			if ce.Code != config.ConfigInvalid {
+				t.Errorf("code %s", ce.Code)
+			}
+			for _, part := range []string{"secret", "services", "token", "u:", "example.invalid", "https"} {
+				if strings.Contains(err.Error(), part) || strings.Contains(fmt.Sprintf("%v %+v", err, ce), part) {
+					t.Errorf("the refusal holds %q: %v", part, err)
+				}
+			}
+		})
 	}
 }
