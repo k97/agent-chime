@@ -463,6 +463,15 @@ func TestActions(t *testing.T) {
 			dropHooks(t, codexHome)
 			t.Setenv("AGENT_CHIME_ENGINE_BUNDLE", filepath.Join(t.TempDir(), "missing"))
 		}, Actions{Reason: noBundleText}},
+		"the original's hooks, no record (its 1.42.0 to 1.43.1)": {func(t *testing.T, _ *App, codexHome, _ string) {
+			data, err := codexsetup.RenderHooksJSON(filepath.Join(codexHome, codexsetup.InstallDirName))
+			if err == nil {
+				err = os.WriteFile(filepath.Join(codexHome, "hooks.json"), data, 0o600)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		}, Actions{Other: true, Reason: otherReason}},
 		"plugin enabled, no hooks": {func(t *testing.T, _ *App, codexHome, _ string) { codexrecord.Plugin(t, codexHome, true) }, Actions{Reason: pluginReason}},
 		"plugin enabled and our hooks": {func(t *testing.T, app *App, codexHome, _ string) {
 			mustSetUp(t, app)
