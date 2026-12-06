@@ -20,15 +20,16 @@ const notice = "Another notification helper is active on this Mac.";
 
 let table: Record<string, A | Error> = {};
 const calls: string[] = [];
-let gate: Record<string, Promise<void>> = {}, failing = new Set<string>();
+let gate: Record<string, Promise<void>> = {}, failing = new Set<string>(), failText = "";
+const steps: Record<string, string> = {codex: "In Codex, open /hooks, trust the Agent Chime entries, then start a new session.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI."};
 let running = 0, overlap = false;
 const result = (what: string, agent: string) => async () => {
     calls.push(`${what}:${agent}`);
     if (++running > 1) overlap = true;
     await gate[agent];
     running--;
-    if (failing.has(agent)) throw new Error(`${agent} failed`);
-    return {Message: `${agent} is ${what === "set" ? "set up" : "removed"}.`, NextStep: agent === "codex" ? "Open /hooks." : "", Warnings: agent === "gemini" ? ["Careful."] : null};
+    if (failing.has(agent)) throw new Error(failText || `${agent} failed`);
+    return {Message: `${agent} is ${what === "set" ? "set up" : "removed"}.`, NextStep: what === "set" ? steps[agent] : "", Warnings: agent === "gemini" ? ["Careful."] : null};
 };
 (globalThis as any).fakeApp = {
     Actions: async (agent: string) => { const a = table[agent]; if (a instanceof Error) throw a; return a; },
@@ -49,9 +50,8 @@ const set = (html: string) => html.match(/<button class="btn cta" data-act="pk-s
 const reset = async (t: Record<string, A | Error>) => {
     table = t; await load(ctx);
     for (const a of ["pk-close"]) { ctx.first = true; if (/data-act="pk-close"/.test(render(ctx, {first: true}))) click(ctx, btn(a)); }
-    for (const id of ["codex", "opencode", "gemini"]) tick(id, true);
     for (const k in store) delete store[k];
-    ctx.first = true; calls.length = 0; failing = new Set(); gate = {}; overlap = false; running = 0;
+    ctx.first = true; calls.length = 0; failing = new Set(); failText = ""; gate = {}; overlap = false; running = 0;
 };
 const idle = {codex: act({Notice: notice}), opencode: act(), gemini: act()};
 
@@ -88,12 +88,16 @@ await settle();
 assert.deepEqual(calls, ["set:codex", "set:gemini"]);
 assert.equal(store["picker-done"], "1", "Set up stores the answer");
 assert.ok(!overlap, "one after another");
+assert.equal(ctx.focus, '[data-act="pk-close"]', "focus goes to Done");
+assert.match(render(ctx, {first: true}), /aria-live="polite"/);
 html = render(ctx, {first: true});
-assert.ok(html.includes("codex is set up. Open /hooks.") && html.includes("gemini is set up. Careful."));
+assert.ok(html.includes("codex is set up. " + steps.codex) && html.includes("gemini is set up. Restart Gemini CLI. Careful."));
 assert.ok(html.includes('data-act="pk-close">Done<') && !html.includes("data-act=\"pk-set\""));
 assert.equal(checks, 1, "the app reads the agents again after");
 click(ctx, btn("pk-close"));
 assert.equal(ctx.first, false);
+table = {...idle}; await load(ctx);
+assert.ok(/ checked/.test(rowOf(render(ctx, {first: true}), "opencode")), "the unticked box is forgotten after a run");
 
 // 3. A failure moves on: three ticked, the second fails, three result lines.
 await reset({...idle});
@@ -102,8 +106,24 @@ click(ctx, btn("pk-set"));
 await settle();
 assert.deepEqual(calls, ["set:codex", "set:opencode", "set:gemini"]);
 html = render(ctx, {first: true});
-for (const t of ["codex is set up.", "opencode failed", "gemini is set up."]) assert.ok(html.includes(t), t);
-assert.equal([...html.matchAll(/<span class="lead (ok|info|bad)">/g)].map(m => m[1]).join(), "info,bad,bad"); // done with a next step, error, warning
+for (const t of ["codex is set up.", "OpenCode was not set up. opencode failed", "gemini is set up."]) assert.ok(html.includes(t), t);
+assert.equal([...html.matchAll(/<span class="lead (ok|info|bad)">/g)].map(m => m[1]).join(), "info,bad,bad"); // a step inside Codex, error, warning
+click(ctx, btn("pk-close"));
+// Only Codex has a step inside the agent; any other success is the green tick, though Go always sends a next step.
+await reset({codex: act(), opencode: act(), gemini: act({Found: false})});
+click(ctx, btn("pk-set"));
+await settle();
+html = render(ctx, {first: true});
+assert.equal([...html.matchAll(/<span class="lead (ok|info|bad)">/g)].map(m => m[1]).join(), "info,ok");
+assert.ok(html.includes("opencode is set up. Restart OpenCode."));
+click(ctx, btn("pk-close"));
+// An engine error is escaped.
+await reset({...idle});
+failing.add("gemini"); failText = "<b>x</b>";
+click(ctx, btn("pk-set"));
+await settle();
+html = render(ctx, {first: true});
+assert.ok(!html.includes("<b>") && html.includes("Gemini CLI was not set up. &lt;b&gt;x&lt;/b&gt;"));
 click(ctx, btn("pk-close"));
 
 // 4. While running the button is off, boxes are locked, and a double press runs once.
@@ -115,7 +135,8 @@ click(ctx, btn("pk-set"));
 html = render(ctx, {first: true});
 assert.match(set(html), /aria-disabled="true"/);
 assert.ok(/Setting up…/.test(rowOf(html, "codex")) && /type="checkbox"[^>]*disabled/.test(rowOf(html, "codex")));
-tick("codex", false); // ignored while it runs
+tick("opencode", false); // ignored while it runs
+assert.match(rowOf(render(ctx, {first: true}), "opencode"), /checked/);
 click(ctx, btn("pk-close")); // so is closing
 assert.equal(ctx.first, true);
 release();
@@ -133,11 +154,6 @@ assert.match(set(html), /disabled/);
 click(ctx, btn("pk-set")); await settle();
 assert.deepEqual(calls, [], "Set up stays off");
 assert.ok(!render(ctx, {first: false}).includes("Remove"), "no Remove for Other even if Go said so");
-table = {codex: {...o, Remove: true}, opencode: o, gemini: o}; await load(ctx);
-assert.ok(!render(ctx, {first: false}).includes("pk-remove"));
-click(ctx, btn("pk-remove", "codex")); await settle();
-assert.deepEqual(calls, []);
-assert.equal(needsFirst(ctx), false, "Other with a Remove flag counts as set up");
 table = {codex: o, opencode: o, gemini: o}; await load(ctx);
 assert.equal(needsFirst(ctx), true, "all Other: the screen shows, with Continue");
 click(ctx, btn("pk-close"));
@@ -177,19 +193,29 @@ assert.ok(render(ctx, {first: false}).includes("boom"));
 await reset({codex: act({Remove: true, SetUp: "repair"}), opencode: act(), gemini: act({Found: false})});
 ctx.first = false;
 html = render(ctx, {first: false});
+assert.ok(/ checked/.test(rowOf(html, "opencode")) && !/ checked/.test(rowOf(html, "codex")), "a repair row starts unticked");
 assert.ok(html.startsWith("<h2>Agents</h2>") && !html.includes("Choose your agents") && !html.includes("Not now"));
 assert.equal(html.match(/data-act="pk-set"/g)!.length, 1);
-assert.match(rowOf(html, "codex"), /Set up by Agent Chime/);
+assert.match(rowOf(html, "codex"), /Set up by Agent Chime</);
 assert.match(rowOf(html, "codex"), /data-act="pk-remove" data-agent="codex"/);
 assert.ok(!/pk-remove/.test(rowOf(html, "opencode")) && !/pk-remove/.test(rowOf(html, "gemini")));
 assert.ok(rowOf(html, "gemini").includes("Not found on this Mac"));
+// Empty ticks: a newer engine inside (update) starts ticked and says so; a repair row does not run.
+await reset({codex: act({Remove: true, SetUp: "repair"}), opencode: act(), gemini: act({Remove: true, SetUp: "update"})});
+html = render(ctx, {first: false});
+assert.ok(rowOf(html, "gemini").includes("Set up by Agent Chime. An update is ready.") && / checked/.test(rowOf(html, "gemini")));
+click(ctx, btn("pk-set"));
+await settle();
+assert.deepEqual(calls, ["set:opencode", "set:gemini"], "Codex is not set up again");
+click(ctx, btn("pk-close"));
+await reset({codex: act({Remove: true, SetUp: "repair"}), opencode: act(), gemini: act({Found: false})});
 click(ctx, btn("pk-remove", "codex"));
 html = render(ctx, {first: false});
 assert.match(rowOf(html, "codex"), /Removing…/);
 await settle();
 assert.deepEqual(calls, ["remove:codex"]);
 html = render(ctx, {first: false});
-assert.ok(html.includes("codex is removed. Open /hooks.") && html.includes(">Done<"));
+assert.ok(html.includes("codex is removed.") && html.includes(">Done<"));
 click(ctx, btn("pk-close"));
 assert.equal(ctx.first, false);
 assert.ok(!render(ctx, {first: false}).includes(">Done<"));

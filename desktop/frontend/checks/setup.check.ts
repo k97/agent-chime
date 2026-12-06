@@ -24,7 +24,8 @@ const {icon} = await import("../src/icons.ts");
 let rendered = 0;
 const ctx = {installs: [{Agent: "claude", State: "absent"}, {Agent: "codex", State: "absent"}], observers: [], observersError: "", checking: false, path: "", render: () => rendered++, check() {}, remember: () => null};
 const page = render(ctx as any);
-assert.ok(page.indexOf("<h2>Agents</h2>") < page.indexOf("<h2>Engines</h2>") && page.includes('aria-label="Agents"'));
+assert.equal(page.match(/<h2>Agents<\/h2>/g)!.length, 1, "one Agents heading; the engine rows have none");
+assert.ok(page.includes('aria-label="Agents"') && !page.includes("Engines</h2>"));
 assert.ok(!page.includes("Codex hooks") && !page.includes('data-act="setup"'));
 // The settings file row sits under System and opens the file through the app, sending nothing.
 assert.match(page, /Settings file<\/span><span class="small subtle">Templates, webhook headers, terminal and other settings without a control here\.<\/span>(?:(?!<\/div>).)*<button class="btn" data-act="file" >/s);

@@ -151,17 +151,18 @@ let decided = false;
 async function check() {
     ctx.checking = true;
     render();
+    const agents = picker.load(ctx); // with the engine probe, not after it: the wait is the longer, not the sum
     const [installs, observers] = await Promise.allSettled([App.Installs(), App.Observers()]);
     ctx.installs = installs.status === "fulfilled" ? installs.value ?? [] : ctx.installs ?? [];
     ctx.observers = observers.status === "fulfilled" ? observers.value ?? [] : []; // never stale: it could not be verified
     ctx.observersError = observers.status === "fulfilled" ? "" : String(observers.reason?.message ?? observers.reason);
     ctx.checking = false;
     sounds.refresh(ctx);
-    const agents = picker.load(ctx); // the first one decides the first-launch screen, before the launch screen goes
     if (!decided) {
         decided = true;
-        await agents;
-        ctx.first = picker.needsFirst(ctx);
+        // The agents decide the first-launch screen. Not known 3 s after the first load: draw the app, ask next launch.
+        const known = await Promise.race([agents.then(() => true), new Promise<boolean>(done => setTimeout(() => done(false), 3000))]);
+        ctx.first = known && picker.needsFirst(ctx);
     }
     if (current === "delivery") delivery.open(ctx);
     render();

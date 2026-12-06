@@ -69,7 +69,6 @@ export function render(ctx: Ctx): string {
       <div class="banner ${ok ? "" : "warn"}" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong>
         ${ctx.path ? `<span class="small subtle">Settings file: <span translate="no">${esc(ctx.path)}</span></span>` : ""}</div>
       ${picker.render(ctx, {first: false})}
-      <h2>Engines</h2>
       <div class="group" aria-busy="${ctx.checking}">${ctx.installs ? ctx.installs.map(agent).join("") : `<p class="frow subtle" role="status">Looking for installed engines…</p>`}
         ${(ctx.observers ?? []).map(observer).join("")}${ctx.observersError ? `<p class="frow subtle">${esc(ctx.observersError)}</p>` : ""}</div>
       <p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>

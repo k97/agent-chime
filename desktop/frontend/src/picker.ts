@@ -18,9 +18,11 @@ const rows: Record<string, Actions | string | undefined> = {}; // an Actions, or
 const ticks: Record<string, boolean> = {}; // what the user chose; unset means the default
 let phase: "ready" | "running" | "results" = "ready", acting = "", lines: Line[] = [];
 
+const name = (agent: string) => [...supported, ...soon].find(r => r[0] === agent)![1];
 const found = (agent: string) => { const a = rows[agent]; return typeof a === "object" ? a : null; };
 const tickable = (a: Actions | null) => !!a && a.Found && !!a.SetUp && !a.Other;
-const ticked = (agent: string) => { const a = found(agent); return tickable(a) && (ticks[agent] ?? true); };
+// Not set up yet, or a newer engine is inside: start ticked. A repair is the user's call.
+const ticked = (agent: string) => { const a = found(agent); return tickable(a) && (ticks[agent] ?? (!a!.Remove || a!.SetUp === "update")); };
 const loaded = () => supported.some(([id]) => found(id));
 const allOther = () => loaded() && supported.every(([id]) => found(id)?.Other);
 
@@ -42,7 +44,7 @@ function stateLine(agent: string): string {
     if (!a.Found) return "Not found on this Mac";
     if (phase === "running" && acting === "" && ticked(agent)) return "Setting up…";
     if (phase === "running" && acting === agent) return "Removing…";
-    return a.Remove ? "Set up by Agent Chime" : "Found on this Mac";
+    return a.Remove ? "Set up by Agent Chime" + (a.SetUp === "update" ? ". An update is ready." : "") : "Found on this Mac";
 }
 
 function row(id: string, name: string, logo: IconName, first: boolean): string {
@@ -69,7 +71,7 @@ export function render(ctx: Ctx, {first}: {first: boolean}): string {
     const set = `<button class="btn cta" data-act="pk-set" ${canSet ? "" : phase === "running" ? `aria-disabled="true"` : "disabled"}>Set up</button>`;
     let buttons = phase === "results" ? `<button class="btn cta" data-act="pk-close">Done</button>`
         : (first ? `<button class="btn" data-act="pk-close" ${phase === "running" ? `aria-disabled="true"` : ""}>${other ? "Continue" : "Not now"}</button>` : "") + set;
-    const list = `<div class="group" role="group" aria-label="Agents" aria-busy="${phase === "running"}">${rowsHtml}</div>
+    const list = `<div class="group" role="group" aria-label="Agents" aria-live="polite" aria-busy="${phase === "running"}">${rowsHtml}</div>
       ${other ? `<p class="small subtle after">You can still change sounds and delivery in Agent Chime.</p>` : ""}<div class="pkbtns">${buttons}</div>`;
     if (!first) return `<h2>Agents</h2>${list}`;
     return `<div class="pickwrap"><div class="pickhead"><picture><source media="(prefers-color-scheme: dark)" srcset="${iconDark}"><img src="${iconLight}" alt="" width="80" height="80"></picture>
@@ -79,7 +81,7 @@ export function render(ctx: Ctx, {first}: {first: boolean}): string {
 const text = (r: {Message: string; NextStep: string; Warnings: string[] | null}) => [r.Message, r.NextStep, ...(r.Warnings ?? [])].filter(Boolean).join(" ");
 
 // One at a time, never in parallel: each job rewrites shared files. A failure moves on to the next.
-async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][]) {
+async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][], removing = false) {
     if (phase === "running") return;
     phase = "running";
     lines = [];
@@ -87,13 +89,15 @@ async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][
     for (const [agent, job] of jobs) {
         try {
             const r = await job();
-            lines.push({agent, kind: r.Warnings?.length ? "bad" : r.NextStep ? "info" : "ok", text: text(r)});
+            lines.push({agent, kind: r.Warnings?.length ? "bad" : agent === "codex" && !removing ? "info" : "ok", text: text(r)});
         } catch (e) {
-            lines.push({agent, kind: "bad", text: e instanceof Error ? e.message : String(e)});
+            lines.push({agent, kind: "bad", text: `${name(agent)} was not ${removing ? "removed" : "set up"}. ${e instanceof Error ? e.message : String(e)}`});
         }
     }
     phase = "results";
     acting = "";
+    for (const k in ticks) delete ticks[k]; // the next time starts from the defaults
+    ctx.focus = '[data-act="pk-close"]';
     ctx.render();
     ctx.check(); // setup changes what each agent offers: read it again
 }
@@ -109,7 +113,7 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
         case "pk-remove":
             if (phase !== "ready" || !found(agent)?.Remove || found(agent)?.Other) return;
             acting = agent;
-            return void run(ctx, [[agent, () => App.Remove(agent)]]);
+            return void run(ctx, [[agent, () => App.Remove(agent)]], true);
         case "pk-close":
             if (phase === "running") return;
             ctx.remember(doneKey, "1");

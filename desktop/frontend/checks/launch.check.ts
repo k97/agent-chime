@@ -78,22 +78,30 @@ const set = {SetUp: "repair", Remove: true, Reason: "", Folder: "", Notice: "", 
 // Each load answers when the check says so.
 const later = <T>() => { let ok!: (v: T) => void, no!: (e: Error) => void; const p = new Promise<T>((a, b) => { ok = a; no = b; }); return {p, ok, no}; };
 const installs = later<unknown[]>(), observers = later<unknown[]>();
-(globalThis as any).fakeApp = {Installs: () => installs.p, Observers: () => observers.p, Actions: async () => set};
+let asked = 0;
+(globalThis as any).fakeApp = {Installs: () => installs.p, Observers: () => observers.p, Actions: () => { asked++; return new Promise(() => {}); }}; // never answers
 const settle = () => new Promise(done => setImmediate(done)); // real timers: the fake setTimeout above never fires
 
 await import("../src/main.ts");
 await settle();
 assert.equal(screen.removed, false, "the screen shows while the first load runs");
+assert.equal(asked, 3, "the agents are read at once, not after the engine probe");
 installs.no(new Error("the engine probe failed"));
 await settle();
 assert.equal(screen.removed, false, "one load of two is not the end");
 observers.no(new Error("the observer list failed"));
 await settle();
+assert.equal(screen.removed, false, "the agents are still being read");
+const cap = timers.filter(t => t[0] === "timeout");
+assert.deepEqual(cap.map(t => t[2]), [3000], "3 s after the first load ends, and no more");
+(cap[0][1] as () => void)();
+await settle();
 assert.equal(screen.removed, true, "a failed first load takes the screen away, or the app is stuck on it");
+assert.equal((globalThis as any).document.body.classes.has("first"), false, "no picker this run");
 assert.match(nav.found.get("#engine-line")!.innerHTML, /No engine found/, "and the app shows its own error state");
 
-// 3. Nothing times the screen: the page set no timer of its own but the 5 s sessions poll.
-assert.deepEqual(timers.map(t => [t[0], t[2]]), [["interval", 5000]]);
+// 3. The page sets no timer of its own but the 5 s sessions poll and the 3 s cap on reading the agents (a maximum, no minimum).
+assert.deepEqual(timers.map(t => [t[0], t[2]]), [["interval", 5000], ["timeout", 3000]]);
 
 // 4. A first load that works takes it away too: run main.ts again from a clean module cache.
 const ok = later<unknown[]>(), obs = later<unknown[]>(), screen2 = new Fake();
