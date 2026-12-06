@@ -44,10 +44,14 @@ func Codex(ctx context.Context, e Env) (Report, error) {
 	var ce *config.Error
 	switch {
 	case errors.As(err, &settings):
-		r.SettingsProblem = settings.Error()
+		var code config.Code
+		if errors.As(err, &ce) {
+			code = ce.Code
+		}
+		r.SettingsProblem = settingsProblem(code)
 		return r, nil
 	case errors.As(err, &ce) && ce.Code == config.ConfigLegacyImportRequired:
-		return r, plainError{"Notification settings from an earlier version were found. Setup stopped so they are not lost; nothing was changed.", err}
+		return r, plainError{legacySettings, err}
 	}
 	return r, err
 }

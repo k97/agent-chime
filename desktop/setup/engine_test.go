@@ -161,10 +161,22 @@ func TestEngineSettingsProblem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.SettingsProblem != "Notification settings were not set up: ConfigInvalid" || !slices.Equal(got.Warnings, []string{"the old entry was left in place."}) {
+	if got.SettingsProblem != "Notification settings could not be set up. Open the settings file from Preferences to check it. (ConfigInvalid)" || !slices.Equal(got.Warnings, []string{"the old entry was left in place."}) {
 		t.Fatalf("report %+v", got)
 	}
 	if !strings.Contains(strings.Join(r.calls[1], " "), "config init --json") {
 		t.Fatalf("runs %q", r.calls)
+	}
+	// The engine's error code decides the words; no code, no parentheses.
+	for fail, want := range map[string]string{
+		`{"errorCode":"ConfigLegacyImportRequired"}` + "\nConfigLegacyImportRequired\n":   "Notification settings from an earlier version were found. Setup stopped so they are not lost; nothing was changed.",
+		`{"errorCode":"ConfigPermissionDenied","permissionFailure":{"path":"/x"}}` + "\n": "Notification settings could not be set up. Open the settings file from Preferences to check it. (ConfigPermissionDenied)",
+		"":                   "Notification settings could not be set up. Open the settings file from Preferences to check it.",
+		"config: not json\n": "Notification settings could not be set up. Open the settings file from Preferences to check it.",
+	} {
+		r := &recorder{t: t, failCommand: "config", fail: fail}
+		if got, err := OpenCode(context.Background(), r.run, e); err != nil || got.SettingsProblem != want {
+			t.Errorf("%q: %q, %v", fail, got.SettingsProblem, err)
+		}
 	}
 }

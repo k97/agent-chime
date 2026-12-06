@@ -2,12 +2,14 @@ package setup
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/777genius/agent-notifications/desktop/engine"
+	"github.com/777genius/agent-notifications/internal/config"
 	"github.com/777genius/agent-notifications/internal/installruntime"
 )
 
@@ -66,10 +68,31 @@ func install(ctx context.Context, run engine.Runner, e Env, command string, fold
 			r.Warnings = append(r.Warnings, note)
 		}
 	}
-	if _, err := runEngine(ctx, run, e.Engine, "config", "init", "--json"); err != nil {
-		r.SettingsProblem = "Notification settings were not set up: " + err.Error()
+	if out, err := runEngine(ctx, run, e.Engine, "config", "init", "--json"); err != nil {
+		var printed struct{ ErrorCode config.Code }
+		for _, line := range strings.Split(out, "\n") {
+			if json.Unmarshal([]byte(line), &printed) == nil && printed.ErrorCode != "" {
+				break
+			}
+		}
+		r.SettingsProblem = settingsProblem(printed.ErrorCode)
 	}
 	return r, nil
+}
+
+const legacySettings = "Notification settings from an earlier version were found. Setup stopped so they are not lost; nothing was changed."
+
+// settingsProblem puts a settings failure after a successful setup in words,
+// from the settings error code ("" when there is none).
+func settingsProblem(code config.Code) string {
+	const text = "Notification settings could not be set up. Open the settings file from Preferences to check it."
+	switch code {
+	case config.ConfigLegacyImportRequired:
+		return legacySettings
+	case "":
+		return text
+	}
+	return text + " (" + string(code) + ")"
 }
 
 func remove(ctx context.Context, run engine.Runner, e Env, command string) error {

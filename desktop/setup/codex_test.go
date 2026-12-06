@@ -261,7 +261,7 @@ func TestCodexSetUpReportsSettingsProblem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.SettingsProblem == "" || !codexsetup.HasManagedHooks(e.CodexHome) {
+	if !strings.HasPrefix(r.SettingsProblem, "Notification settings could not be set up. Open the settings file from Preferences to check it. (Config") || !codexsetup.HasManagedHooks(e.CodexHome) {
 		t.Fatalf("settings problem %q, hooks registered %v", r.SettingsProblem, codexsetup.HasManagedHooks(e.CodexHome))
 	}
 }
