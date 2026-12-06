@@ -169,7 +169,6 @@ func TestEngineSettingsProblem(t *testing.T) {
 	}
 	// The engine's error code decides the words; no code, no parentheses.
 	for fail, want := range map[string]string{
-		`{"errorCode":"ConfigLegacyImportRequired"}` + "\nConfigLegacyImportRequired\n":   "Notification settings from an earlier version were found. Setup stopped so they are not lost; nothing was changed.",
 		`{"errorCode":"ConfigPermissionDenied","permissionFailure":{"path":"/x"}}` + "\n": "Notification settings could not be set up. Open the settings file from Preferences to check it. (ConfigPermissionDenied)",
 		"":                   "Notification settings could not be set up. Open the settings file from Preferences to check it.",
 		"config: not json\n": "Notification settings could not be set up. Open the settings file from Preferences to check it.",
@@ -177,6 +176,15 @@ func TestEngineSettingsProblem(t *testing.T) {
 		r := &recorder{t: t, failCommand: "config", fail: fail}
 		if got, err := OpenCode(context.Background(), r.run, e); err != nil || got.SettingsProblem != want {
 			t.Errorf("%q: %q, %v", fail, got.SettingsProblem, err)
+		}
+	}
+	// Earlier settings: the agent is already set up and they were left as they are, so it says so.
+	legacy := `{"errorCode":"ConfigLegacyImportRequired"}` + "\nConfigLegacyImportRequired\n"
+	for name, install := range map[string]func(context.Context, engine.Runner, Env) (Report, error){"OpenCode": OpenCode, "Gemini CLI": Gemini} {
+		r := &recorder{t: t, failCommand: "config", fail: legacy}
+		want := name + " is set up. Notification settings from an earlier version were found and were left as they are."
+		if got, err := install(context.Background(), r.run, e); err != nil || got.SettingsProblem != want {
+			t.Errorf("%s: %q, %v", name, got.SettingsProblem, err)
 		}
 	}
 }

@@ -75,20 +75,21 @@ func install(ctx context.Context, run engine.Runner, e Env, command string, fold
 				break
 			}
 		}
-		r.SettingsProblem = settingsProblem(printed.ErrorCode)
+		r.SettingsProblem = settingsProblem(map[string]string{"setup-opencode": "OpenCode", "setup-gemini": "Gemini CLI"}[command], printed.ErrorCode)
 	}
 	return r, nil
 }
 
+// legacySettings is Codex's refusal before it changes anything.
 const legacySettings = "Notification settings from an earlier version were found. Setup stopped so they are not lost; nothing was changed."
 
-// settingsProblem puts a settings failure after a successful setup in words,
-// from the settings error code ("" when there is none).
-func settingsProblem(code config.Code) string {
+// settingsProblem puts a settings failure after the agent's successful setup in
+// words, from the settings error code ("" when there is none).
+func settingsProblem(agent string, code config.Code) string {
 	const text = "Notification settings could not be set up. Open the settings file from Preferences to check it."
 	switch code {
-	case config.ConfigLegacyImportRequired:
-		return legacySettings
+	case config.ConfigLegacyImportRequired: // the agent is set up; the earlier settings are kept
+		return agent + " is set up. Notification settings from an earlier version were found and were left as they are."
 	case "":
 		return text
 	}
