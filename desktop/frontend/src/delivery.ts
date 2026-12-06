@@ -21,7 +21,11 @@ let draft = emptyDraft; // replaced, never changed in place, so a save can tell 
 // Numbers, the webhook address and the chat ID. The address is a secret: it is held here only, drawn into
 // the field by script after a draw (rendered), and never reaches an attribute, localStorage or a notice.
 // sent marks one already being saved, so leaving the field after its change does not save it again.
+// The pending service ("webhook.preset": Telegram, chosen while no chat ID is stored) lives here too. It is cleared
+// only by picking a service, by a save that carried it (done), by a conflict reload and by open(): never by a save that did not.
 const typed = new Map<string, {text: string; sent?: boolean}>();
+const queued = new Map<string, number>(); // typed fields with a save waiting or running, so "as the file has it" may be stale
+let adding = false; // a rule.add is queued: a second Add would save the rule twice
 let eventsOpen = false; // the webhook events fold, kept across redraws, tabs and views
 const glyphs: Record<string, IconName> = {...Object.fromEntries(events.map(([status, , glyph]) => [status, glyph])), agent_stopping: "check-circle-linear"};
 // A conflict reload starts a new screen; changes made on an older one are dropped.
@@ -75,14 +79,20 @@ function save(ctx: Ctx, value: (v: DeliveryView) => DeliveryChange | DeliveryCha
             await load(scope); // never retried: the file is shown as it is now
             screen++;
             typed.clear();
-            notice = reloadNotice(text, views.has(scope));
+            notice = reloadNotice(text, views.has(scope), lost);
         } finally {
-            if (!typed.has("webhook.chatId")) typed.delete("webhook.preset"); // a service chosen and not saved lasts until something is typed for it
             after?.(saved);
         }
     });
 }
 const set = (Key: string, Value: unknown) => () => ({Key, Value, Inherit: false});
+const lost = "Text typed in a field and not saved yet was dropped; type it again if you still want it."; // what a conflict costs on this page
+// Typed text of the address and chat ID goes once saved; a refused save leaves it, unsent, to show beside the error and to save again.
+function done(key: string, entry: {text: string}, saved: boolean) {
+    if (typed.get(key) === entry) saved ? typed.delete(key) : typed.set(key, {text: entry.text});
+}
+// The pending service goes with a save that carried it, and stays when that save was refused, with the chat ID typed for it.
+const carried = (service: {text: string} | undefined, saved: boolean) => { if (saved && typed.get("webhook.preset") === service) typed.delete("webhook.preset"); };
 
 export function render(ctx: Ctx): string {
     const seg = ctx.installs ? `<fieldset class="seg"><legend>Agent</legend>${tabs(ctx).map(a =>
@@ -94,7 +104,7 @@ export function render(ctx: Ctx): string {
     if (seen && seen.State !== ObserverState.ObserverManaged) return top + box(esc(seen.Reason));
     if (loadError) return top + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
     return top + deliveryHTML(views.get(agent) ?? null, {agent, name: agents[agent], observers: ctx.observers ?? [], mac, draft, refused, eventsOpen,
-        addressTyped: typed.has("webhook.url"), glyph: status => icon(glyphs[status]),
+        addressTyped: typed.has("webhook.url"), glyph: status => icon(glyphs[status]), openIcon: icon("square-top-down-linear"),
         typed: Object.fromEntries(Array.from(typed).filter(([k]) => k !== "webhook.url").map(([k, e]) => [k, e.text]))}); // never the address
 }
 
@@ -118,9 +128,10 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
             return save(ctx, () => ({Key: key, Inherit: true}) as DeliveryChange); // no Value at all
         case "rule-add": {
             const rule = ruleOf(draft), d = draft;
-            if (!rule) return;
+            if (!rule || adding) return;
+            adding = true;
             ctx.focus = `[data-key="draft"] [data-act="d-event"]`; // Add is disabled once the row empties
-            return save(ctx, set("rule.add", rule), saved => { if (saved && draft === d) draft = emptyDraft; });
+            return save(ctx, set("rule.add", rule), saved => { adding = false; if (saved && draft === d) draft = emptyDraft; });
         }
         case "rule-remove": {
             // By the rule, not its place: a removal queued before this one moves the rules up.
@@ -188,7 +199,7 @@ function typing(ctx: Ctx, key: string, text: string, type: string, t?: HTMLInput
     refused = "";
     const view = views.get(agent!);
     const stored = address ? undefined : chat ? view?.Webhook?.ChatID : String(view?.Fields?.find(f => f.Key === key)?.Value); // the address is never known
-    if (text === stored) return void typed.delete(key); // as the file has it
+    if (text === stored && !queued.has(key)) return void typed.delete(key); // as the file has it, and no save of this field still to land
     if (!address && !chat) {
         // Junk in a number field reads as "", which Number turns into 0: the text is checked.
         if (!/^\d+$/.test(text) || Number(text) > limits[key]) {
@@ -199,9 +210,16 @@ function typing(ctx: Ctx, key: string, text: string, type: string, t?: HTMLInput
     }
     const sent = {text, sent: true}, service = chat ? typed.get("webhook.preset") : undefined;
     typed.set(key, sent);
+    queued.set(key, (queued.get(key) ?? 0) + 1);
     // The chat ID goes with the service chosen for it, in one save.
     save(ctx, service ? v => [{Key: "webhook.preset", Value: service.text, Inherit: false}, {Key: key, Value: text, Inherit: false}] : set(key, address || chat ? text : Number(text)),
-        () => { if (typed.get(key) === sent) typed.delete(key); if (typed.get("webhook.preset") === service) typed.delete("webhook.preset"); });
+        saved => {
+            queued.set(key, queued.get(key)! - 1);
+            if (!queued.get(key)) queued.delete(key);
+            if (address || chat) done(key, sent, saved);
+            else if (typed.get(key) === sent) typed.delete(key); // a number refused shows the stored value again
+            carried(service, saved);
+        });
 }
 
 // Enabled, and the reason it can't be turned on, follow what is typed without a redraw, which would empty the address field.
@@ -242,8 +260,8 @@ function hook(ctx: Ctx, t: HTMLInputElement, key: string, type: string) {
         const preset = service?.text ?? v.Webhook?.Preset ?? "";
         return [...presets.some(([p]) => p === preset) ? [{Key: "webhook.preset", Value: preset, Inherit: false}] : [],
             ...mine.map(m => ({Key: m.key, Value: m.entry.text, Inherit: false})), {Key: key, Value: true, Inherit: false}] as DeliveryChange[];
-    }, () => {
-        mine.forEach(m => { if (typed.get(m.key) === m.entry) typed.delete(m.key); });
-        if (typed.get("webhook.preset") === service) typed.delete("webhook.preset");
+    }, saved => {
+        mine.forEach(m => done(m.key, m.entry, saved));
+        carried(service, saved);
     });
 }

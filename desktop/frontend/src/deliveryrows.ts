@@ -12,9 +12,9 @@ export type DeliveryView = {Path: string; Revision: string; Agent: string; Field
 export type Draft = {status: string; branch: string; name: string; folder: string};
 /** The tab on screen. mac picks the macOS captions; refused is the number field whose entry was not saved;
  *  typed holds text being typed, by field, drawn instead of the stored value (never the address: addressTyped says one is);
- *  eventsOpen is the webhook events fold; glyph draws an event's icon. */
+ *  eventsOpen is the webhook events fold; glyph draws an event's icon; openIcon is the one on Open settings file. */
 export type Seen = {agent: string; name: string; observers: {Agent: string; SharedFile: boolean}[]; mac?: boolean; draft?: Draft; refused?: string;
-    typed?: Record<string, string>; addressTyped?: boolean; eventsOpen?: boolean; glyph?: (status: string) => string};
+    typed?: Record<string, string>; addressTyped?: boolean; eventsOpen?: boolean; glyph?: (status: string) => string; openIcon?: string};
 
 export const emptyDraft: Draft = {status: "", branch: "any", name: "", folder: ""};
 
@@ -67,7 +67,7 @@ function caption(key: string, s: Seen) {
     const all = !s.agent;
     if (key === "onlyWhenUnfocused" && s.mac) return "Ghostty is matched exactly. Other terminals are matched by window title and need Screen Recording permission.";
     if (key === "delaySeconds") return `0 to 25 seconds. A notification that no longer fits the agent's time limit is skipped. Webhooks are not delayed${all ? ", except Pi's: Pi waits the same time before its webhook and may drop it" : ""}.`;
-    if (key === "clickToFocus" && all) return "Not Qoder.";
+    if (key === "clickToFocus") return all ? "Not Qoder." : "The notification tool server follows the All tab."; // its hooks obey the agent's own value
     if (key === "questionCooldownAfterAny" && (all || s.agent === "codex")) return "Codex's own input prompts are never held.";
     return "";
 }
@@ -133,7 +133,7 @@ function webhook(w: Webhook, s: Seen) {
     const variable = w.UsesVariable ? `<span class="note" id="h-url-var">The address uses a variable. It must be set where the agent runs.</span>` : "";
     // The address is never a value attribute: the page puts what was typed back after a draw (delivery.rendered).
     const rows = [
-        line("webhook.preset", "h-preset", "Service", choice(`id="h-preset" data-act="hook" aria-describedby="h-preset-why"`, presets, preset),
+        line("webhook.preset", "h-preset", "Service", choice(`id="h-preset" data-act="hook"`, presets, preset),
             `<span class="small subtle" id="h-preset-why">${chatHint(!!pending, chat)}</span>`),
         line("webhook.url", "h-url", "Address", `<input type="password" id="h-url" data-act="hook" placeholder="${esc(w.Address || "https://…")}" ${attrs}${variable ? ` aria-describedby="h-url-var"` : ""}>`, variable),
         preset === "telegram" ? line("webhook.chatId", "h-chat", "Chat ID", `<input type="text" id="h-chat" data-act="hook" value="${esc(chat)}" ${attrs}>`) : "",
@@ -168,6 +168,6 @@ export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
         + seen.observers.filter(o => others[o.Agent] && !o.SharedFile).map(o => notice(`${others[o.Agent]} uses another settings file, so changes here don't reach it.`)).join("") : "";
     return top + group("When to notify", fields.filter(f => !shared(f))) + group("Claude Code, Codex and Qoder", fields.filter(shared))
         + (all ? rules(view.Rules ?? [], seen.draft ?? emptyDraft) : "") + (all && view.Webhook ? webhook(view.Webhook, seen) : "")
-        + (openable(seen) ? `<p class="footnote"><button class="btn" data-act="open-file">Open settings file</button></p>` : "")
+        + (openable(seen) ? `<p class="footnote"><button class="btn" data-act="open-file">${seen.openIcon ?? ""}Open settings file</button></p>` : "")
         + `<p class="small subtle footnote">An older engine may ignore some of these.</p>`;
 }

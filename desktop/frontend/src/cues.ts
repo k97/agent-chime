@@ -22,10 +22,10 @@ export function enqueue(ctx: Ctx, job: () => Promise<void>, failed: (n: Notice) 
 const dropped = "Changes not saved yet, including a title being typed, were dropped; make them again if you still want them.";
 /** Whether a failed save leaves the screen unsure of the file, so it is read again. */
 export const mustReload = (text: string) => /ConfigConflict|ConfigCommitUncertain|ConfigRecoveryRequired/.test(text);
-/** What to say once it has been; reloaded is false when that read failed too. */
-export const reloadNotice = (text: string, reloaded: boolean): Notice => text.includes("ConfigConflict")
-    ? {html: `<strong>Settings changed outside the app.</strong> ${reloaded ? "They have been reloaded. " : ""}${dropped}`}
-    : {html: `The save may have reached the file, ${reloaded ? "so the settings were reloaded" : "and the settings could not be reloaded"}. Check them before changing anything else. ${dropped} ${text}`, bad: true};
+/** What to say once it has been; reloaded is false when that read failed too; lost says what a page loses. */
+export const reloadNotice = (text: string, reloaded: boolean, lost = dropped): Notice => text.includes("ConfigConflict")
+    ? {html: `<strong>Settings changed outside the app.</strong> ${reloaded ? "They have been reloaded. " : ""}${lost}`}
+    : {html: `The save may have reached the file, ${reloaded ? "so the settings were reloaded" : "and the settings could not be reloaded"}. Check them before changing anything else. ${lost} ${text}`, bad: true};
 
 let shown = ""; // the agent of the tab on screen
 let fresh = false; // its settings have been read since the tab opened

@@ -110,7 +110,7 @@ export function render(ctx: Ctx): string {
       <p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>
       <h2>System</h2>
       <div class="group">${setting("System notification settings", mac ? "Focus settings apply automatically." : "", "os", `${icon("square-top-down-linear")}Open`)}
-        ${setting("Settings file", "Templates, webhook headers, terminal and other settings without a control here.", "file", `${icon("document-text-linear")}Open`)}</div>
+        ${setting("Settings file", "Templates, webhook headers, terminal and other settings without a control here.", "file", `${icon("square-top-down-linear")}Open`)}</div>
       <h2>Support</h2>
       <div class="group">
         ${setting("Copy diagnostics", "System, engine and settings details, with recent engine errors", "copy", copyLabel, !!busy)}
