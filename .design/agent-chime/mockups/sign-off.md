@@ -14,7 +14,7 @@ Open `index.html` and tick "First-launch agent picker" (the Picker menu and "Ori
 
 ![Original installed, dark](shots/picker-original-dark.png)
 
-**Copy.** Owner-given copy is marked (given); everything else is proposed and needs approval.
+**Copy.** Copy marked (given) came from the owner; the rest was proposed and approved by the owner on 2026-12-07.
 
 | Where | Text |
 | --- | --- |
@@ -26,11 +26,13 @@ Open `index.html` and tick "First-launch agent picker" (the Picker menu and "Ori
 | Row state | `Found on this Mac`, `Not found on this Mac`, `Set up by Agent Chime`, `Setting up…` (given) |
 | Row state, original installed | `Set up by another installation. Agent Chime leaves it as it is.` (given) |
 | Line under the list, original installed (proposed) | `You can still change sounds and delivery in Agent Chime.` |
-| Remove button, Preferences only | `Remove` (proposed; the app's existing word) |
+| Remove button, Preferences only | `Remove` (the app's existing word) |
+| Row state, agents the app cannot set up yet | `Not available yet` (owner's answer) |
+| Closing button, original installed | `Continue` instead of `Not now` (owner's answer) |
 | Results (proposed; the first two follow the plan's strings, the third is new) | `Codex is set up. In Codex, open /hooks, trust the Agent Chime entries, then start a new session.` / `OpenCode is set up. Restart OpenCode.` / `Gemini CLI was not set up. Its settings folder was not found.` |
 | Windows rows (given, not drawn) | `Setting up agents from the app is not available on Windows yet.` |
 
-**Drawn:** first launch (ready, setting up, results), Preferences group (ready, with one agent set up and Remove offered), original installed (first-launch layout; Preferences shows the same rows with the checkbox on). Agent logos are the ones the app already shows. In the results, a done line has a green tick, a needed step in the agent an info mark, and an error a warning triangle.
+**Drawn:** the seven rows (Codex, OpenCode, Gemini CLI, then Claude Code, Qoder, Cursor CLI and Pi greyed out); first launch (ready, setting up, results), Preferences group (ready, with one agent set up and Remove offered), original installed (first-launch layout; Preferences shows the same rows with the checkbox on). Agent logos are the ones the app already shows. In the results, a done line has a green tick, a needed step in the agent an info mark, and an error a warning triangle.
 
 **Not drawn:**
 
@@ -39,44 +41,15 @@ Open `index.html` and tick "First-launch agent picker" (the Picker menu and "Ori
 - Results inside Preferences and a setting-up state inside Preferences: they use the same rows as first launch; the mockup menu shows them.
 - Remove in progress and its result line.
 
-:::question
-Is this the agent picker to build?
+**Answered by the owner on 2026-12-07 (owner's answer):**
 
-- [ ] Yes, build it like this
-- [ ] Yes, with the changes in my comments
-- [ ] No, try again
+- Is this the agent picker to build? [x] "Yes, build it like this".
+- Is the proposed copy right? [x] "Yes" (the line under the title, the result lines, `Done`, and "You can still change sounds and delivery in Agent Chime.").
+- Should rows for agents the app cannot set up yet appear? [x] "Yes, greyed out with 'Not available yet'". After Codex, OpenCode and Gemini CLI the list shows Claude Code, Qoder, Cursor CLI and Pi, each greyed out with `Not available yet` and a tick box that cannot be used.
+- Can an agent that is `Not found on this Mac` be ticked? [x] "No, it cannot be ticked". Its tick box is disabled.
+- When the original is installed, the closing button says `Continue` instead of `Not now`; Set up stays disabled (owner's answer).
 
-Recommended: Yes, build it like this
-:::
-
-:::question
-Is the proposed copy right (the line under the title, `Done`, the three result lines, and the line under the list when the original is installed)?
-
-- [ ] Yes, use it as proposed
-- [ ] Yes, with the changes in my comments
-
-Recommended: Yes, use it as proposed
-:::
-
-:::question
-Should rows for agents Agent Chime cannot set up yet (Pi, Qoder, Cursor CLI) appear in the list?
-
-- [ ] No, show only Codex, OpenCode and Gemini CLI
-- [ ] Yes, show them as `Not available yet`
-
-Recommended: No, show only Codex, OpenCode and Gemini CLI
-:::
-
-:::question
-Can an agent that is `Not found on this Mac` still be ticked and set up?
-
-In the mockup it can, but it starts unticked. Only agents found on this Mac start ticked.
-
-- [ ] Yes, tickable, starts unticked
-- [ ] No, the box is off until the agent is found
-
-Recommended: Yes, tickable, starts unticked
-:::
+The shots above were retaken after these answers. At first launch the three agents are drawn as found, so that all three can be ticked and the results show three lines; `Not found on this Mac` is drawn in Preferences (Gemini CLI). The mockup lifts the window height so the longer list is not cut off.
 
 ## Delivery view and launch screen (2026-12-05)
 
