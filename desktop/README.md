@@ -89,7 +89,8 @@ throwaway ./bin/agent-chime
 **Preferences > Agents > Remove** does this for you. To do it from a terminal,
 run these in order. `<version>` is the folder under
 `~/.claude/plugins/cache/agent-chime/claude-notifications-go/` that holds
-`bin/claude-notifications`.
+`bin/claude-notifications`. If there are two version folders, use the one with
+the higher version number.
 
 ```bash
 ~/.claude/plugins/cache/agent-chime/claude-notifications-go/<version>/bin/claude-notifications \
