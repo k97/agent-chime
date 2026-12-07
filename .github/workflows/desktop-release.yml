@@ -257,10 +257,15 @@ jobs:
             if ! [[ $got =~ ^[0-9a-f]{64}$ ]] || [ "$got" != "$want" ]; then
               echo "::error::The $arch portable package does not hold the signed engine"; exit 1
             fi
-            # Optional utilities install.sh downloads; ad-hoc signed by the linker, like the original's.
+            # Optional utilities install.sh downloads; Go's linker signs only arm64 (ad hoc); the amd64 ones are unsigned, like the original's.
             for util in sound-preview list-devices list-sounds; do
-              (cd .. && GOTOOLCHAIN=go1.26.0 GOOS=darwin GOARCH=$arch CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=12.0 \
-                CGO_CFLAGS="$flags" CGO_LDFLAGS="$flags" go build -trimpath -ldflags="-s -w" -o "$out/$util-darwin-$arch" "./cmd/$util")
+              log="$(cd .. && GOTOOLCHAIN=go1.26.0 GOOS=darwin GOARCH=$arch CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=12.0 \
+                CGO_CFLAGS="$flags" CGO_LDFLAGS="$flags" go build -trimpath -ldflags="-s -w" -o "$out/$util-darwin-$arch" "./cmd/$util" 2>&1)" ||
+                { printf '%s\n' "$log" >&2; exit 1; }
+              [ -z "$log" ] || printf '%s\n' "$log" >&2
+              case $log in *"built for newer"*)
+                echo "::error::$util-darwin-$arch links code built for a newer macOS than 12.0, so its stated minimum is false"; exit 1 ;;
+              esac
               vt=arm64; [ "$arch" = amd64 ] && vt=x86_64
               minos="$(vtool -arch "$vt" -show-build "$out/$util-darwin-$arch" | awk '$1 == "minos" {print $2}')"
               if [ "$minos" != 12.0 ]; then
