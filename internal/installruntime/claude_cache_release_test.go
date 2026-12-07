@@ -204,3 +204,57 @@ func TestReinstallClaudeIntoDeownedFolder(t *testing.T) {
 		t.Fatalf("Gemini commit after reinstall: %v", err)
 	}
 }
+
+// claudeOnlySetup: the app's Claude Code setup after the preparation entry is
+// retired, so claude-hooks is the record's only consumer, rooted at <control>/runtime.
+func (f cacheReleaseFixture) claudeOnlySetup(t *testing.T) {
+	t.Helper()
+	const preparation = "agent-chime-runtime-preparation"
+	f.mustInstall(t, preparation, f.shared, f.sharedPrimary)
+	f.mustInstall(t, "claude-hooks", f.claudeRoot, f.claudePrimary)
+	l, err := f.remove(preparation, f.shared)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if l.RuntimeRoot != f.shared || len(l.Consumers) != 1 || l.Consumers["claude-hooks"].RuntimeRoot != f.claudeRoot {
+		t.Fatalf("record = %s %v", l.RuntimeRoot, l.Consumers)
+	}
+}
+
+// removeLastClaudeHooks removes the last consumer and checks the record is clean
+// and the record root's files are deleted as for any final removal.
+func (f cacheReleaseFixture) removeLastClaudeHooks(t *testing.T) {
+	t.Helper()
+	after, err := f.remove("claude-hooks", f.claudeRoot)
+	if err != nil {
+		t.Fatalf("remove last claude-hooks: %v", err)
+	}
+	if len(after.Consumers) != 0 || len(after.Files) != 0 {
+		t.Errorf("record not clean: consumers %v, files %v", after.Consumers, after.Files)
+	}
+	if _, err := os.Stat(f.sharedPrimary); !os.IsNotExist(err) {
+		t.Errorf("record root's file kept: %v", err)
+	}
+}
+
+func TestRemoveLastClaudeHooksAfterCachePruned(t *testing.T) {
+	f := newCacheReleaseFixture(t)
+	f.claudeOnlySetup(t)
+	if err := os.RemoveAll(f.claudeRoot); err != nil {
+		t.Fatal(err)
+	}
+	f.removeLastClaudeHooks(t)
+	if _, err := os.Stat(f.claudeRoot); !os.IsNotExist(err) {
+		t.Errorf("removal recreated the pruned cache: %v", err)
+	}
+}
+
+// Claude owns its cache folder: the last removal de-owns it and never deletes it.
+func TestRemoveLastClaudeHooksKeepsCacheFiles(t *testing.T) {
+	f := newCacheReleaseFixture(t)
+	f.claudeOnlySetup(t)
+	f.removeLastClaudeHooks(t)
+	if data, err := os.ReadFile(f.claudePrimary); err != nil || string(data) != "claude-hooks"+WriterProtocolMarker {
+		t.Errorf("Claude's cache file changed: %q, %v", data, err)
+	}
+}

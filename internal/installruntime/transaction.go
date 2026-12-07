@@ -1009,7 +1009,7 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 	// The control/state namespace is never part of this list. Callback bundles
 	// have their own retained record and are intentionally not ordinary Files.
 	if r.RemoveConsumer && len(next.Consumers) == 0 {
-		for path, before := range l.Files {
+		for path, before := range next.Files { // after the de-own: Claude keeps its released cache
 			if next.PendingMutation != nil && path == next.PendingMutation.IntentRef {
 				continue
 			}
