@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [2.0.0] - Unreleased
 
 ### Added
+- Antigravity CLI: new `setup-antigravity` and `antigravity-event` commands. `setup-antigravity` installs, updates or removes one Agent Chime `Stop` hook in `~/.gemini/config/hooks.json`, keeping any other hooks in the file, and removes `hooks.json` only if setup created it. `antigravity-event` is the hook the installer registers: it takes only installer-written arguments, always prints `{}` and exits 0, and gives up within 4 seconds so it never holds up `agy`.
 - Windows: retained desktop callback generations and the installed cold-callback proof. The route stays disabled (`windowscallback.Qualified` is false) until the installed shipping callback evidence is accepted, so setup refuses the Windows local route and navigation status reports `unsupported_platform`.
 
 ### Changed

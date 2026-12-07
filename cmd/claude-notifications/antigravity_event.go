@@ -101,6 +101,13 @@ func (p antigravityLeasedDesktop) Deliver(ctx context.Context, req notification.
 
 // runAntigravityEvent always answers {} and exits 0; agy must never be blocked.
 func runAntigravityEvent(args []string, input io.ReadCloser, output io.Writer) int {
+	return runAntigravityEventWith(args, input, output, antigravityWork)
+}
+
+// Only this outer function writes {}, after the work finished or the admission
+// budget ended, so a consumer that outlives the budget cannot hold agy.
+func runAntigravityEventWith(args []string, input io.ReadCloser, output io.Writer,
+	work func(context.Context, antigravityEventArgs, []byte, notification.Deadline, notifier.SystemBootClock)) int {
 	defer func() {
 		_ = recover()
 		_, _ = io.WriteString(output, "{}\n")
@@ -119,26 +126,40 @@ func runAntigravityEvent(args []string, input io.ReadCloser, output io.Writer) i
 	if !ok {
 		return 0
 	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		defer func() { _ = recover() }()
+		work(ctx, a, payload, deadline, clock)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
+	return 0
+}
+
+func antigravityWork(ctx context.Context, a antigravityEventArgs, payload []byte, deadline notification.Deadline, clock notifier.SystemBootClock) {
 	facts, err := antigravitysource.Decode(payload)
 	if err != nil {
-		return 0
+		return
 	}
 	executable, err := os.Executable()
 	if err != nil {
-		return 0
+		return
 	}
 	snapshot, err := installruntime.ReadPolicySnapshot(ctx, a.ControlRoot)
 	if err != nil {
-		return 0
+		return
 	}
 	gate := antigravityGateFor(a.ControlRoot, a.Binding, executable, snapshot)
 	channels := gate.Channels(ctx, gate.binding())
 	if !channels.Desktop && !channels.Webhook {
-		return 0
+		return
 	}
 	cfg, err := config.LoadForAgentQuiet(filepath.Dir(gate.executable), config.AgentAntigravity)
 	if err != nil {
-		return 0
+		return
 	}
 	binding := gate.binding()
 	origin := notifier.CaptureLocalTerminal(ctx, cfg, config.AgentAntigravity, a.ControlRoot, binding.InstallationID, binding.Generation)
@@ -159,5 +180,4 @@ func runAntigravityEvent(args []string, input io.ReadCloser, output io.Writer) i
 	}
 	consumer.Consume(ctx, geminisource.Facts{SessionID: facts.RootConversationID, Timestamp: time.Now().UTC().Format(time.RFC3339),
 		Event: geminisource.AfterAgent, StopHookActive: facts.ContinuationActive}, deadline)
-	return 0
 }

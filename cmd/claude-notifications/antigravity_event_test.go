@@ -2,13 +2,17 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/777genius/agent-notifications/internal/installruntime"
+	"github.com/777genius/agent-notifications/internal/notification"
+	"github.com/777genius/agent-notifications/internal/notifier"
 )
 
 func runEvent(t *testing.T, args []string, stdin string) (string, int) {
@@ -67,5 +71,22 @@ func TestEventIgnoresClaudeEnv(t *testing.T) {
 	}
 	if out, code := runEvent(t, flags(root), stopFixture(t)); out != "{}\n" || code != 0 {
 		t.Fatalf("got %q, %d", out, code)
+	}
+}
+
+func TestEventReturnsByBudgetWhenWorkBlocks(t *testing.T) {
+	var out bytes.Buffer
+	release := make(chan struct{})
+	defer close(release)
+	started := time.Now()
+	code := runAntigravityEventWith(flags(t.TempDir()), io.NopCloser(strings.NewReader(stopFixture(t))), &out,
+		func(context.Context, antigravityEventArgs, []byte, notification.Deadline, notifier.SystemBootClock) {
+			<-release
+		})
+	if elapsed := time.Since(started); elapsed > 4500*time.Millisecond {
+		t.Fatalf("did not return by the budget: %s", elapsed)
+	}
+	if code != 0 || out.String() != "{}\n" {
+		t.Fatalf("got %q, %d", out.String(), code)
 	}
 }

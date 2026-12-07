@@ -523,3 +523,38 @@ func TestUnknownMemberRefused(t *testing.T) {
 		t.Fatalf("remove touched an unknown member: %q", notes)
 	}
 }
+
+func TestRepairedHooksFileIsRemovedOnlyIfWeCreatedIt(t *testing.T) {
+	for name, tc := range map[string]struct{ existed, deleted, wantGone bool }{
+		"we created it, deleted, repaired": {false, true, true},
+		"user's file, deleted, repaired":   {true, true, true}, // the repair recreated it; we own that file
+		"user's file kept":                 {true, false, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, r, hooks := fixture(t, "control")
+			if tc.existed {
+				writeHooks(t, hooks, orcaHooks)
+			}
+			if err := Apply(ctx, r); err != nil {
+				t.Fatal(err)
+			}
+			if tc.deleted {
+				if err := os.Remove(hooks); err != nil {
+					t.Fatal(err)
+				}
+			}
+			writeCandidate(t, r.BinarySource, "fixture-v2")
+			r.Action = Update
+			if err := Apply(ctx, r); err != nil {
+				t.Fatal(err)
+			}
+			r.Action = Remove
+			if err := Apply(ctx, r); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Lstat(hooks); os.IsNotExist(err) != tc.wantGone {
+				t.Fatalf("wantGone=%v: hooks.json after remove: %v", tc.wantGone, err)
+			}
+		})
+	}
+}

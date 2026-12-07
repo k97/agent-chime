@@ -267,10 +267,7 @@ func Apply(ctx context.Context, r Request) error {
 			if err != nil {
 				return nil, err
 			}
-			next.Created = !beforeHooks.Exists
-			if previous != nil {
-				next.Created = previous.Created
-			}
+			next.Created = !beforeHooks.Exists || (previous != nil && previous.Created)
 			receiptData, err := receiptBytes(next)
 			if err != nil {
 				return nil, err
