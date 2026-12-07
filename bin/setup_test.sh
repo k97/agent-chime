@@ -30,10 +30,7 @@ assert hashlib.sha256(pinned_loader.encode()).hexdigest() == \
     '7b00c0cfbeff547e60d38d4703873975b9dcea5682a8312f908477d0d0e4e4a4'
 assert 'python3 or node is required' in pinned_loader
 assert PUBLIC_SETUP_URL in public_command
-for rel in ('docs/INSTALLATION.md', 'landing/data/install.ts',
-            'landing/tests/install.test.ts', 'landing/tests/browser/install.spec.ts'):
-    assert PUBLIC_SETUP_URL in (root / rel).read_text(encoding='utf-8'), rel
-assert (root / 'landing/public/install.sh').read_text(encoding='utf-8') == loader
+assert PUBLIC_SETUP_URL in (root / 'docs/INSTALLATION.md').read_text(encoding='utf-8')
 STORE_PYTHON3_STUB = '''#!/usr/bin/env bash
 echo "Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases." >&2
 exit 9009

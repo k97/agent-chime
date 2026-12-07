@@ -1,4 +1,0 @@
-User-agent: *
-Allow: /
-
-Sitemap: https://agent-notifications.com/sitemap.xml

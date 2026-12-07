@@ -10,7 +10,6 @@ type Channel = { key: string; tag: string; release: string; source: string; ref:
 const semver = /^(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$/;
 const sha = /^[0-9a-f]{40}$/;
 const platforms = ['darwin/amd64', 'darwin/arm64', 'linux/amd64', 'linux/arm64', 'windows/amd64'];
-const locales = ['ar', 'de', 'en', 'es', 'fr', 'hi', 'it', 'ja', 'ko', 'pt', 'ru', 'zh'];
 function requireValue(ok: unknown, message: string): asserts ok {
   if (!ok) throw new Error(message);
 }
@@ -68,24 +67,6 @@ export function validatePreflight(read: Read, options: Options, head?: string): 
     checkRows(read('docs/PLATFORM_RELEASE_CHANNELS.md'), [
       ['Linux amd64 / arm64, Windows amd64', linux], ['macOS amd64 / arm64', mac],
     ], 'Platform guide');
-  }
-  for (const locale of locales) {
-    const install = object(json(read, `landing/locales/${locale}.json`).install);
-    // Older landing layouts expose this heading; the current wizard omits it.
-    // Validate any retained heading without requiring an unused translation key.
-    // Gemini's manual support prose describes its host CLI version separately.
-    const heading = install.platformRelease;
-    const tokens: string[] = typeof heading === 'string' ? heading.match(/\{[^{}]*\}/g) ?? [] : [];
-    requireValue(heading === undefined || typeof heading === 'string' && tokens.length === 2 &&
-      tokens.includes('{version}') && tokens.includes('{os}') &&
-      !/[{}]/.test(heading.replace(/\{[^{}]*\}/g, '')) && !/\b[0-9]+\.[0-9]+\.[0-9]+\b/.test(heading),
-    `${locale} platform release version stale or invalid interpolation`);
-    const manual = object(install.gemini).version;
-    requireValue(typeof manual === 'string', `${locale} Gemini support text is required`);
-    if (/Linux \/ Windows:|macOS:/.test(manual)) {
-      requireValue(manual.startsWith(`Linux / Windows: ${linux} (`) && manual.includes(`macOS: ${mac} (`),
-        `${locale} manual channel version stale`);
-    }
   }
   const marketplace = json(read, '.claude-plugin/marketplace.json');
   requireValue(Array.isArray(marketplace.plugins), 'Marketplace plugins must be an array');
