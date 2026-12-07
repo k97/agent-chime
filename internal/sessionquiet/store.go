@@ -437,6 +437,45 @@ func (s *Store) prune(keys []string, cutoff time.Time) {
 	})
 }
 
+// ForgetProvider removes every session of provider, whatever its age, and
+// returns how many it removed. The default level stays.
+func (s *Store) ForgetProvider(provider string) (int, error) {
+	if s == nil {
+		return 0, nil
+	}
+	if err := s.check(); errors.Is(err, fs.ErrNotExist) {
+		return 0, nil // withLock would create an absent store
+	} else if err != nil {
+		return 0, err
+	}
+	removed := 0
+	err := s.withLock(func() error {
+		entries, err := os.ReadDir(s.dir())
+		if err != nil {
+			return err
+		}
+		keys := map[string]bool{}
+		for _, entry := range entries {
+			if match := filePattern.FindStringSubmatch(entry.Name()); match != nil {
+				keys[match[1]] = true
+			}
+		}
+		var failed error
+		for key := range keys {
+			if session, _ := s.session(key, s.load); session.Provider == provider {
+				for _, name := range []string{key + levelSuffix, key + seenSuffix} { // a session may have only one file
+					if err := removeFile(s.dir(), name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+						failed = errors.Join(failed, err)
+					}
+				}
+				removed++
+			}
+		}
+		return failed
+	})
+	return removed, err
+}
+
 // List returns up to limit sessions, newest first, and prunes expired ones.
 func (s *Store) List(limit int) ([]Session, error) {
 	if s == nil {

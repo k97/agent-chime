@@ -304,3 +304,19 @@ func TestOpenCodeReadsOnlyASmallRegularFile(t *testing.T) {
 	_, err = LoadOpenCode(context.Background(), src, f.run)
 	wantCode(t, err, config.ConfigInvalid)
 }
+
+func TestForgetOpenCodeRemovesOnlyTheCueSwitches(t *testing.T) {
+	const file = `{"schemaVersion":1,"notifications":{"desktop":{"enabled":true,"sound":true,"volume":1},"webhook":{"enabled":true}},
+		"statuses":{"question":{"desktop":{"enabled":false}},"opencode_error":{"title":"x"}}}`
+	src, f := openCode(t, file)
+	if err := ForgetOpenCode(context.Background(), src, f.run); err != nil {
+		t.Fatal(err)
+	}
+	wantStdin(t, f.stdin, `{"remove":["/notifications/desktop/enabled","/notifications/desktop/sound","/statuses/question/desktop/enabled"]}`)
+	// Nothing to remove, and an absent file: the engine is not asked to edit.
+	src, f = openCode(t, `{"schemaVersion":1,"notifications":{"desktop":{"volume":1}}}`)
+	absent := OpenCodeSource{ControlRoot: src.ControlRoot, Config: src.Config + ".none"}
+	if err := errors.Join(ForgetOpenCode(context.Background(), src, f.run), ForgetOpenCode(context.Background(), absent, f.run)); err != nil || len(f.edits) != 0 {
+		t.Fatalf("err %v, edits %v", err, f.edits)
+	}
+}

@@ -489,6 +489,13 @@ func (a *App) Remove(agent string) (SetupResult, error) {
 		}
 		return SetupResult{}, fmt.Errorf("%s is not set up by Agent Chime.", setupAgents[agent])
 	}
+	// The root is read before the removal, which may delete the install folder.
+	// OpenCode's cues are cleared first: the engine edits them only while the agent is set up.
+	root, _ := a.root(agent)
+	var forgetErr error
+	if agent == "opencode" && !act.Other {
+		forgetErr = a.forgetOpenCode()
+	}
 	note := ""
 	switch agent {
 	case "codex":
@@ -504,8 +511,29 @@ func (a *App) Remove(agent string) (SetupResult, error) {
 	if err != nil {
 		return SetupResult{}, err
 	}
-	if agent == "codex" {
-		return SetupResult{Message: "Agent Chime's hooks are removed from Codex."}, nil
+	// Shared with the original's Claude plugin when it wrote the record: leave them.
+	if !act.Other {
+		if agent != "opencode" {
+			forgetErr = settings.Forget(root, agent)
+		}
+		_, sessionsErr := a.store().ForgetProvider(agent)
+		forgetErr = errors.Join(forgetErr, sessionsErr)
 	}
-	return SetupResult{Message: "Agent Chime's setup is removed from " + setupAgents[agent] + "." + note}, nil
+	message := "Agent Chime's setup is removed from " + setupAgents[agent] + "." + note
+	if agent == "codex" {
+		message = "Agent Chime's hooks are removed from Codex."
+	}
+	if forgetErr != nil {
+		message += " Its sound choices could not be cleared: " + strings.TrimSuffix(plainError(forgetErr).Error(), ".") + "."
+	}
+	return SetupResult{Message: message}, nil
+}
+
+// forgetOpenCode clears OpenCode's managed cues. Without a managed OpenCode there is nothing to clear.
+func (a *App) forgetOpenCode() error {
+	o, err := a.observer("opencode")
+	if err != nil {
+		return nil
+	}
+	return settings.ForgetOpenCode(context.Background(), openCodeSource(o), openCodeEngine(o))
 }

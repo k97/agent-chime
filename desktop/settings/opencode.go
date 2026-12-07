@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"slices"
@@ -58,6 +59,18 @@ func SaveOpenCode(ctx context.Context, src OpenCodeSource, run Engine, revision 
 		return CueView{}, err
 	}
 	stdin, _ := json.Marshal(map[string]any{"set": set}) // a map of booleans always encodes
+	if err := editOpenCode(ctx, src, run, revision, stdin); err != nil {
+		return CueView{}, err
+	}
+	v, err = LoadOpenCode(ctx, src, run)
+	if err != nil { // the edit committed, so this is not a failed save
+		return CueView{}, openCodeError(src.Config, config.ConfigCommitUncertain)
+	}
+	return v, nil
+}
+
+// editOpenCode has the engine apply the edits in stdin to the file read at revision.
+func editOpenCode(ctx context.Context, src OpenCodeSource, run Engine, revision string, stdin []byte) error {
 	_, stderr, err := run(ctx, stdin, "config", "edit", "--target", "opencode", "--control-root", src.ControlRoot,
 		"--stdin", "--expect-revision", revision)
 	if err != nil {
@@ -68,13 +81,39 @@ func SaveOpenCode(ctx context.Context, src OpenCodeSource, run Engine, revision 
 			errors.As(err, &exit) && !exit.Exited() {
 			code = config.ConfigCommitUncertain
 		}
-		return CueView{}, openCodeError(src.Config, code)
+		return openCodeError(src.Config, code)
 	}
-	v, err = LoadOpenCode(ctx, src, run)
-	if err != nil { // the edit committed, so this is not a failed save
-		return CueView{}, openCodeError(src.Config, config.ConfigCommitUncertain)
+	return nil
+}
+
+// ForgetOpenCode returns the managed cues to the defaults by removing the
+// switches the app writes. It does nothing when the file is absent.
+func ForgetOpenCode(ctx context.Context, src OpenCodeSource, run Engine) error {
+	revision, code := inspectOpenCode(ctx, src, run)
+	data, err := readSmallFile(src.Config)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
 	}
-	return v, nil
+	if err != nil {
+		return readable(err)
+	}
+	if code != "" {
+		return openCodeError(src.Config, code)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(data, &doc); err != nil {
+		return openCodeError(src.Config, config.ConfigInvalid)
+	}
+	cues := []string{"/notifications/desktop/enabled", "/notifications/desktop/sound", "/notifications/desktop/systemSound"}
+	for _, status := range CueEvents("opencode") {
+		cues = append(cues, "/statuses/"+status+"/enabled", "/statuses/"+status+"/desktop/enabled")
+	}
+	remove := slices.DeleteFunc(leaves("", doc), func(pointer string) bool { return !slices.Contains(cues, pointer) })
+	if len(remove) == 0 {
+		return nil
+	}
+	stdin, _ := json.Marshal(map[string]any{"remove": remove})
+	return editOpenCode(ctx, src, run, revision, stdin)
 }
 
 // readOpenCode asks the engine for the revision before it reads the file, so a
