@@ -30,17 +30,17 @@ import (
 type App struct {
 	app         *application.App
 	mu          sync.Mutex
-	installs    []engine.Install              // nil until the first Installs call returns
-	updates     bool                          // set before the app runs: this build can update itself
-	usage       *usageCounter                 // set before the app runs, see usage.go
-	sessions    *sessionquiet.Store           // nil means the user's own, see store
-	controlRoot string                        // "" means installruntime.ControlRoot()
-	run         engine.Runner                 // nil means engine.ExecRunner; tests never run an engine
-	setupMu     sync.Mutex                    // one setup or remove at a time; never a.mu, which Installs takes
-	goos        string                        // "" means runtime.GOOS
-	exists      func(string) bool             // nil means an executable file; tests never find the real claude
-	confirm     func() bool                   // nil means ask in a dialog; tests never open one
-	start       func(string, ...string) error // nil means startDetached; tests never run the uninstaller
+	installs    []engine.Install                              // nil until the first Installs call returns
+	updates     bool                                          // set before the app runs: this build can update itself
+	usage       *usageCounter                                 // set before the app runs, see usage.go
+	sessions    *sessionquiet.Store                           // nil means the user's own, see store
+	controlRoot string                                        // "" means installruntime.ControlRoot()
+	run         engine.Runner                                 // nil means engine.ExecRunner; tests never run an engine
+	setupMu     sync.Mutex                                    // one setup or remove at a time; never a.mu, which Installs takes
+	goos        string                                        // "" means runtime.GOOS
+	exists      func(string) bool                             // nil means an executable file; tests never find the real claude
+	confirm     func() bool                                   // nil means ask in a dialog; tests never open one
+	start       func(note, name string, args ...string) error // nil means startDetached; tests never run the uninstaller
 }
 
 var errNoEngine = errors.New("no engine found: see Preferences")

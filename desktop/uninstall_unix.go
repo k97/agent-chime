@@ -10,8 +10,8 @@ import (
 )
 
 // startDetached runs the command in its own session, so it outlives the app,
-// with its output in <cache>/agent-chime/uninstall.log.
-func startDetached(name string, args ...string) error {
+// with note first (if any) and then its output in <cache>/agent-chime/uninstall.log.
+func startDetached(note, name string, args ...string) error {
 	dir, err := os.UserCacheDir()
 	if err != nil {
 		return err
@@ -25,6 +25,11 @@ func startDetached(name string, args ...string) error {
 		return err
 	}
 	defer log.Close()
+	if note != "" {
+		if _, err := log.WriteString(note + "\n"); err != nil {
+			return err
+		}
+	}
 	cmd := exec.Command(name, args...)
 	cmd.Stdout, cmd.Stderr = log, log
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}

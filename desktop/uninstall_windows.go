@@ -2,4 +2,6 @@ package main
 
 import "errors"
 
-func startDetached(string, ...string) error { return errors.New("This build has no uninstaller.") }
+func startDetached(string, string, ...string) error {
+	return errors.New("This build has no uninstaller.")
+}

@@ -1,12 +1,16 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
+	"time"
 )
 
 func fakeScript(t *testing.T) string {
@@ -49,7 +53,7 @@ func TestUninstallRemovesThenStarts(t *testing.T) {
 	var started [][]string
 	asked := 0
 	app.confirm = func() bool { asked++; return true }
-	app.start = func(name string, args ...string) error {
+	app.start = func(_, name string, args ...string) error {
 		started = append(started, append([]string{name}, args...))
 		return nil
 	}
@@ -82,7 +86,7 @@ func TestUninstallCancelAndOriginal(t *testing.T) {
 	app, _, _ := claudeApp(t, &calls)
 	script := fakeScript(t)
 	started := 0
-	app.start = func(string, ...string) error { started++; return nil }
+	app.start = func(string, string, ...string) error { started++; return nil }
 	app.confirm = func() bool { return false }
 	calls = nil
 	if err := app.Uninstall(); err != nil || started != 0 || len(calls) != 0 {
@@ -98,9 +102,53 @@ func TestUninstallCancelAndOriginal(t *testing.T) {
 		t.Fatal(err)
 	}
 	var args []string
-	app.start = func(_ string, a ...string) error { args = a; return nil }
+	app.start = func(_, _ string, a ...string) error { args = a; return nil }
 	app.confirm = func() bool { return true }
 	if err := app.Uninstall(); err != nil || !slices.Contains(args, "--original") || args[0] != script {
 		t.Fatalf("Uninstall = %v, args %q", err, args)
 	}
+}
+
+// A failed Remove does not stop the uninstaller; the errors go to the log first.
+func TestUninstallRemoveFailureStillStarts(t *testing.T) {
+	var calls [][]string
+	app, _, _ := claudeApp(t, &calls)
+	fakeScript(t)
+	if _, err := app.SetUp("claude"); err != nil {
+		t.Fatal(err)
+	}
+	run := app.run
+	app.run = func(ctx context.Context, bin string, env []string, args ...string) (string, error) {
+		if slices.Contains(args, "uninstall") {
+			return "", errors.New("plugin uninstall failed")
+		}
+		return run(ctx, bin, env, args...)
+	}
+	app.confirm = func() bool { return true }
+	var note string
+	started := 0
+	app.start = func(n, _ string, _ ...string) error { note = n; started++; return nil }
+	if err := app.Uninstall(); err != nil || started != 1 || !strings.HasPrefix(note, "Remove errors: ") {
+		t.Fatalf("Uninstall = %v, started %d, note %q", err, started, note)
+	}
+}
+
+func TestStartDetachedWritesNoteToLog(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("HOME", cache)
+	t.Setenv("XDG_CACHE_HOME", cache)
+	if err := startDetached("Remove errors: x", "/bin/echo", "hi"); err != nil {
+		t.Fatal(err)
+	}
+	dir, _ := os.UserCacheDir()
+	for i := 0; i < 50; i++ {
+		if b, _ := os.ReadFile(filepath.Join(dir, "agent-chime", "uninstall.log")); strings.Contains(string(b), "hi") {
+			if !strings.HasPrefix(string(b), "Remove errors: x\n") {
+				t.Fatalf("log %q", b)
+			}
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatal("no output in the log")
 }

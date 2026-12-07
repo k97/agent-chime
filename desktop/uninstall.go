@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 
 	"github.com/777genius/agent-notifications/internal/installruntime"
 )
@@ -40,14 +41,16 @@ func (a *App) confirmUninstall() bool {
 	if a.confirm != nil {
 		return a.confirm()
 	}
-	ok := false
+	// Show only queues the modal; the buttons answer later. Both send, so a closed dialog cannot hang this.
+	answer := make(chan bool, 2)
 	d := a.app.Dialog.Question().SetTitle("Uninstall Agent Chime?").
 		SetMessage("This removes Agent Chime from every agent, forgets its settings and moves the app to the Trash.")
-	d.AddButton("Uninstall").OnClick(func() { ok = true })
+	d.AddButton("Uninstall").OnClick(func() { answer <- true })
 	no := d.AddButton("Cancel")
+	no.OnClick(func() { answer <- false })
 	d.SetDefaultButton(no).SetCancelButton(no)
 	d.Show()
-	return ok
+	return <-answer
 }
 
 // Uninstall removes Agent Chime from every agent, then hands the rest to
@@ -68,9 +71,6 @@ func (a *App) Uninstall() error {
 			}
 		}
 	}
-	if len(errs) > 0 { // the app stays, so the user can read why and try again
-		return errors.Join(errs...)
-	}
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -88,7 +88,11 @@ func (a *App) Uninstall() error {
 	if start == nil {
 		start = startDetached
 	}
-	if err := start("/bin/bash", args...); err != nil {
+	note := ""
+	if len(errs) > 0 { // the app is about to quit: the log is where they can be read
+		note = "Remove errors: " + strings.ReplaceAll(errors.Join(errs...).Error(), "\n", "; ")
+	}
+	if err := start(note, "/bin/bash", args...); err != nil {
 		return err
 	}
 	if a.app != nil {
