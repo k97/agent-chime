@@ -15,6 +15,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/notifier"
 	"github.com/777genius/agent-notifications/internal/platform"
 	"github.com/777genius/agent-notifications/internal/sessionname"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/webhook"
 )
 
@@ -48,6 +49,11 @@ func joinMessageParts(body, actions string) string {
 	return body + " " + actions
 }
 
+// quietGate is what the session's quiet level withholds from this status.
+func (h *Handler) quietGate(sessionID string, status analyzer.Status) sessionquiet.Gate {
+	return sessionquiet.Decide(h.sessions.Level(string(h.product), sessionID), string(status))
+}
+
 // sendNotifications sends desktop and webhook notifications and reports whether
 // at least one user-visible channel was queued or delivered.
 //
@@ -68,6 +74,16 @@ func (h *Handler) sendNotifications(status analyzer.Status, body, actions, sessi
 		gitBranch = h.gitBranch(cwd)
 	}
 	folderName := filepath.Base(cwd)
+
+	// List the session for the app and chat. A store failure costs only the
+	// listing, never the alert.
+	listedName := folderName
+	if listedName == "." {
+		listedName = sessionName
+	}
+	if err := h.sessions.Seen(string(h.product), sessionID, sessionquiet.Info{Name: listedName, Branch: gitBranch}); err != nil {
+		logging.Debug("Session not recorded: %v", err)
+	}
 
 	joined := joinMessageParts(body, actions)
 
@@ -92,7 +108,11 @@ func (h *Handler) sendNotifications(status analyzer.Status, body, actions, sessi
 	// Send webhook notification first (async, check per-status enabled). Webhook
 	// delivery is independent of the desktop focus/delay handling below, so the
 	// notifyDelaySeconds grace period never holds it up.
-	if h.cfg.IsStatusWebhookEnabled(statusStr) {
+	if !h.cfg.IsStatusWebhookEnabled(statusStr) {
+		logging.Debug("Webhook notification disabled for status: %s", statusStr)
+	} else if h.quietGate(sessionID, status).NoWebhook {
+		logging.Debug("Webhook suppressed by session level: status=%s", statusStr)
+	} else {
 		h.webhookSvc.SendAsyncWithContext(webhook.SendContext{
 			Status:        status,
 			Message:       enhancedMessage,
@@ -109,8 +129,6 @@ func (h *Handler) sendNotifications(status analyzer.Status, body, actions, sessi
 		if onFirstDelivery != nil {
 			onFirstDelivery()
 		}
-	} else {
-		logging.Debug("Webhook notification disabled for status: %s", statusStr)
 	}
 
 	// Send desktop notification (check per-status enabled)
@@ -171,6 +189,9 @@ func (h *Handler) sendNotifications(status analyzer.Status, body, actions, sessi
 // docs/DO_NOT_DISTURB.md). Detection fails open the same way DND does.
 //
 // Webhook delivery is unaffected by any of these options.
+//
+// The session's quiet level is also read at delivery time, so a level chosen
+// during the delay applies. It can drop the banner or only its sound.
 func (h *Handler) sendDesktopNotification(status analyzer.Status, message, sessionID, cwd string, opts ...notifier.SendOption) bool {
 	delay := h.cfg.GetNotifyDelaySeconds()
 	if delay > maxNotifyDelaySeconds {
@@ -196,6 +217,11 @@ func (h *Handler) sendDesktopNotification(status analyzer.Status, message, sessi
 		logging.Debug("Desktop notification suppressed: host hook deadline reached")
 		return false
 	}
+	gate := h.quietGate(sessionID, status)
+	if gate.NoDesktop {
+		logging.Debug("Desktop notification suppressed by session level: status=%s", status)
+		return false
+	}
 
 	if h.cfg.ShouldNotifyOnlyWhenUnfocused() && isTerminalFocused(sessionID, cwd) {
 		logging.Debug("Desktop notification suppressed: terminal window has focus")
@@ -205,7 +231,10 @@ func (h *Handler) sendDesktopNotification(status analyzer.Status, message, sessi
 	// Do Not Disturb is evaluated at delivery time, after any notifyDelaySeconds
 	// wait, so toggling DND during the grace period is honoured.
 	sendOpts := append([]notifier.SendOption(nil), opts...)
-	muted := false
+	muted := gate.Silent
+	if muted {
+		sendOpts = append(sendOpts, notifier.WithoutSoundOrBell())
+	}
 	if mode := h.cfg.GetDoNotDisturbMode(); mode != config.DNDModeOff && isDoNotDisturb() {
 		if mode == config.DNDModeSuppress {
 			logging.Debug("Desktop notification suppressed: Do Not Disturb is active")
@@ -218,9 +247,9 @@ func (h *Handler) sendDesktopNotification(status analyzer.Status, message, sessi
 
 	// Display sleep is evaluated independently of Do Not Disturb: a machine can
 	// be in DND without its display being asleep, and vice versa. Skipped once
-	// DND has already muted the sound, the same cheapest-decisive-first order as
-	// the focus check above, so a notification never pays for a probe whose
-	// result cannot change the outcome.
+	// the session level or DND has already muted the sound, the same
+	// cheapest-decisive-first order as the focus check above, so a notification
+	// never pays for a probe whose result cannot change the outcome.
 	if !muted && h.cfg.ShouldRespectDisplaySleep() && isDisplayAsleep() {
 		logging.Debug("Desktop notification muted: display is asleep")
 		sendOpts = append(sendOpts, notifier.WithoutSound())
@@ -256,7 +285,7 @@ func (h *Handler) maybeEmitDesktopPermissionGuidance(err error) {
 		return
 	}
 
-	message := "[agent-notifications] macOS is blocking Agent Notifications. Open System Settings > Notifications > Agent Notifications and enable notifications. This can happen after older ad-hoc installs or stale notification permissions."
+	message := "[Agent Chime] macOS is blocking Agent Chime. Open System Settings > Notifications > Agent Chime and enable notifications. This can happen after older ad-hoc installs or stale notification permissions."
 	if _, err := fmt.Printf("{\"systemMessage\":%q}\n", message); err != nil {
 		logging.Warn("Failed to print notification permission guidance: %v", err)
 		return

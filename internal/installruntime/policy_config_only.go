@@ -9,8 +9,9 @@ import (
 )
 
 // A user-settings directory is not an installation. This exception observes
-// only the exact global config names; any managed or unknown entry keeps the
-// ordinary locked reader authoritative. It never reads policy or ledger bytes.
+// only the exact global config names and the private session-quiet store
+// directory; any managed or unknown entry keeps the ordinary locked reader
+// authoritative. It never reads policy or ledger bytes.
 func configOnlyControlRoot(root string) (bool, error) {
 	physical, err := PhysicalPath(root)
 	if err != nil {
@@ -76,27 +77,39 @@ func configOnlyCensus(root, identity string) (map[string]os.FileInfo, error) {
 	if actual != identity {
 		return nil, ErrPolicyConflict
 	}
-	// Only two entries are admissible. A third proves this is not config-only
+	// Only three entries are admissible. A fourth proves this is not config-only
 	// without allocating a census proportional to an arbitrary control tree.
-	entries, err := directory.ReadDir(3)
+	entries, err := directory.ReadDir(4)
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, err
 	}
-	if len(entries) == 0 || len(entries) > 2 {
+	if len(entries) == 0 || len(entries) > 3 {
 		return nil, nil
 	}
 	result := map[string]os.FileInfo{}
 	for _, entry := range entries {
-		if entry.Name() != "config.json" && entry.Name() != "config.json.lock" {
+		var info os.FileInfo
+		switch entry.Name() {
+		case "config.json", "config.json.lock":
+			info, err = configOnlyEntryInfo(directory, entry.Name())
+		case "sessions":
+			// The session-quiet store's own directory, admitted only under the
+			// same private-directory test the store relies on.
+			sessions := filepath.Join(root, "sessions")
+			if privateDirectory(sessions) != nil {
+				return nil, nil
+			}
+			info, err = os.Lstat(sessions)
+		default:
 			return nil, nil
 		}
-		info, err := configOnlyEntryInfo(directory, entry.Name())
 		if err != nil {
 			return nil, err
 		}
 		result[entry.Name()] = info
 	}
-	if result["config.json"] == nil {
+	// A config lock without config.json stays unknown, with or without sessions.
+	if result["config.json"] == nil && (len(result) != 1 || result["sessions"] == nil) {
 		return nil, nil
 	}
 	return result, nil

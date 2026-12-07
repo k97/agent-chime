@@ -26,7 +26,36 @@ volume/device playback or evidence of audible sound on every host.
 Webhooks still require separate consent and configured endpoints.
 **Guarded terminal-window Click-to-Focus** is an explicit opt-in for a verified **local Linux/X11** origin. The installed Gemini observer must have an active binding and a selected schema-2 `agents.gemini` profile with `clickToFocus: true` and `terminalClickConsentVersion: 1`; a global `clickToFocus: false` vetoes it. It activates only the originating terminal **window**, never an exact chat/pane. Missing permission, Wayland, remote/headless or macOS/Windows leave the alert informational. The shared strict X11 fixture and a separate [installed CLI test with a local provider](#automated-linux-desktop-e2e) cover this route; a genuine authenticated Gemini-to-click path is **not yet qualified**. [Details](CLICK_TO_FOCUS.md#guarded-local-cli-routing-qoder-gemini-cli-cursor-cli).
 
-Questions, errors, plans, reviews, session-limit alerts, MCP notification tools and the `agent-notifications` skill are not Gemini capabilities. Claude/Codex capabilities and OpenCode limits remain separate.
+Questions, errors, plans, reviews, session-limit alerts, the MCP `notify` tool and the `agent-notifications` skill are not Gemini capabilities. Claude/Codex capabilities and OpenCode limits remain separate.
+
+## Quieting a session from chat
+
+Chat quiet is opt-in: a new install has it only if setup was run with `--chat-quiet`. The public installer does not pass `--chat-quiet`.
+
+With chat quiet, you can ask Gemini in chat to make the current session quieter (Notify, Sound off, Quiet or Mute all). Gemini calls the `set_session_quiet` tool on the `agent-chime` MCP server. That server only answers "requested" and writes nothing. An `AfterTool` hook then reads the session ID Gemini gives hooks and stores the level, and tells Gemini whether it changed. A failed or refused call changes nothing.
+
+With chat quiet, setup adds two things to your Gemini user `settings.json`:
+
+- `mcpServers.agent-chime`: runs the installed Agent Notifications binary as `mcp-server --integration gemini`. It sets no `trust`, so Gemini keeps asking before each call.
+- A third owned hook, `agent-notifications-gemini-session-quiet`, on `AfterTool` with matcher `^mcp_agent-chime_set_session_quiet$`.
+
+Earlier setups named the entry `agent-notify` (matcher `^mcp_agent-notify_set_session_quiet$`). Running setup from a release after the rename moves an unchanged entry and the hook to `agent-chime`; until then chat quiet keeps working under the old name.
+
+Setup does not change `hooksConfig`, folder trust or security settings. When setup is adding chat quiet and an `mcpServers.agent-chime` entry that Agent Chime did not write already exists, setup stops and names the file; rename or remove that entry, then run setup again. If you changed the entry Agent Chime wrote, setup also stops, with or without `--chat-quiet`; restore or remove the entry, then run setup again. Removal deletes only what the receipt records; an entry you changed is left in place and removal says so.
+
+What running `setup-gemini update`, or `install` again, does to an existing install:
+
+| Your install today | Without `--chat-quiet` | With `--chat-quiet` |
+| --- | --- | --- |
+| Has chat quiet | Keeps it. If you deleted the `agent-chime` entry, setup adds it back. An unchanged `agent-notify` entry from an earlier setup is moved to `agent-chime`. | Same |
+| Has chat quiet, and you changed its `agent-chime` (or older `agent-notify`) entry | Setup stops and leaves your entry as it is. | Same |
+| Has no chat quiet, including installs made before chat quiet existed | Nothing is added. | Adds the entry and the hook. |
+
+`setup-gemini recover` does not add or remove chat quiet. To turn chat quiet off on an existing install, remove the install and set it up again without `--chat-quiet`.
+
+Quiet, from chat and from the app's Sessions page, is supported only with the default control root. With `--control-root` set elsewhere, the level is stored where the app does not look.
+
+This was built from Gemini CLI 0.62.0 source and docs only. Nothing has been run against a real Gemini CLI yet: the `AfterTool` input, the confirmation prompt, subagent session IDs, folder trust and other Gemini versions are unverified.
 
 ## Installation
 

@@ -17,6 +17,7 @@ import (
 // Opt in with authenticated release assets and the locally built candidate.
 // Child processes use a disposable HOME; no user registration is rewritten.
 func TestSharedCacheInstallerCLIOnMac(t *testing.T) {
+	requireNativeLaunchOptIn(t)
 	baseline, candidate, native, old := os.Getenv("TEST_AN_BASELINE"), os.Getenv("TEST_AN_CANDIDATE"), os.Getenv("TEST_AN_NATIVE"), os.Getenv("TEST_AN_OLD")
 	if runtime.GOOS != "darwin" || baseline == "" || candidate == "" || native == "" || old == "" {
 		t.Skip("requires explicit Mac release assets and candidate")

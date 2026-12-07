@@ -60,7 +60,7 @@ func (n *Notifier) sendWithBeeep(title, message, appIcon, sound string, opts sen
 	//   allowing multiple notifications to be displayed simultaneously.
 	originalAppName := beeep.AppName
 	if isNotifierWindows() {
-		beeep.AppName = "Claude Code Notifications"
+		beeep.AppName = "Agent Chime"
 	} else {
 		beeep.AppName = fmt.Sprintf("claude-notif-%d", time.Now().UnixNano())
 	}

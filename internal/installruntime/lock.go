@@ -31,6 +31,11 @@ func LockExisting(ctx context.Context, path string) (func(), error) {
 	return lock(ctx, path, false)
 }
 
+// LockSharedExisting is LockExisting in shared mode: holders exclude writers, not each other.
+func LockSharedExisting(ctx context.Context, path string) (func(), error) {
+	return lockMode(ctx, path, false, true)
+}
+
 func lock(ctx context.Context, path string, create bool) (func(), error) {
 	return lockMode(ctx, path, create, false)
 }
@@ -42,9 +47,12 @@ func lockMode(ctx context.Context, path string, create, shared bool) (func(), er
 		return nil, fmt.Errorf("installation lock requires a deadline")
 	}
 	if create {
-		if err := ensureDir(filepath.Dir(path), 0700); err != nil {
+		if err := ensureLockDirectory(ctx, filepath.Dir(path), 0700); err != nil {
 			return nil, err
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
 	}
 	f, err := openLock(path, create)
 	if err != nil {

@@ -221,7 +221,7 @@ func EnsureClaudeNotificationsApp() error {
     <key>CFBundleIdentifier</key>
     <string>com.claude.notifications</string>
     <key>CFBundleName</key>
-    <string>Agent Notifications</string>
+    <string>Agent Chime</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>

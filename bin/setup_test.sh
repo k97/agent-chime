@@ -327,11 +327,10 @@ def run_case(name, tag=None, commit=None, fail='', status=0, expected=None, pipe
                 raw + '/bootstrap.sh',
             ], name
         if presentation:
-            banner='TEST trusted banner: Boost your productivity'
-            assert result.stdout.count(banner) == int(result.returncode == 0), (name, result.stdout)
+            # The fake bootstrap still writes its banner; the loader must never show it.
+            assert 'TEST trusted banner' not in result.stdout, (name, result.stdout)
             if result.returncode == 0:
-                assert result.stdout.rstrip().endswith(banner), (name, result.stdout)
-                assert result.stdout.index('Delivery has not been verified.') < result.stdout.index(banner), name
+                assert 'Delivery has not been verified.' in result.stdout, (name, result.stdout)
         if message:
             assert message in result.stderr, (name, result.stderr)
         assert not list((case / 'tmp space').iterdir()), name + ': leaked staging directory'
@@ -486,7 +485,7 @@ run_case('old bootstrap rejects explicit activity', args=['--product','codex','-
 for activity in [['--activity', 'expanded'], ['--activity=off','--activity-limit=16'], ['--activity-limit','1']]:
     run_case('presentation forwarding '+repr(activity), args=['--product','codex']+activity, expected=0, presentation=True)
 run_case('presentation failure omits banner', args=['--product','codex'], status=17, expected=17, presentation=True)
-run_case('presentation one aggregate banner', args=['--products','claude,codex,opencode','--desktop'], calls=[['--products','claude,codex,opencode','--desktop']], expected=0, presentation=True)
+run_case('presentation summary without banner', args=['--products','claude,codex,opencode','--desktop'], calls=[['--products','claude,codex,opencode','--desktop']], expected=0, presentation=True)
 run_case('pinned release and exact argv', expected=0)
 run_case('piped one-line entry point', expected=0, piped=True)
 run_case('documented one-line command', expected=0, documented=True)
@@ -756,10 +755,15 @@ trap() {
             os.close(slave)
             data = bytearray(); deadline = time.monotonic() + 8; sent_cancel = False
             def read_progress():
-                if select.select([master], [], [], 0.02)[0]:
-                    try: data.extend(os.read(master, 65536))
-                    except OSError as exc:
-                        if exc.errno != errno.EIO: raise
+                if not select.select([master], [], [], 0.02)[0]:
+                    return True
+                try:
+                    chunk = os.read(master, 65536)
+                except OSError as exc:
+                    if exc.errno != errno.EIO: raise
+                    return False
+                data.extend(chunk)
+                return bool(chunk)
             while proc.poll() is None:
                 read_progress()
                 if (cancelled and not sent_cancel and b'Downloading pinned bootstrap' in data
@@ -768,7 +772,11 @@ trap() {
                 assert time.monotonic() < deadline, (name, 'loader or renderer failed to stop', data)
                 time.sleep(0.01)
             output = proc.communicate(timeout=1)[0]
-            read_progress(); os.close(master)
+            # A terminated child can leave multiple unread PTY chunks. Drain
+            # to EOF (or Linux EIO), within the original lifecycle deadline.
+            while read_progress():
+                assert time.monotonic() < deadline, (name, 'stderr PTY failed to close', data)
+            os.close(master)
             assert b'\x1b' not in output, (name, 'loader animation leaked to stdout', output)
             assert b'\x1b[2K' in data, (name, 'loader had no live activity', data)
             assert not list((case/'tmp space').iterdir()), (name, 'loader leaked staged data')

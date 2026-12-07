@@ -55,6 +55,13 @@ service or Windows toasts. Linux needs an available desktop session/D-Bus servic
   banners were not proved for that release. Historical desktop observations do
   not extend that scope.
 
+**OpenCode 2 status:** version 2.4.4 passed the upstream project's delivery run
+for webhook on five platforms (macOS arm64/amd64, Linux arm64/amd64 and Windows
+amd64; upstream project run 47083785328, 3 December 2026). The run used the
+upstream project's build and the OpenCode GitHub release asset, not the npm
+package, and did not check a desktop banner. It has not been repeated on this
+fork.
+
 **Windows V1 limitation:** stock OpenCode V1 events do not always allow the
 original event age to be verified independently. A delayed completion can notify
 once, and the same completion can notify again after its 24-hour deduplication
@@ -369,6 +376,41 @@ If interruption leaves a transaction journal, run `setup-opencode recover`,
 then repeat the intended action. Recovery does not create channel consent.
 Foreign, symlinked or edited plugin files are preserved and cause setup to stop;
 resolve the reported ownership conflict explicitly rather than deleting blindly.
+
+## Quiet a session from chat
+
+On OpenCode **1.18.33 only**, the plugin gives the chat a `set_session_quiet` tool
+with one argument, `level`: `notify`, `sound_off`, `quiet` or `mute_all`. Ask in
+the chat, for example "Keep quiet for this session." OpenCode then asks you
+before anything changes. The level is stored only if OpenCode raised that
+permission prompt for this exact tool call and the prompt was approved. If you
+reject it, nothing changes. Any other OpenCode version, V2 included, has no
+quiet tool. A subagent (child) session cannot be quieted, and nothing is asked.
+
+To make OpenCode ask, the plugin adds the permission rule
+`"agent_chime_quiet": "ask"` while OpenCode loads its settings. It goes first,
+so your own permission rules still win, and the plugin never writes it to your
+config file. If one of your rules allows it (`"agent_chime_quiet": "allow"`,
+`"*": "allow"` or `"permission": "allow"`), OpenCode does not ask, and the tool
+changes nothing. If a rule denies `agent_chime_quiet`, the tool call fails, and
+nothing changes. A `"*": "deny"` rule hides the tool instead. Answering "always"
+does not stick: the next call asks again.
+
+Limits:
+
+- If you have chosen an OpenCode auto mode that answers permission prompts by
+  itself (`opencode run --auto`, the terminal UI's auto mode, or the desktop
+  app's auto-accept), the prompt is answered without you and the level is set.
+  The plugin cannot tell an automatic answer from yours. This comes from
+  reading OpenCode's source; no auto mode was run.
+- This tool itself has not been run against OpenCode. A test plugin with an
+  earlier form of the same ask-and-observe logic (its record did not include the
+  level) was checked through OpenCode 1.18.33's server API with a local model.
+  Its tool took no arguments and wrote a stand-in file. The permission request
+  was raised, and the file changed only after approval. The `level` argument,
+  the child-session check, the `opencode-quiet` command and the real session
+  store were not part of that run. Nobody has yet looked at the dialog in the
+  terminal UI or the desktop app.
 
 ## Privacy, duplicate notifications and limits
 

@@ -38,8 +38,12 @@ Pass `--skip-agent-notify` for hooks only. Existing foreign hook definitions and
 and every run saves a uniquely named backup of the previous file next to it.
 
 Then start Codex, run `/hooks`, review the entries and trust them. Open a new session so MCP
-can start. The manual compatibility path may list `agent_notifications`; the portable public
-installer uses `agent-notify`.
+can start. Setup run from an Agent Chime build names the MCP server `agent-chime`. The installer
+downloads the original project's releases, which are built before the rename, so its plugin keeps
+`agent-notifications` (or `agent-notify`), even in newer releases of those. `setup-codex` and
+`setup-notifications configure` move only an `agent-notifications` or `agent_notifications` entry
+that an earlier run of theirs wrote and that is unedited; they do not rename the key inside the
+installer's plugin.
 
 Useful flags: `--dry-run` shows what would change, `--print` outputs the JSON so you can merge it
 yourself, `--codex-home` and `--plugin-root` override the paths, and `--skip-agent-notify`

@@ -4,7 +4,7 @@ import os.log
 
 // Both current and legacy notification delegates share this single process owner.
 enum ProcessCallbackLifecycle {
-    private static let callbackLog = OSLog(subsystem: "com.777genius.agent-notifications",
+    private static let callbackLog = OSLog(subsystem: "io.github.k97.agent-chime.notifier",
                                            category: "notification-callback")
     static let shared: CallbackLifecycle = CallbackLifecycle(schedule: { delay, work in
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)

@@ -1,14 +1,15 @@
 {
     "name": "claude-notifications-go",
-    "displayName": "Agent Notifications",
-    "version": "1.51.5",
-    "description": "Agent Notifications for Claude and Codex CLI (Go implementation)",
+    "displayName": "Agent Chime",
+    "version": "2.0.0",
+    "description": "Agent Chime: desktop notifications for Claude and Codex CLI (Go implementation)",
     "author": {
-        "name": "777genius",
-        "email": "iliyazelenkog@gmail.com"
+        "name": "Agent Chime",
+        "url": "https://github.com/k97/agent-chime"
     },
     "license": "GPL-3.0",
-    "repository": "https://github.com/777genius/agent-notifications",
+    "homepage": "https://github.com/k97/agent-chime",
+    "repository": "https://github.com/k97/agent-chime",
     "metadata": {
         "renamePolicy": "Legacy Claude identity. Do not rename; see docs/CLAUDE_PLUGIN_IDENTITY.md."
     },

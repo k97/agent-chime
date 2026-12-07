@@ -4,7 +4,7 @@
 set -e
 
 echo "=========================================="
-echo " Agent Notifications Plugin - Setup"
+echo " Agent Chime Plugin - Setup"
 echo "=========================================="
 echo ""
 
@@ -39,10 +39,10 @@ echo ""
 echo "Run these commands inside Claude:"
 echo ""
 echo "1. Add marketplace:"
-echo "   /plugin marketplace add 777genius/agent-notifications"
+echo "   /plugin marketplace add k97/agent-chime#claude-marketplace"
 echo ""
 echo "2. Install plugin:"
-echo "   /plugin install claude-notifications-go@claude-notifications-go"
+echo "   /plugin install claude-notifications-go@agent-chime"
 echo ""
 echo "3. Restart Claude for hooks to take effect"
 echo ""

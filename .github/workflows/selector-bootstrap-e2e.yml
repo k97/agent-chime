@@ -39,6 +39,8 @@ jobs:
     name: Selector on ${{ matrix.os }}
     runs-on: ${{ github.event_name == 'workflow_dispatch' && inputs.use_github_runner && matrix.os || github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && matrix.os || matrix.os == 'macos-15' && (vars.CI_MACOS_15_RUNNER || 'macos-15') || matrix.os == 'macos-26' && (vars.CI_MACOS_26_RUNNER || 'macos-26') || matrix.os }}
     timeout-minutes: 15
+    env:
+      AGENT_CHIME_NATIVE_LAUNCH_TESTS: '1'
     strategy:
       fail-fast: false
       matrix:

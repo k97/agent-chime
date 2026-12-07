@@ -1,0 +1,62 @@
+// The switches-only screen of an agent that plays just the system's default sound.
+// No imports, so node can run checks/cues.check.ts; esc therefore repeats the one in sounds.ts.
+
+export type CueView = {Agent: string; Path: string; Revision: string; DesktopEnabled: boolean; SystemSound: boolean;
+    DesktopOverridden: boolean; SoundOverridden: boolean; ReadOnly: string;
+    Events: {Status: string; Enabled: boolean; Overridden: boolean}[] | null};
+export type Seen = {Agent: string; State: string; Reason: string; SharedFile: boolean};
+
+const agents: Record<string, [name: string, guide: string]> = {
+    opencode: ["OpenCode", "opencode-notifications.md"],
+    cursor: ["Cursor CLI", "cursor-notifications.md"],
+    gemini: ["Gemini CLI", "gemini-notifications.md"],
+};
+const docs = "https://github.com/k97/agent-chime/blob/HEAD/docs/"; // opened in the browser by cues.ts
+const events: Record<string, string> = {task_complete: "Task complete", question: "Question", permission_request: "Permission request",
+    opencode_error: "Error", agent_stopping: "Agent stopped"};
+
+const esc = (s: string) => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]!);
+const notice = (html: string) => `<p class="notice"><span>${html}</span></p>`;
+
+/** The screen below the heading. Without a managed agent and its settings it has no controls. */
+export function cueHTML(view: CueView | null, seen: Seen): string {
+    const [name, guide] = agents[seen.Agent] ?? [esc(seen.Agent), ""];
+    const intro = `<div class="intro"><p class="subtle">${name} plays only your system's default sound. Sound files, volume and titles can't be changed for it.</p>`
+        + (seen.Agent === "cursor" ? `<p class="subtle">Checked with Cursor CLI before the Grok Build rename; newer releases are not yet verified.</p>` : "") + `</div>`;
+    const link = guide ? `<button class="linkbtn" data-url="${docs}${guide}">${name} setup guide</button>` : `${name} setup guide`;
+    if (seen.State !== "managed") return intro + notice(`${esc(seen.Reason)} See the ${link}.`);
+    if (!view || view.Agent !== seen.Agent) return intro + `<p class="subtle" role="status">Loading settings…</p>`;
+
+    const off = view.ReadOnly ? "disabled" : "";
+    const toggle = (checked: boolean, act: string, id: string) =>
+        `<input type="checkbox" switch class="toggle" ${checked ? "checked" : ""} ${off} data-act="${act}" id="${id}">`;
+    // "Only <agent> · Use default" under a control this agent overrides; attrs say what to inherit.
+    const only = (over: boolean, attrs: string) =>
+        over ? `<span class="note">Only ${name} · <button class="linkbtn" ${attrs} ${off}>Use default</button></span>` : "";
+    const master = (label: string, act: string, checked: boolean, over: boolean, field: string) =>
+        `<div class="mc"><span class="ctl"><label for="${act}">${label}</label>${only(over, `data-act="cue-inherit" data-field="${field}"`)}</span>${toggle(checked, act, act)}</div>`;
+    // data-key sits on the row, where main.ts looks for it to put focus back after a render.
+    const rows = (view.Events ?? []).map(e => {
+        const status = esc(e.Status), id = `cue-${status}`;
+        return `<li class="frow ${e.Enabled && view.DesktopEnabled ? "" : "off-row"}" data-key="${status}">
+            <span><label class="name" for="${id}">${events[e.Status] ?? status}</label>${only(e.Overridden, `data-act="cue-default"`)}</span>${toggle(e.Enabled, "cue-event", id)}</li>`;
+    }).join("");
+    return intro + (view.ReadOnly ? notice(esc(view.ReadOnly)) : "")
+        + `<div class="master">${master("Notifications", "cue-notify", view.DesktopEnabled, view.DesktopOverridden, "enabled")}
+          ${master("System sound", "cue-sound", view.SystemSound, view.SoundOverridden, "sound")}</div>
+          <h2>Events</h2><div class="group"><ul class="rows">${rows}</ul></div>`;
+}
+
+/** What the All tab says about agents whose switches it does not hold. */
+export function allNotes(observers: Seen[]): string[] {
+    return observers.flatMap(o => {
+        if (o.Agent === "opencode") return ["OpenCode keeps its own settings file, so changes here don't reach it."];
+        if (o.Agent === "pi") return [o.SharedFile ? "Pi follows these settings unless its own tab overrides them."
+            : "Pi uses another settings file, so changes here don't reach it."];
+        if (o.Agent === "gemini") return ["Gemini CLI follows these switches unless its own tab overrides them. It ignores sound files, volume and titles."];
+        if (o.Agent === "qoder") return ["Qoder plays only the five built-in sounds, so a sound pack chosen here stays silent in Qoder."];
+        if (o.Agent !== "cursor") return [];
+        return [o.SharedFile ? "Cursor CLI follows these switches unless its own tab overrides them. It ignores sound files, volume and titles."
+            : "Cursor CLI uses another settings file, so changes here don't reach it."];
+    });
+}

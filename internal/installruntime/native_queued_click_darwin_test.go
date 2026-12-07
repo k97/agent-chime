@@ -14,6 +14,7 @@ import (
 // and AGENT_NOTIFY_QUEUED_CLICK_ATTEMPT is a unique UUID. Default CI skips.
 // Do not point at a real user project or the production bundle ID.
 func TestNativeQueuedClickAfterGenerationUpdateHarness(t *testing.T) {
+	requireNativeLaunchOptIn(t)
 	if os.Getenv("AGENT_NOTIFY_QUEUED_CLICK") != "1" {
 		t.Skip("queued Notification Center click is a manual gate; installer identity is TestNativeExactHeadGenerationsPreserveCallbackIdentity")
 	}

@@ -10,6 +10,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/agentnotify/mcp"
 	"github.com/777genius/agent-notifications/internal/agentnotify/origin"
 	"github.com/777genius/agent-notifications/internal/notification"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 )
 
 // Client opens one authenticated connection per call. Dial must authenticate the
@@ -17,6 +18,8 @@ import (
 // Dial may bootstrap/reconnect, but must never send or replay an RPC request.
 type Client struct {
 	Dial func(context.Context) (net.Conn, error)
+	// Quiet is the binding's session store; a nil store reads every session as Notify.
+	Quiet *sessionquiet.Store
 }
 
 var _ mcp.Backend = Client{}
@@ -26,6 +29,7 @@ func (c Client) Notify(ctx context.Context, p agentnotify.Payload, o origin.Cont
 	if len(p.Title)+len(p.Body)+len(p.Category)+len(p.Navigation) > 16<<10 || (p.RequestID != nil && len(*p.RequestID) > 256) || !boundedOrigin(o) || len(deadline.BootID) > 256 {
 		return rejected("invalid_arguments")
 	}
+	o = c.wireOrigin(o)
 	frame, err := marshalFrame(request{Version: 1, Method: "notify", Origin: &o, Payload: &p, Deadline: &deadline})
 	if err != nil {
 		return rejected("invalid_arguments")
@@ -57,6 +61,7 @@ func (c Client) Status(ctx context.Context, o origin.Context) (mcp.Status, error
 	if !boundedOrigin(o) {
 		return mcp.Status{}, errors.New("shared_status_unavailable")
 	}
+	o.QuietSessionID = "" // status never reads it, and an older daemon rejects it
 	frame, err := marshalFrame(request{Version: 1, Method: "status", Origin: &o})
 	if err != nil {
 		return mcp.Status{}, errors.New("shared_status_unavailable")
@@ -68,8 +73,19 @@ func (c Client) Status(ctx context.Context, o origin.Context) (mcp.Status, error
 	return *r.Status, nil
 }
 
+// wireOrigin drops the quiet ID of a session that is not quieted: an older
+// daemon rejects the field, so those calls keep the form it accepts.
+// shortcut: a quieted session behind an older daemon still fails; add a version
+// handshake when that skew has to work.
+func (c Client) wireOrigin(o origin.Context) origin.Context {
+	if c.Quiet.Level(o.Provider, o.QuietSessionID) == sessionquiet.Notify {
+		o.QuietSessionID = ""
+	}
+	return o
+}
+
 func boundedOrigin(o origin.Context) bool {
-	for _, value := range []string{o.Provider, o.Namespace, o.SessionID, o.AnonymousCaller, o.CallID, string(o.Provenance), string(o.Locality), string(o.Interface)} {
+	for _, value := range []string{o.Provider, o.Namespace, o.SessionID, o.AnonymousCaller, o.CallID, o.QuietSessionID, string(o.Provenance), string(o.Locality), string(o.Interface)} {
 		if len(value) > 256 {
 			return false
 		}

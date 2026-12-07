@@ -1,0 +1,91 @@
+# Agent Chime changelog
+
+All notable changes to the Agent Chime desktop app are documented in this file.
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and the app follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG.md).
+
+## [Unreleased]
+
+### Fixed
+
+- The app icon shows in the current macOS style again, not as an older icon
+  inside a grey border.
+- Without an installed engine, Sounds no longer marks every included sound as
+  "File missing"; it shows the sound's name under "Needs the engine". A missing
+  file of your own is still flagged.
+- With only OpenCode, Cursor CLI, Pi or Qoder set up, the sidebar no longer says
+  "Engine: ready"; it warns and names what is set up, such as "Engine: OpenCode only".
+- Codex installed as a native Codex plugin is no longer shown as "Not installed".
+  Its sounds can be edited and are listed. While the plugin is installed without
+  its engine, the app says it may not notify you, and Play and Send test stay off.
+- The note on the OpenCode and Cursor CLI tabs of Sounds no longer touches the
+  switches below it.
+
+## [0.1.0-alpha.2] - 2026-12-05
+
+Second alpha. The app itself is unchanged from `0.1.0-alpha.1`; this release adds
+a disk image and is the first that `0.1.0-alpha.1` can update to.
+
+**This download is the settings app only.** It contains no notification engine and
+no macOS notifier helper, so an engine must already be installed for your coding
+agent. With the original project's engine you can edit Claude Code and Codex
+settings and play sounds. Other features, including Send test, per-session quiet
+and the newer agent screens, depend on engine changes in this repository, which
+this release does not ship.
+
+### Added
+
+- A signed and notarized disk image: open it and drag **agent-chime** to
+  Applications.
+
+### Known limitations
+
+- In-app updating from `0.1.0-alpha.1` has not been confirmed yet.
+- macOS 12 is the declared minimum; older systems than the development Mac have
+  not been tried.
+- Quieting a session from chat has not been tried with real agents.
+- There is no Windows or Linux download.
+
+## [0.1.0-alpha.1] - 2026-12-05
+
+First alpha of the desktop settings app, for macOS on Apple silicon and Intel.
+The declared minimum is macOS 12; older systems than the development Mac have not
+been tried. Expect rough edges.
+
+**This download is the settings app only.** It contains no notification engine and
+no macOS notifier helper, so an engine must already be installed for your coding
+agent. With the original project's engine you can edit Claude Code and Codex
+settings and play sounds. Other features, including Send test, per-session quiet
+and the newer agent screens, depend on engine changes in this repository, which
+this release does not ship.
+
+### Added
+
+- Settings for each notification event, with separate overrides for Claude Code
+  and Codex: notifications and sounds on or off, volume and titles.
+- A sound chooser with preview for each event.
+- Screens for OpenCode, Cursor CLI, Pi and Qoder setups.
+- Sessions page: set how loud each session is and the default level, and see the
+  MCP server's connection details and tools.
+- Preferences page showing the state of each engine install.
+- About page with diagnostics and **Check for updates**.
+- Send a test notification (needs an engine from this repository and the notifier
+  helper).
+
+### Known limitations
+
+- In-app updating has not been tried end to end; the next alpha is its first test.
+- Quieting a session from chat has not been tried with real agents.
+- There is no Windows or Linux download.
+
+To install, unzip the download and move **agent-chime** to Applications.
+
+Agent Chime is built on
+[agent-notifications](https://github.com/777genius/agent-notifications) by
+777genius and is licensed under GPL-3.0-or-later. Icons: Solar by 480 Design,
+CC BY 4.0.
+
+[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.2...HEAD
+[0.1.0-alpha.2]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.1...chime-v0.1.0-alpha.2
+[0.1.0-alpha.1]: https://github.com/k97/agent-chime/compare/8bd295d5...chime-v0.1.0-alpha.1

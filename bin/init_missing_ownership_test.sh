@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Run the real /init Bash block with an inert installer and offline curl.
+# Run the real /init Bash block with an inert bundled installer.
+# curl and wget stubs fail the test if init tries to download.
 # No network, user profile, desktop notification, or MCP registration.
 source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/test-env.sh"
 test_env_enter "$0" "$@"
@@ -11,17 +12,6 @@ trap 'rm -rf "$sandbox"' EXIT
 sed -n '/^SKIP_AGENT_NOTIFY=false$/,/^\x60\x60\x60$/p' "$root/commands/init.md" | sed '$d' > "$sandbox/init.sh"
 grep -q '^SKIP_AGENT_NOTIFY=false$' "$sandbox/init.sh"
 
-mkdir -p "$sandbox/mock"
-cat > "$sandbox/mock/curl" <<'CURL'
-#!/bin/bash
-set -eu
-out=""
-while [ "$#" -gt 0 ]; do
-  if [ "$1" = -o ]; then out=$2; shift 2; else shift; fi
-done
-[ -n "$out" ] || exit 96
-cp "$INIT_STUB" "$out"
-CURL
 cat > "$sandbox/mock-installer" <<'INSTALL'
 #!/bin/bash
 : > "$INIT_ARGS_LOG"
@@ -32,14 +22,20 @@ if [ "$INIT_CASE" = "creates" ]; then
 fi
 exit 0
 INSTALL
-chmod +x "$sandbox/mock/curl" "$sandbox/mock-installer"
+chmod +x "$sandbox/mock-installer"
+mkdir -p "$sandbox/mock"
+for tool in curl wget; do
+  printf '#!/bin/bash\necho "%s $*" >> "%s"\nexit 97\n' "$tool" "$sandbox/downloads" > "$sandbox/mock/$tool"
+  chmod +x "$sandbox/mock/$tool"
+done
 
 for scenario in missing present creates malformed symlink relative; do
   dir="$sandbox/$scenario"
   mkdir -p "$dir/plugin/bin" "$dir/config" "$dir/home"
+  cp "$sandbox/mock-installer" "$dir/plugin/bin/install.sh"
   export CLAUDE_PLUGIN_ROOT="$dir/plugin"
   export XDG_CONFIG_HOME="$dir/config" HOME="$dir/home" INIT_CASE="$scenario"
-  export INIT_STUB="$sandbox/mock-installer" INIT_ARGS_LOG="$dir/args"
+  export INIT_ARGS_LOG="$dir/args"
   [ "$scenario" != relative ] || export XDG_CONFIG_HOME=relative-config
   cat > "$dir/plugin/bin/claude-notifications" <<'RUNTIME'
 #!/bin/bash
@@ -62,6 +58,7 @@ RUNTIME
   fi
   result=0
   PATH="$sandbox/mock:$PATH" bash "$sandbox/init.sh" > "$dir/log" 2>&1 || result=$?
+  [ ! -e "$sandbox/downloads" ] || { echo "$scenario: init tried to download" >&2; cat "$sandbox/downloads" >&2; exit 1; }
   case "$scenario" in
     missing)
       [ "$result" -ne 0 ] || { echo 'missing ledger reported init success' >&2; exit 1; }

@@ -16,6 +16,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/notification"
 	"github.com/777genius/agent-notifications/internal/notifier"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/webhook"
 )
 
@@ -68,6 +69,9 @@ func (p geminiLeasedDesktop) Deliver(ctx context.Context, req notification.Reque
 }
 
 func runGeminiEvent(args []string, input io.ReadCloser, output io.Writer) (code int) {
+	if a, ok := parseGeminiEventArgs(args); ok && a.Event == "AfterTool" {
+		return runGeminiQuiet(a, input, output)
+	}
 	// Admission precedes stdin. Even boot-clock failures and admission panics have
 	// the exact neutral response, without global error logging initialization.
 	admitted := false
@@ -140,8 +144,9 @@ func runGeminiEvent(args []string, input io.ReadCloser, output io.Writer) (code 
 		binding := gate.binding()
 		origin := notifier.CaptureLocalTerminal(ctx, cfg, config.AgentGemini, a.ControlRoot, binding.InstallationID, binding.Generation)
 		consumer := geminievent.Consumer{Gate: gate, Binding: binding, Config: cfg, Clock: clock,
-			Cache:   &geminievent.RecentCache{Root: filepath.Join(a.ControlRoot, "gemini-observations"), Clock: clock},
-			Desktop: newGeminiDesktopPort(gate), TerminalClick: origin}
+			Sessions: sessionquiet.New(a.ControlRoot),
+			Cache:    &geminievent.RecentCache{Root: filepath.Join(a.ControlRoot, "gemini-observations"), Clock: clock},
+			Desktop:  newGeminiDesktopPort(gate), TerminalClick: origin}
 		consumer.SendWebhook = func(ctx context.Context, cfg *config.Config, message webhook.SendContext) error {
 			release, err := gate.acquire(ctx, geminievent.WebhookChannel)
 			if err != nil {

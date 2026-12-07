@@ -1,0 +1,48 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh '/ABSOLUTE/PATH/TO/capture.sh' '/ABSOLUTE/PATH/TO/captures' grok-stop",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh '/ABSOLUTE/PATH/TO/capture.sh' '/ABSOLUTE/PATH/TO/captures' grok-stop-failure",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "StopCancelled": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh '/ABSOLUTE/PATH/TO/capture.sh' '/ABSOLUTE/PATH/TO/captures' grok-stop-cancelled",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh '/ABSOLUTE/PATH/TO/capture.sh' '/ABSOLUTE/PATH/TO/captures' grok-notification",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

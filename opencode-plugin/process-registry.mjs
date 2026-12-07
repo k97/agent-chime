@@ -98,21 +98,24 @@ export function createProcessRegistry(configuration) {
   };
 
   function handoff(kind, options) {
-    if (!closedObject(options, kind !== 'event' ? ['signal', 'isCurrent', 'deadline'] : ['frame', 'prepare', 'signal', 'isCurrent', 'deadline']))
+    if (!closedObject(options, kind === 'event' ? ['frame', 'prepare', 'signal', 'isCurrent', 'deadline']
+      : kind === 'quiet' ? ['sessionID', 'level', 'signal', 'isCurrent', 'deadline'] : ['signal', 'isCurrent', 'deadline']))
       return Promise.resolve(result('invalid_request'));
-    const { frame, prepare, signal, isCurrent, deadline } = options;
+    const { frame, prepare, sessionID, level, signal, isCurrent, deadline } = options;
     const weight = kind === 'profile' ? 2 : 1;
     if (typeof isCurrent !== 'function' || (signal !== undefined && !(signal instanceof AbortSignal))
       || (deadline !== undefined && !Number.isFinite(deadline))
       || (kind === 'event' && !(prepare === undefined && Buffer.isBuffer(frame) && frame.length <= 4096 ||
         frame === undefined && typeof prepare === 'function'))
-      || (kind === 'profile' && (origin === undefined || !absoluteNativePath(publicExecPath) || profileInput.length > 4096)))
+      || (kind === 'profile' && (origin === undefined || !absoluteNativePath(publicExecPath) || profileInput.length > 4096))
+      || (kind === 'quiet' && (origin === undefined || typeof sessionID !== 'string' || typeof level !== 'string')))
       return Promise.resolve(result('invalid_request'));
     if (!current(signal, isCurrent)) return Promise.resolve(result('invalidated'));
     if (disposed || disabled) return Promise.resolve(result('registry_unavailable'));
     if (status().occupied + weight > 4) return Promise.resolve(result('capacity_suppressed'));
     if (deadline !== undefined && deadline <= performance.now()) return Promise.resolve(result('deadline'));
-    let body = kind === 'profile' ? Buffer.from(profileInput) : kind === 'event' && frame ? Buffer.from(frame) : undefined;
+    let body = kind === 'profile' ? Buffer.from(profileInput) : kind === 'event' && frame ? Buffer.from(frame)
+      : kind === 'quiet' ? Buffer.from(JSON.stringify({ protocol: 1, origin, sessionID, level })) : undefined;
     // Recheck at acquisition/spawn, after all synchronous input preparation.
     if (!current(signal, isCurrent)) return Promise.resolve(result('invalidated'));
     if (disposed || disabled) return Promise.resolve(result('registry_unavailable'));
@@ -156,9 +159,10 @@ export function createProcessRegistry(configuration) {
         afterSpawn = prepare?.();
         if (prepare && typeof afterSpawn !== 'function' || entry.controller.signal.aborted || signal?.aborted || disposed || disabled)
           throw new TypeError('invalid_preparation');
-        child = spawn(executable, [kind === 'clock' ? 'opencode-clock' : kind === 'profile' ? 'opencode-runtime-profile' : 'opencode-event', '--protocol', '1'], {
+        child = spawn(executable, [{ clock: 'opencode-clock', profile: 'opencode-runtime-profile', event: 'opencode-event', quiet: 'opencode-quiet' }[kind], '--protocol', '1'], {
           shell: false, windowsHide: true, cwd: privateCwd,
-          stdio: ['pipe', 'pipe', 'pipe'], env: kind === 'clock' ? clockEnv : kind === 'profile' ? profileEnv : eventEnv,
+          // quiet needs the owned descriptor for its owner checks, but no delivery settings.
+          stdio: ['pipe', 'pipe', 'pipe'], env: kind === 'clock' ? clockEnv : kind === 'event' ? eventEnv : profileEnv,
         });
       } catch {
         // A synchronous throw returned no handle. Only this path releases without close.
@@ -253,5 +257,5 @@ export function createProcessRegistry(configuration) {
     return drain();
   }
   return Object.freeze({ profile: (options) => handoff('profile', options), clock: (options) => handoff('clock', options), event: (options) => handoff('event', options),
-    status, drain, cancel, dispose });
+    quiet: (options) => handoff('quiet', options), status, drain, cancel, dispose });
 }

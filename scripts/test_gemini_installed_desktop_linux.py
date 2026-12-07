@@ -287,7 +287,7 @@ class RunFailureTests(unittest.TestCase):
             snapshot = {"settings_sha256": "TEST-settings",
                         "ledger": {"Consumers": {D.G5.CONSUMER: {"Commands": [str(paths["candidate"])]}}}}
             settings = {"hooks": {event: [{"hooks": [{"name": name}]}]
-                                   for event, name in D.G5.OWN.items()}}
+                                   for event, name in D.G5.OWNED_HOOKS.items()}}
             patches = (
                 patch.object(D, "source_identity", return_value={}),
                 patch.object(D.G0, "cli_identity", return_value={"version": "0.62.0"}),
@@ -455,7 +455,7 @@ class NativeNotifyTests(unittest.TestCase):
         return obj
 
     def arguments(self, strict=True):
-        return ["claude-notifications" if strict else "agent-notifications", 0, "", "Gemini CLI",
+        return ["claude-notifications" if strict else "Agent Chime", 0, "", "Gemini CLI",
                 D.G5.COPY["task_complete"], ["default", "Focus Terminal"] if strict else [], {}, 30000]
 
     def message(self, kind, sender, signature, arguments, serial=0, reply=0, destination=None,

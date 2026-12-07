@@ -431,13 +431,13 @@ APP_EOF
         cat > "$app_dir/Contents/Info.plist" <<'PLIST_EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>com.777genius.agent-notifications</string>
+<key>CFBundleIdentifier</key><string>io.github.k97.agent-chime.notifier</string>
 <key>CFBundleExecutable</key><string>terminal-notifier-modern</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 PLIST_EOF
         printf '{}\n' > "$archive_dir/ClaudeNotifier.app.managed-runtime.json"
-        codesign --force --sign - --timestamp=none --identifier com.777genius.agent-notifications "$app_dir" >/dev/null
+        codesign --force --sign - --timestamp=none --identifier io.github.k97.agent-chime.notifier "$app_dir" >/dev/null
         ditto -c -k --sequesterRsrc "$archive_dir" "$FIXTURES_DIR/ClaudeNotifier.app.zip"
         rm -rf "$archive_dir"
     fi
@@ -3138,7 +3138,7 @@ main() {
         # /releases/latest may have switched to the new release (without binaries yet).
         RELEASE_BINARY_AVAILABLE=false
         if real_network_tests_supported; then
-            local _check_url="https://github.com/777genius/agent-notifications/releases/latest/download"
+            local _check_url="https://github.com/k97/agent-chime/releases/latest/download"
             local _check_bin
             case "$(uname -s)-$(uname -m)" in
                 Linux-x86_64)       _check_bin="claude-notifications-linux-amd64" ;;
@@ -3157,7 +3157,7 @@ main() {
                 _our_version=$(grep '"version"' "$_plugin_json" | head -1 | sed 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/')
             fi
             local _latest_tag=""
-            _latest_tag=$(curl -sI -o /dev/null -w "%{redirect_url}" --connect-timeout 5 "https://github.com/777genius/agent-notifications/releases/latest" 2>/dev/null | sed 's|.*/tag/v||')
+            _latest_tag=$(curl -sI -o /dev/null -w "%{redirect_url}" --connect-timeout 5 "https://github.com/k97/agent-chime/releases/latest" 2>/dev/null | sed 's|.*/tag/v||')
 
             if [ -n "$_our_version" ] && [ -n "$_latest_tag" ] && [ "$_our_version" != "$_latest_tag" ]; then
                 echo -e "  ${YELLOW}⚠${NC} Release version mismatch: ours=v${_our_version}, latest=v${_latest_tag} — download tests will be skipped"

@@ -12,6 +12,11 @@ name and must not be changed as part of branding or routine cleanup:
 Use `displayName: "Agent Notifications"`, descriptions, and the current repository URL for
 user-facing branding.
 
+> **Agent Chime note:** Agent Chime publishes its marketplace as `agent-chime`, so Claude
+> records the plugin as `claude-notifications-go@agent-chime`. This is a new identity with no
+> existing installs to migrate; the plugin `name` and the `/claude-notifications-go:*`
+> namespace stay unchanged. The rules below still apply to `agent-chime` from now on.
+
 ## Why the identifiers are frozen
 
 Claude keys installations and updates by `plugin-name@marketplace-name`. This was also

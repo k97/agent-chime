@@ -16,6 +16,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/notification"
 	"github.com/777genius/agent-notifications/internal/notifier"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 )
 
 // Options are trusted process configuration, never tool arguments. Empty paths
@@ -113,6 +114,9 @@ func New(o Options) (*Backend, error) {
 	return b, e
 }
 func (b *Backend) Clock() agentnotify.Clock { return b.clock }
+
+// Quiet is the session level store under the resolved control root.
+func (b *Backend) Quiet() *sessionquiet.Store { return sessionquiet.New(b.opts.ControlRoot) }
 func refused(reason string) agentnotify.Receipt {
 	return agentnotify.Receipt{Status: "rejected", Reason: reason, RetrySafe: true, Navigation: notification.NavigationResult{Capability: "unavailable", Precision: "none"}}
 }
@@ -138,7 +142,7 @@ func (b *Backend) Notify(ctx context.Context, p agentnotify.Payload, o origin.Co
 	if b.clock.Now().BootID == "" {
 		return refused("unsupported_platform")
 	}
-	return b.service.Notify(context.WithValue(ctx, requestKey{}, &requestState{}), p, o, d)
+	return b.service.Notify(context.WithValue(ctx, requestKey{}, &requestState{category: p.Category}), p, o, d)
 }
 
 // Close refuses new work and drains all calls, including replay lookups. No
@@ -166,6 +170,7 @@ func (b *Backend) Close(ctx context.Context) error {
 
 type requestKey struct{}
 type requestState struct {
+	category string
 	store    *journal.Store
 	snapshot installruntime.PolicySnapshot
 	delivery Delivery
@@ -188,7 +193,7 @@ func (p requestPorts) Admit(c context.Context, a journal.Admission) (journal.Res
 func (p requestPorts) FinalizeOutcome(c context.Context, k journal.Key, a, s, r, b string, n *journal.Navigation) error {
 	return state(c).store.FinalizeOutcome(c, k, a, s, r, b, n)
 }
-func (p requestPorts) Load(c context.Context, _ origin.Context) (agentnotify.Policy, error) {
+func (p requestPorts) Load(c context.Context, o origin.Context) (agentnotify.Policy, error) {
 	s := state(c)
 	snap, e := p.b.opts.ReadSnapshot(c, p.b.opts.ControlRoot)
 	if e != nil {
@@ -198,6 +203,12 @@ func (p requestPorts) Load(c context.Context, _ origin.Context) (agentnotify.Pol
 	policy, e := p.b.policy(snap)
 	if e != nil {
 		return policy, e
+	}
+	// A call without the hooks' session ID, and any doubt in the store, reads as Notify.
+	gate := sessionquiet.Decide(p.b.Quiet().Level(o.Provider, o.QuietSessionID), "mcp_"+s.category)
+	policy.SessionQuiet = gate.NoDesktop
+	if gate.Silent {
+		policy.Delivery.SoundEnabled = false
 	}
 	if policy.Delivery.ExplicitEnabled && policy.Delivery.DesktopEnabled {
 		s.delivery = p.b.opts.DeliveryFactory(notifier.ManagedInstallation{ControlRoot: p.b.opts.ControlRoot, Expected: s.snapshot.Installation}, p.b.opts.SpoolRoot, p.b.opts.BootClock)

@@ -5,10 +5,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"sort"
 	"strings"
 	"testing"
 
@@ -193,42 +195,139 @@ func TestRejectArchiveCaseAlias(t *testing.T) {
 }
 
 func TestManagedHooksUseExactOwnedRuntimeEntrypoint(t *testing.T) {
-	root := t.TempDir()
-	source := filepath.Join(root, "verified binary")
-	if err := os.WriteFile(source, []byte("TEST final executable"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	control := filepath.Join(root, "shared control")
-	executable := filepath.Join(root, "shared runtime", "claude-notifications-linux-amd64")
-	got, err := Build(BuildRequest{Version: "1.49.6", GOOS: "linux", GOARCH: "amd64", Executable: source, OutputRoot: filepath.Join(root, "native package"), ManagedControlRoot: control, Binding: "TEST-owned-binding", ManagedExecutable: executable})
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(filepath.Join(got.Root, "hooks", "hooks.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var doc struct {
-		Hooks map[string][]struct {
-			Hooks []struct {
-				Command string
-				Args    []string
+	// Chat quiet is not shipped on Windows: a server running inside the UAP tree
+	// could leave update or removal half done (docs/QODER.md).
+	for _, goos := range []string{"linux", "darwin", "windows"} {
+		t.Run(goos, func(t *testing.T) {
+			quiet := goos != "windows"
+			root := t.TempDir()
+			source := filepath.Join(root, "verified binary")
+			if err := os.WriteFile(source, []byte("TEST final executable"), 0700); err != nil {
+				t.Fatal(err)
 			}
-		}
+			control := filepath.Join(root, "shared control")
+			executable := filepath.Join(root, "shared runtime", "claude-notifications-"+goos+"-amd64")
+			got, err := Build(BuildRequest{Version: "1.49.6", GOOS: goos, GOARCH: "amd64", Executable: source, OutputRoot: filepath.Join(root, "native package"), ManagedControlRoot: control, Binding: "TEST-owned-binding", ManagedExecutable: executable, Quiet: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(filepath.Join(got.Root, "hooks", "hooks.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc struct {
+				Hooks map[string][]struct {
+					Matcher string
+					Hooks   []struct {
+						Command string
+						Args    []string
+					}
+				}
+			}
+			if err = json.Unmarshal(raw, &doc); err != nil {
+				t.Fatal(err)
+			}
+			events := 7
+			if quiet {
+				events = 8
+			}
+			if _, ok := doc.Hooks["PostToolUse"]; ok != quiet || len(doc.Hooks) != events {
+				t.Fatalf("managed event set differs: %s", raw)
+			}
+			for event, groups := range doc.Hooks {
+				if len(groups) != 1 || len(groups[0].Hooks) != 1 {
+					t.Fatalf("ambiguous managed hook: %s", event)
+				}
+				hook := groups[0].Hooks[0]
+				want := []string{"qoder-event", event, "--control-root", control, "--binding", "TEST-owned-binding"}
+				if event == "PostToolUse" {
+					want = []string{"qoder-quiet-hook", "--control-root", control, "--binding", "TEST-owned-binding"}
+					if groups[0].Matcher != QuietMatcher {
+						t.Fatalf("quiet hook matcher: %q", groups[0].Matcher)
+					}
+				}
+				if hook.Command != executable || !reflect.DeepEqual(hook.Args, want) {
+					t.Fatalf("managed hook bypassed exact runtime receipt: %+v", hook)
+				}
+			}
+			if !quiet {
+				// The BASE (b0f42ec2) Windows inventory and README, byte for byte.
+				var files []string
+				if err := filepath.WalkDir(got.Root, func(path string, d fs.DirEntry, err error) error {
+					if err == nil && !d.IsDir() {
+						rel, _ := filepath.Rel(got.Root, path)
+						files = append(files, filepath.ToSlash(rel))
+					}
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				sort.Strings(files)
+				wantFiles := []string{".qoder-plugin/plugin.json", "README.md", "THIRD_PARTY_NOTICES.txt", "bin/claude-notifications.exe", "hooks/hooks.json", "plugin.json", "sounds/error.mp3", "sounds/plan-ready.mp3", "sounds/question.mp3", "sounds/review-complete.mp3", "sounds/task-complete.mp3"}
+				if !reflect.DeepEqual(files, wantFiles) {
+					t.Fatalf("windows managed inventory differs from BASE: %v", files)
+				}
+				readme, err := os.ReadFile(filepath.Join(got.Root, "README.md"))
+				if err != nil || string(readme) != "# Agent Chime for Qoder\n\nNative hook notifications: task completion (Stop), unexpected errors (StopFailure),\nquestions (Notification), permission requests (PermissionRequest),\nsubagent completion (SubagentStop), idle teammates (TeammateIdle),\nand plan/question tools (PreToolUse).\nNo MCP observer is installed.\nSee the source docs/QODER.md for configuration and qualification scope.\n" {
+					t.Fatalf("windows README differs from BASE: %q %v", readme, err)
+				}
+				return
+			}
+			// The portable declaration UAP projects; its command must be bundled.
+			raw, err = os.ReadFile(filepath.Join(got.Root, "mcp.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var mcp struct {
+				Schema     string `json:"$schema"`
+				MCPServers map[string]struct {
+					Type, Command string
+					Args          []string
+				}
+			}
+			if err = json.Unmarshal(raw, &mcp); err != nil {
+				t.Fatal(err)
+			}
+			bundled := "./bin/claude-notifications"
+			server, ok := mcp.MCPServers[QuietServer]
+			if mcp.Schema != "https://agent-plugins.org/schemas/1.0.0/mcp.schema.json" || len(mcp.MCPServers) != 1 || !ok || server.Type != "stdio" || server.Command != bundled || !reflect.DeepEqual(server.Args, []string{"mcp-server", "--integration", "qoder"}) {
+				t.Fatalf("managed MCP server differs: %s", raw)
+			}
+		})
 	}
-	if err = json.Unmarshal(raw, &doc); err != nil {
-		t.Fatal(err)
-	}
-	if len(doc.Hooks) != 7 {
-		t.Fatalf("managed event set differs: %s", raw)
-	}
-	for event, groups := range doc.Hooks {
-		if len(groups) != 1 || len(groups[0].Hooks) != 1 {
-			t.Fatalf("ambiguous managed hook: %s", event)
-		}
-		hook := groups[0].Hooks[0]
-		if hook.Command != executable || !reflect.DeepEqual(hook.Args, []string{"qoder-event", event, "--control-root", control, "--binding", "TEST-owned-binding"}) {
-			t.Fatalf("managed hook bypassed exact runtime receipt: %+v", hook)
-		}
+}
+
+// A managed package gets the quiet pieces only when asked.
+func TestBuildWithoutQuietHasNoServer(t *testing.T) {
+	for _, goos := range []string{"linux", "darwin"} {
+		t.Run(goos, func(t *testing.T) {
+			root := t.TempDir()
+			source := filepath.Join(root, "verified binary")
+			if err := os.WriteFile(source, []byte("TEST final executable"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			got, err := Build(BuildRequest{Version: "1.49.6", GOOS: goos, GOARCH: "amd64", Executable: source, OutputRoot: filepath.Join(root, "native package"), ManagedControlRoot: filepath.Join(root, "control"), Binding: "TEST-owned-binding", ManagedExecutable: filepath.Join(root, "runtime")})
+			if err != nil {
+				t.Fatal(err)
+			}
+			raw, err := os.ReadFile(filepath.Join(got.Root, "hooks", "hooks.json"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var doc struct{ Hooks map[string]json.RawMessage }
+			if err = json.Unmarshal(raw, &doc); err != nil {
+				t.Fatal(err)
+			}
+			if _, ok := doc.Hooks["PostToolUse"]; ok || len(doc.Hooks) != 7 {
+				t.Fatalf("unasked quiet hook: %s", raw)
+			}
+			if _, err = os.Stat(filepath.Join(got.Root, "mcp.json")); !os.IsNotExist(err) {
+				t.Fatalf("unasked MCP server: %v", err)
+			}
+			readme, err := os.ReadFile(filepath.Join(got.Root, "README.md"))
+			if err != nil || !strings.Contains(string(readme), "No MCP observer is installed.") {
+				t.Fatalf("README: %q %v", readme, err)
+			}
+		})
 	}
 }

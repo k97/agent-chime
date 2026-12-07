@@ -63,27 +63,11 @@ func runManagedQoderHook(args []string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 40*time.Second)
 	defer cancel()
-	snapshot, err := installruntime.ReadPolicySnapshot(ctx, control)
-	if err != nil {
-		return
-	}
-	current, release, err := installruntime.AcquirePolicyLease(ctx, control, snapshot)
-	if err != nil {
+	current, release, desktop, webhook, ok := managedQoderLease(ctx, control, binding)
+	if !ok {
 		return
 	}
 	defer release()
-	executable, err := os.Executable()
-	if err != nil {
-		return
-	}
-	executable, err = filepath.EvalSymlinks(executable)
-	if err != nil {
-		return
-	}
-	desktop, webhook := qoderinstall.ChannelsFromSnapshot(current, control, executable, binding)
-	if !desktop && !webhook {
-		return
-	}
 	root := current.Installation.Ledger.Consumers[qoderinstall.ConsumerID].RuntimeRoot
 	if _, err = logging.InitLogger(control); err != nil {
 		return
@@ -101,4 +85,30 @@ func runManagedQoderHook(args []string) {
 	handler.RestrictChannels(desktop, webhook)
 	handler.BindManagedTerminalClick(ctx, control, current.Installation.Ledger.ID, current.Installation.Ledger.Generation)
 	_ = handler.HandleHook(args[0], bytes.NewReader(raw))
+}
+
+// managedQoderLease holds the installer lease while the exact receipt admits
+// this executable and binding with at least one channel on. The caller
+// releases it only when ok.
+func managedQoderLease(ctx context.Context, control, binding string) (current installruntime.PolicySnapshot, release func(), desktop, webhook, ok bool) {
+	snapshot, err := installruntime.ReadPolicySnapshot(ctx, control)
+	if err != nil {
+		return
+	}
+	current, release, err = installruntime.AcquirePolicyLease(ctx, control, snapshot)
+	if err != nil {
+		return
+	}
+	executable, err := os.Executable()
+	if err == nil {
+		executable, err = filepath.EvalSymlinks(executable)
+	}
+	if err == nil {
+		desktop, webhook = qoderinstall.ChannelsFromSnapshot(current, control, executable, binding)
+	}
+	if !desktop && !webhook {
+		release()
+		return current, nil, false, false, false
+	}
+	return current, release, desktop, webhook, true
 }

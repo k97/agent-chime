@@ -19,6 +19,7 @@ import (
 	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/notification"
 	"github.com/777genius/agent-notifications/internal/opencodeinstall"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/webhook"
 )
 
@@ -493,6 +494,7 @@ func TestComposedOptionalDisplayIsDesktopOnlyAndCannotChangeAuthority(t *testing
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, c, _ := composedFixture(t, "http://127.0.0.1:1")
+			c.Sessions = sessionquiet.New(c.ControlRoot)
 			var desktop []notification.Request
 			c.Desktop = func(*Handoff) notification.DeliveryPort {
 				return desktopFunc(func(_ context.Context, req notification.Request) notification.Receipt {
@@ -548,6 +550,11 @@ func TestComposedOptionalDisplayIsDesktopOnlyAndCannotChangeAuthority(t *testing
 			receipt, _ := json.Marshal(result)
 			if bytes.Contains(receipt, []byte("Native title")) || bytes.Contains(receipt, []byte("Continue?")) {
 				t.Fatal("private receipt")
+			}
+			// The Sessions page names the session only from a display that belongs to it.
+			list, err := c.Sessions.List(sessionquiet.ListLimit)
+			if err != nil || len(list) != 1 || (list[0].Name == "Native title") != tc.context || (!tc.context && list[0].Name != "") {
+				t.Fatalf("listed %+v %v", list, err)
 			}
 		})
 	}

@@ -6,12 +6,15 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"path/filepath"
+	"sync"
 
 	"github.com/777genius/agent-notifications/internal/analyzer"
 	"github.com/777genius/agent-notifications/internal/config"
 	"github.com/777genius/agent-notifications/internal/notification"
 	"github.com/777genius/agent-notifications/internal/notification/observation"
 	"github.com/777genius/agent-notifications/internal/pisource"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/webhook"
 )
 
@@ -36,6 +39,9 @@ type Gate interface {
 type DesktopRequest struct {
 	Status               analyzer.Status
 	Body, SessionID, CWD string
+	// SessionGate reads the session level. The sender applies it after its own
+	// delay, so a level chosen while waiting counts.
+	SessionGate func() sessionquiet.Gate
 }
 type DesktopSender func(context.Context, DesktopRequest) error
 type WebhookSender func(context.Context, *config.Config, webhook.SendContext) error
@@ -48,6 +54,7 @@ type Consumer struct {
 	SendWebhook   WebhookSender
 	Clock         observation.Clock
 	Cache         *observation.RecentCache
+	Sessions      *sessionquiet.Store // nil: no session levels
 }
 type Receipt struct {
 	Status  string `json:"status"`
@@ -106,6 +113,19 @@ func (c Consumer) Consume(parent context.Context, f pisource.Facts, d notificati
 	}
 	channels := c.Gate.Channels(ctx, c.Binding, f.Revision)
 	out = Receipt{Status: "suppressed", Reason: "channels_disabled"}
+	// The session is listed once, when the first channel clears its checks and so
+	// before any desktop delay. Its level is read at each use; a store failure
+	// reads as Notify.
+	seen := sync.OnceFunc(func() {
+		var info sessionquiet.Info
+		if f.CWD != "" { // Valid already requires a path; never list a session as "."
+			info.Name = filepath.Base(f.CWD)
+		}
+		_ = c.Sessions.Seen(string(config.AgentPi), f.SessionID, info)
+	})
+	level := func() sessionquiet.Gate {
+		return sessionquiet.Decide(c.Sessions.Level(string(config.AgentPi), f.SessionID), string(status))
+	}
 	effect := func(ch Channel, invoke func() error) string {
 		if _, ok := remaining(c.Clock, d); !ok || ctx.Err() != nil {
 			return "expired"
@@ -126,6 +146,11 @@ func (c Consumer) Consume(parent context.Context, f pisource.Facts, d notificati
 			return "revoked"
 		}
 		defer release()
+		seen()
+		// The desktop level is read by its sender, after the delay.
+		if ch == WebhookChannel && level().NoWebhook {
+			return "session_quiet"
+		}
 		if _, ok := remaining(c.Clock, d); !ok || ctx.Err() != nil {
 			return "expired"
 		}
@@ -140,9 +165,18 @@ func (c Consumer) Consume(parent context.Context, f pisource.Facts, d notificati
 		return "submitted"
 	}
 	if channels.Desktop && c.LocalTerminal && f.Mode == "tui" && c.Config.IsStatusDesktopEnabled(string(status)) && c.Desktop != nil {
+		quieted := false
+		gate := func() sessionquiet.Gate {
+			g := level()
+			quieted = g.NoDesktop
+			return g
+		}
 		out.Desktop = effect(DesktopChannel, func() error {
-			return c.Desktop(ctx, DesktopRequest{Status: status, Body: body, SessionID: f.SessionID, CWD: f.CWD})
+			return c.Desktop(ctx, DesktopRequest{Status: status, Body: body, SessionID: f.SessionID, CWD: f.CWD, SessionGate: gate})
 		})
+		if quieted && out.Desktop == "suppressed" {
+			out.Desktop = "session_quiet"
+		}
 	}
 	if channels.Webhook && c.Config.IsStatusWebhookEnabled(string(status)) && c.SendWebhook != nil {
 		out.Webhook = effect(WebhookChannel, func() error {
@@ -154,6 +188,8 @@ func (c Consumer) Consume(parent context.Context, f pisource.Facts, d notificati
 		out.Status, out.Reason = "unknown", "delivery_uncertain"
 	case out.Desktop == "submitted" || out.Webhook == "submitted":
 		out.Status, out.Reason = "submitted", "hook_handoff"
+	case out.Desktop == "session_quiet" || out.Webhook == "session_quiet":
+		out.Reason = "session_quiet"
 	case out.Desktop != "" || out.Webhook != "":
 		out.Reason = "no_attempt"
 	}

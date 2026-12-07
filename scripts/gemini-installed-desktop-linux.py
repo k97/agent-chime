@@ -350,8 +350,8 @@ class Installation:
         G5.setup(G0, self.options, self.root, self.env, "install")
         self.registered = True
         snapshot, settings = G5.snapshot(self.root, self.candidate_hash)
-        require(set(settings.get("hooks", {})) == set(G5.OWN), "nonproduct_hook_group")
-        for event, name in G5.OWN.items():
+        require(set(settings.get("hooks", {})) == set(G5.OWNED_HOOKS), "nonproduct_hook_group")
+        for event, name in G5.OWNED_HOOKS.items():
             groups = settings["hooks"][event]
             require(len(groups) == 1 and len(groups[0]["hooks"]) == 1
                     and groups[0]["hooks"][0].get("name") == name, "nonproduct_hook_command")
@@ -438,7 +438,7 @@ def notify_call_projection(signature, arguments, sender, serial):
             and isinstance(hints, dict) and len(hints) <= 32
             and -(2**31) <= int(expiry) < 2**31, "native_notify_argument_bound")
     strict = app == "claude-notifications" and list(actions) == ["default", "Focus Terminal"]
-    plain = app == "agent-notifications" and not actions
+    plain = app == "Agent Chime" and not actions
     require(strict or plain, "native_notify_action_contract")
     return {"sender": sender, "serial": int(serial), "default_action": strict,
             "id": None, "finished": False}

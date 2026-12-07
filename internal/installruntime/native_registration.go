@@ -13,8 +13,8 @@ import (
 	"time"
 )
 
-const nativeProductBundleID = "com.777genius.agent-notifications"
-const preferredNativeRegistrationQuery = `ObjC.import("AppKit"); var url = $.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier("com.777genius.agent-notifications"); url ? ObjC.unwrap(url.path) : "";`
+const nativeProductBundleID = "io.github.k97.agent-chime.notifier"
+const preferredNativeRegistrationQuery = `ObjC.import("AppKit"); var url = $.NSWorkspace.sharedWorkspace.URLForApplicationWithBundleIdentifier("` + nativeProductBundleID + `"); url ? ObjC.unwrap(url.path) : "";`
 
 const launchServicesRegister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
 

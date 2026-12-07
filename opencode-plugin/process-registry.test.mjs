@@ -342,7 +342,7 @@ test('exact commands, boundary bytes, immutable frame and controlled environment
   });
 });
 
-// Red if event loses the owned native descriptor or either child inherits ambient authority.
+// Red if event or quiet loses the owned native descriptor or any child inherits ambient authority.
 test('event and profile children receive the same owned native runtime descriptor', focus, async () => {
   await withFixture('normal', async ({ make, home, children, phase }) => {
     const descriptor = {
@@ -359,17 +359,22 @@ test('event and profile children receive the same owned native runtime descripto
       assert.equal((await bounded(registry.event(eventOptions()))).status, 'ok');
       assert.equal((await bounded(registry.profile(options()))).status, 'ok');
       assert.equal((await bounded(registry.clock(options()))).status, 'ok');
-      const [event, profile, clock] = await Promise.all(children.map(child =>
+      assert.equal((await bounded(registry.quiet({ ...options(), sessionID: 'ses_root', level: 'quiet' }))).status, 'ok');
+      assert.equal((await registry.quiet({ ...options(), sessionID: 'ses_root', level: 'quiet', origin: 'b'.repeat(64) })).status, 'invalid_request');
+      const [event, profile, clock, quiet] = await Promise.all(children.map(child =>
         fs.readFile(phase(child, 'start')).then(bytes => JSON.parse(bytes))));
+      assert.deepEqual(quiet.argv, ['opencode-quiet', '--protocol', '1']);
+      assert.deepEqual(quiet.native, descriptor); assert.equal(quiet.config, undefined);
+      assert.deepEqual(JSON.parse(await fs.readFile(phase(children[3], 'input'))), { bytes: 129, firstByte: 123 });
       assert.deepEqual(event.native, descriptor); assert.deepEqual(profile.native, descriptor);
       assert.deepEqual(clock.native, {}); assert.equal(clock.config, undefined);
       assert.equal(profile.config, undefined); assert.equal(event.config, path.join(home, 'config'));
-      for (const child of [event, profile, clock]) {
+      for (const child of [event, profile, clock, quiet]) {
         assert.ok(!child.keys.includes('TEST_AMBIENT_UNTRUSTED') && !child.keys.includes('HTTP_PROXY'));
       }
       for (const key of Object.keys(descriptor))
         assert.throws(() => make({ deliveryEnv: { [key]: 'TEST-unowned-descriptor' } }), /invalid_environment/);
-      assert.equal(children.length, 3); assert.ok(children.every(child => child.closed && child.exited));
+      assert.equal(children.length, 4); assert.ok(children.every(child => child.closed && child.exited));
     } finally {
       for (const [key, value] of saved) { if (value === undefined) delete process.env[key]; else process.env[key] = value; }
     }

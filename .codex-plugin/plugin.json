@@ -1,19 +1,20 @@
 {
     "name": "claude-notifications-go",
-    "version": "1.51.5",
+    "version": "2.0.0",
     "hooks": "./hooks/hooks-codex.json",
     "description": "Desktop notifications for coding agents with sounds and click-to-focus navigation.",
     "author": {
-        "name": "777genius",
-        "email": "quantjumppro@gmail.com"
+        "name": "Agent Chime",
+        "url": "https://github.com/k97/agent-chime"
     },
-    "repository": "https://github.com/777genius/agent-notifications",
+    "homepage": "https://github.com/k97/agent-chime",
+    "repository": "https://github.com/k97/agent-chime",
     "license": "GPL-3.0-or-later",
     "interface": {
-        "displayName": "Agent Notifications",
+        "displayName": "Agent Chime",
         "shortDescription": "Desktop alerts for agents",
-        "longDescription": "Desktop notifications for developers using Codex CLI. Receive alerts when a turn finishes or your input is needed, with configurable sounds and click-to-focus navigation where supported. Requires a local Agent Notifications installation with Codex lifecycle hooks enabled.",
-        "developerName": "777genius",
+        "longDescription": "Desktop notifications for developers using Codex CLI. Receive alerts when a turn finishes or your input is needed, with configurable sounds and click-to-focus navigation where supported. Requires a local Agent Chime installation with Codex lifecycle hooks enabled.",
+        "developerName": "Agent Chime",
         "category": "Developer Tools",
         "capabilities": ["Desktop notifications", "Notification sounds", "Click-to-focus navigation"],
         "composerIcon": "./assets/icon.png",

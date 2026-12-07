@@ -56,3 +56,14 @@ func TestGeminiEventDiagnosticDeadlineSnapshot(t *testing.T) {
 	}
 	wg.Wait()
 }
+
+func TestGeminiEventDiagnosticNamesSessionQuiet(t *testing.T) {
+	var output bytes.Buffer
+	d := &geminiEventDiagnostic{enabled: true, output: &output}
+	d.enter("consume")
+	d.consumed(geminievent.Receipt{Status: "suppressed", Reason: "session_quiet", Desktop: "session_quiet", Webhook: "session_quiet"})
+	d.emit()
+	if output.String() != "gemini.event.result phase=consume class=completed status=suppressed reason=session_quiet desktop=session_quiet webhook=session_quiet\n" {
+		t.Fatal(output.String())
+	}
+}

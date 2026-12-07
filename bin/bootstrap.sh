@@ -1,6 +1,6 @@
 #!/bin/bash
 # bootstrap.sh - One-command install/update for claude-notifications plugin
-# Usage: see https://777genius.github.io/agent-notifications/#install
+# Usage: see https://github.com/k97/agent-chime
 
 set -euo pipefail
 
@@ -198,7 +198,7 @@ run_isolated_node() {
 print_header() {
     echo ""
     echo -e "${BOLD}============================================${NC}"
-    echo -e "${BOLD} Agent Notifications — Bootstrap Installer${NC}"
+    echo -e "${BOLD} Agent Chime — Bootstrap Installer${NC}"
     echo -e "${BOLD}============================================${NC}"
     echo ""
 }
@@ -242,8 +242,8 @@ abort_if_wsl_environment() {
     echo -e "${YELLOW}This command is running inside WSL, so it would install Linux binaries under /home instead of Windows binaries.${NC}" >&2
     echo -e "${YELLOW}If you started this from PowerShell or Windows Terminal, your bash command is probably WSL bash, not Git Bash.${NC}" >&2
     echo "" >&2
-    echo -e "${YELLOW}For Windows Claude, open Git Bash and use the installer at:${NC}" >&2
-    echo -e "  https://777genius.github.io/agent-notifications/#install" >&2
+    echo -e "${YELLOW}For Windows Claude, open Git Bash and use the installer from:${NC}" >&2
+    echo -e "  https://github.com/k97/agent-chime" >&2
     echo "" >&2
     echo -e "${YELLOW}For an intentional WSL install, set CLAUDE_NOTIFICATIONS_ALLOW_WSL=1 on the final bash command.${NC}" >&2
     echo "" >&2
@@ -2162,6 +2162,7 @@ install_runtime_transaction() {
     local product="$1" script="$2" target="$3"
     local disposable=false
     [ "$product" = "codex" ] && disposable=true
+    # Published install.sh releases before the fork print a promotion unless deferred.
     INSTALL_DEFER_PROMOTION=1 CN_PRODUCT="$product" INSTALL_STAGED_ASSETS="$_CONFIG_STAGE" \
     INSTALL_DISPOSABLE_ACQUISITION="$disposable" \
     RELEASE_URL="${BOOTSTRAP_RELEASES_BASE_URL:-https://github.com/${REPO}/releases}/download/$BOOTSTRAP_TAG" \
@@ -2230,7 +2231,7 @@ resolve_bootstrap_release() {
     done
     major="${version%%.*}"; minor="${version#*.}"; minor="${minor%%.*}"
     if [ "$major" -lt 1 ] || { [ "$major" -eq 1 ] && [ "$minor" -lt 42 ]; }; then
-        echo "Agent Notifications requires published release v1.42.0 or newer (the shared config preflight needs it, for every product); found $BOOTSTRAP_TAG." >&2
+        echo "Agent Chime requires published release v1.42.0 or newer (the shared config preflight needs it, for every product); found $BOOTSTRAP_TAG." >&2
         return 1
     fi
 
@@ -2585,7 +2586,7 @@ install_claude() {
     setup_iterm2_venv || return 1
     CONFIGURE_BINARY=$(installed_notification_binary "$PLUGIN_ROOT") || return 1
     if [ "$PRODUCT" = both ]; then
-    echo "Agent Notifications installed; continuing with Codex."
+    echo "Agent Chime installed; continuing with Codex."
     fi
 }
 
@@ -4006,64 +4007,7 @@ main() {
         fi
         unset BOOTSTRAP_SUMMARY_FILE
     fi
-    if [ "$status" -eq 0 ]; then bootstrap_promotion; fi
     return "$status"
-}
-
-promotion_text() {
-    local staged=""
-    if progress_helper_available && [ "$_PROGRESS_SESSION_SUPPORTED" = true ]; then
-        staged=$(mktemp "${TMPDIR:-/tmp}/bootstrap-promotion-XXXXXX") || staged=""
-        if [ -n "$staged" ]; then
-            if "$_CONFIG_HELPER" installer-progress --promotion </dev/null > "$staged" 2>/dev/null; then
-                cat "$staged"
-                rm -f "$staged"
-                return 0
-            fi
-            rm -f "$staged"
-        fi
-    fi
-    printf '\n----------------------------------------\nBoost your productivity\n  Check out Agent Teams AI, a desktop app for AI agent teams\n  with Claude, Codex and more, from the creator of this plugin:\n  https://github.com/777genius/agent-teams-ai\n----------------------------------------\n'
-}
-
-# The loader owns a private staging directory and mode-600 handoff leaf.
-bootstrap_promotion_file_safe() {
-    [ -f "$1" ] && [ ! -L "$1" ] && [ ! -s "$1" ] && [ -O "$1" ] || return 1
-    local engine
-    engine=$(installer_runtime) || return 1
-    if [ "$engine" = python3 ]; then
-        python3 -I - "$1" <<'PY_PROMOTION_PRIVATE'
-import os, stat, sys
-try:
-    path=sys.argv[1]
-    leaf=os.lstat(path); parent=os.lstat(os.path.dirname(path))
-    assert stat.S_ISREG(leaf.st_mode) and stat.S_ISDIR(parent.st_mode)
-    assert leaf.st_size==0 and leaf.st_nlink==1
-    if os.name!='nt':
-        assert leaf.st_uid==parent.st_uid==os.getuid()
-        assert stat.S_IMODE(leaf.st_mode)==0o600 and stat.S_IMODE(parent.st_mode)==0o700
-except Exception: sys.exit(1)
-PY_PROMOTION_PRIVATE
-    else
-        run_isolated_node - "$1" <<'JS_PROMOTION_PRIVATE'
-const fs=require('fs'),path=require('path');
-try {
- const leaf=fs.lstatSync(process.argv[2]),parent=fs.lstatSync(path.dirname(process.argv[2]));
- if(!leaf.isFile() || !parent.isDirectory() || leaf.size!==0 || leaf.nlink!==1) process.exit(1);
- if(process.platform!=='win32' && (leaf.uid!==process.getuid() || parent.uid!==process.getuid() || (leaf.mode&0o777)!==0o600 || (parent.mode&0o777)!==0o700)) process.exit(1);
-} catch {process.exit(1);}
-JS_PROMOTION_PRIVATE
-    fi
-}
-
-bootstrap_promotion() {
-    if [ -n "${BOOTSTRAP_PROMOTION_FILE:-}" ]; then
-        if bootstrap_promotion_file_safe "$BOOTSTRAP_PROMOTION_FILE"; then
-            promotion_text > "$BOOTSTRAP_PROMOTION_FILE" || true
-        fi
-        return 0
-    fi
-    promotion_text || true
 }
 
 # Quote argv so a user can paste the retry command into bash. Custom roots with

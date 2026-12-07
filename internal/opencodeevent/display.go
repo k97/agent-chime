@@ -72,9 +72,11 @@ type displayContext struct {
 	Question     string `json:"question,omitempty"`
 }
 
-func desktopContent(event uap.ObservedEvent, raw []byte, generic notification.Content, labels bool) notification.Content {
+// displayText returns the cleaned session title and question of the optional
+// display data, or "" for any that is absent or does not belong to event.
+func displayText(event uap.ObservedEvent, raw []byte) (title, question string) {
 	if len(raw) == 0 || strictjson.Validate(raw, strictjson.Budget{Bytes: uap.MaxBytes, Depth: 2, Entries: 4}) != nil {
-		return generic
+		return "", ""
 	}
 	var display displayContext
 	d := json.NewDecoder(bytes.NewReader(raw))
@@ -82,15 +84,19 @@ func desktopContent(event uap.ObservedEvent, raw []byte, generic notification.Co
 	if d.Decode(&display) != nil || display.SessionID != event.SessionID ||
 		(event.Kind == uap.QuestionAsked && display.RequestID != event.RequestID) ||
 		(event.Kind != uap.QuestionAsked && display.RequestID != "") {
-		return generic
+		return "", ""
 	}
-	title, question := "", ""
 	if len(display.SessionTitle) <= 1024 {
 		title = sessionname.CleanNativeTitle(display.SessionTitle)
 	}
 	if event.Kind == uap.QuestionAsked && len(display.Question) <= 2048 {
 		question = sessionname.CleanNativeTitle(display.Question)
 	}
+	return title, question
+}
+
+func desktopContent(event uap.ObservedEvent, raw []byte, generic notification.Content, labels bool) notification.Content {
+	title, question := displayText(event, raw)
 	if (!labels || title == "") && question == "" {
 		return generic
 	}

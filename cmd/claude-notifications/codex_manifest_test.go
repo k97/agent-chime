@@ -76,8 +76,8 @@ func TestCodexManifestContract(t *testing.T) {
 	var marketM marketplaceManifest
 	readJSON(t, filepath.Join(root, ".claude-plugin", "marketplace.json"), &marketM)
 
-	if marketM.Name != "claude-notifications-go" {
-		t.Errorf("marketplace name = %q; frozen compatibility field", marketM.Name)
+	if marketM.Name != "agent-chime" {
+		t.Errorf("marketplace name = %q; Agent Chime's own marketplace identity", marketM.Name)
 	}
 
 	pluginEntryVersion := ""

@@ -686,6 +686,25 @@ main ` + test.args + `
 	}
 }
 
+// forbidInitDownloads fails the test if init runs curl or wget, even when init ignores their exit status.
+func forbidInitDownloads(t *testing.T) {
+	t.Helper()
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "downloads")
+	for _, tool := range []string{"curl", "wget"} {
+		stub := "#!/bin/sh\necho \"" + tool + " $*\" >> \"$(dirname \"$0\")/downloads\"\nexit 97\n"
+		if err := os.WriteFile(filepath.Join(dir, tool), []byte(stub), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Cleanup(func() {
+		if calls, err := os.ReadFile(marker); !os.IsNotExist(err) {
+			t.Errorf("init tried to download: %s %v", calls, err)
+		}
+	})
+}
+
 func TestNotificationInitWithoutWizard(t *testing.T) {
 	source, err := os.ReadFile(filepath.Join(notificationRepoRoot(t), "commands", "init.md"))
 	if err != nil {
@@ -717,6 +736,7 @@ func TestNotificationInitWithoutWizard(t *testing.T) {
 		{name: "bad_conflict", args: []string{"--agent-notify", "--skip-agent-notify"}, fail: true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
+			forbidInitDownloads(t)
 			home := t.TempDir()
 			t.Setenv("HOME", home)
 			t.Setenv("TMPDIR", home)
@@ -740,7 +760,7 @@ func TestNotificationInitWithoutWizard(t *testing.T) {
 			if err := os.WriteFile(filepath.Join(bundle, "bin", "claude-notifications"), []byte(helper), 0700); err != nil {
 				t.Fatal(err)
 			}
-			script := `curl() { printf '#!/bin/sh\necho installed >> "$HOME/installs"\n' > "$4"; }
+			script := `printf '#!/bin/sh\necho installed >> "$HOME/installs"\n' > "$CLAUDE_PLUGIN_ROOT/bin/install.sh"
 ` + body
 			args := append([]string{"-c", script, "init"}, test.args...)
 			command := exec.Command("bash", args...)
@@ -800,6 +820,7 @@ func TestNotificationInitRuntimeReadinessContract(t *testing.T) {
 		{"windows_bat", "MINGW64_NT", "claude-notifications.bat", 0700, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			forbidInitDownloads(t)
 			home := t.TempDir()
 			bundle := filepath.Join(home, "bundle")
 			if err := os.MkdirAll(filepath.Join(bundle, "bin"), 0700); err != nil {
@@ -822,7 +843,7 @@ func TestNotificationInitRuntimeReadinessContract(t *testing.T) {
 				t.Fatal(err)
 			}
 			script := `uname() { echo ` + tc.uname + `; }
-curl() { printf '#!/bin/sh\nexit 0\n' > "$4"; }
+printf '#!/bin/sh\nexit 0\n' > "$CLAUDE_PLUGIN_ROOT/bin/install.sh"
 ` + body
 			command := exec.Command("bash", "-c", script, "init")
 			output, runErr := command.CombinedOutput()
@@ -843,6 +864,7 @@ curl() { printf '#!/bin/sh\nexit 0\n' > "$4"; }
 }
 
 func TestNotificationInitWizard(t *testing.T) {
+	forbidInitDownloads(t)
 	source, err := os.ReadFile(filepath.Join(notificationRepoRoot(t), "commands", "init.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -889,7 +911,7 @@ func TestNotificationInitWizard(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := `uname() { echo Darwin; }
-curl() { printf '#!/bin/sh\necho installed >> "$HOME/installs"\n' > "$4"; }
+printf '#!/bin/sh\necho installed >> "$HOME/installs"\n' > "$CLAUDE_PLUGIN_ROOT/bin/install.sh"
 ` + body
 	command := exec.Command("bash", "-c", script, "init")
 	command.Dir = home
@@ -968,6 +990,7 @@ curl() { printf '#!/bin/sh\necho installed >> "$HOME/installs"\n' > "$4"; }
 }
 
 func TestNotificationInitWizardConfigureFailureStopsWizard(t *testing.T) {
+	forbidInitDownloads(t)
 	source, err := os.ReadFile(filepath.Join(notificationRepoRoot(t), "commands", "init.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -999,7 +1022,7 @@ func TestNotificationInitWizardConfigureFailureStopsWizard(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := `uname() { echo Darwin; }
-curl() { printf '#!/bin/sh\n' > "$4"; }
+printf '#!/bin/sh\n' > "$CLAUDE_PLUGIN_ROOT/bin/install.sh"
 ` + body
 	command := exec.Command("bash", "-c", script, "init")
 	command.Dir = home
@@ -1047,6 +1070,7 @@ func TestNotificationInitOldReleaseSkipsPortableSetup(t *testing.T) {
 		{name: "windows_old_policy", uname: "MINGW64_NT-10.0", policyOnly: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			forbidInitDownloads(t)
 			home := t.TempDir()
 			bundle := filepath.Join(home, "bundle")
 			if err := os.MkdirAll(filepath.Join(bundle, "bin"), 0700); err != nil {
@@ -1071,7 +1095,7 @@ func TestNotificationInitOldReleaseSkipsPortableSetup(t *testing.T) {
 				installExit = 37
 			}
 			script := "uname() { echo " + tc.uname + "; }\n" +
-				fmt.Sprintf("curl() { printf '#!/bin/sh\\necho installed >> \"$HOME/installs\"\\nexit %d\\n' > \"$4\"; }\n", installExit) + body
+				fmt.Sprintf("printf '#!/bin/sh\\necho installed >> \"$HOME/installs\"\\nexit %d\\n' > \"$CLAUDE_PLUGIN_ROOT/bin/install.sh\"\n", installExit) + body
 			args := []string{"-c", script, "init"}
 			if tc.explicit {
 				args = append(args, "--agent-notify")
@@ -1098,6 +1122,7 @@ func TestNotificationInitOldReleaseSkipsPortableSetup(t *testing.T) {
 }
 
 func TestNotificationInitWizardFailureDoesNotInventRetry(t *testing.T) {
+	forbidInitDownloads(t)
 	source, err := os.ReadFile(filepath.Join(notificationRepoRoot(t), "commands", "init.md"))
 	if err != nil {
 		t.Fatal(err)
@@ -1148,7 +1173,7 @@ func TestNotificationInitWizardFailureDoesNotInventRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := `uname() { echo Darwin; }
-curl() { printf '#!/bin/sh\necho installed >> "$HOME/installs"\n' > "$4"; }
+printf '#!/bin/sh\necho installed >> "$HOME/installs"\n' > "$CLAUDE_PLUGIN_ROOT/bin/install.sh"
 ` + body
 	command := exec.Command("bash", "-c", script, "init", "--agent-notify", "--navigation", "none", "--allow-unknown-caller", "true", "--allow-caller-asserted", "false")
 	command.Dir = home

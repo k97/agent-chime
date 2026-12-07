@@ -130,6 +130,7 @@ jobs:
             GOMODCACHE="$RECOVERY_SANDBOX/gomod" GOCACHE="$RECOVERY_SANDBOX/gocache" \
             GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off GOTELEMETRY=off \
             GITHUB_ACTIONS=true RUNNER_TEMP="$RUNNER_TEMP" \
+            AGENT_CHIME_NATIVE_LAUNCH_TESTS=1 \
             EVIDENCE="$RECOVERY_SANDBOX/evidence" BASELINE="$RECOVERY_SANDBOX/baseline" bash --noprofile --norc -c '
               set -uo pipefail
               status=0

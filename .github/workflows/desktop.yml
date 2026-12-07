@@ -1,0 +1,69 @@
+name: desktop
+
+on:
+  push:
+    branches: ['agent-chime/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Desktop build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-latest]
+    defaults:
+      run:
+        shell: bash
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: desktop/go.mod
+          cache-dependency-path: desktop/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - name: Install Wails CLI
+        run: |
+          go install github.com/wailsapp/wails/v3/cmd/wails3@v3.1.0
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+      # The Go build embeds frontend/dist, and the frontend imports generated bindings.
+      - name: Build frontend
+        run: wails3 task common:build:frontend
+      - name: Frontend checks
+        working-directory: desktop/frontend
+        run: for f in checks/*.check.ts; do node "$f" || exit 1; done
+      - name: Pi extension tests
+        working-directory: pi-plugin
+        run: node --test *.test.mjs
+      # The Windows app must not link the engine's audio or notifier packages.
+      - name: Windows dependency list
+        run: |
+          deps=$(GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go list -e -deps . ./engine ./settings)
+          test -n "$deps"
+          if grep -E 'internal/(audio|notifier)$|gen2brain/malgo' <<<"$deps"; then exit 1; fi
+      - name: Require committed module and lock files
+        run: git diff --exit-code -- go.mod go.sum frontend/package-lock.json
+      - name: Test
+        run: go test ./...
+      - name: Build app
+        run: wails3 build
+      # agentation (PolyForm Shield) is for the local dev bundle only and must never ship.
+      - name: Require a frontend without agentation
+        run: |
+          test -d frontend/dist
+          if grep -rilE 'agentation|react-dom' frontend/dist; then exit 1; fi

@@ -48,12 +48,6 @@ func installerProgressMain(args []string, stdout io.Writer, stderr *os.File) int
 		}
 		return 0
 	}
-	if len(args) == 1 && args[0] == "--promotion" {
-		if err := installprogress.Promotion(stdout); err != nil {
-			return 1
-		}
-		return 0
-	}
 	if len(args) == 1 && args[0] == "--session-capabilities" {
 		if n, err := fmt.Fprintln(stdout, installprogress.SessionCapability); err != nil || n != len(installprogress.SessionCapability)+1 {
 			return 1

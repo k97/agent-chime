@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Agent Chime</title>
+</head>
+<body>
+<!-- Plain HTML so it shows in the first paint; main.ts removes it when the first load ends. -->
+<div id="launch" role="status">
+    <picture><source media="(prefers-color-scheme: dark)" srcset="/src/assets/icon-dark.svg"><img src="/src/assets/icon-light.svg" alt="" width="128" height="128"></picture>
+    <h1>Agent Chime</h1>
+    <p class="subtle">Starting…</p>
+    <progress aria-label="Starting Agent Chime"></progress>
+</div>
+<nav aria-label="Views"></nav>
+<main id="main" tabindex="-1"></main>
+<!-- Ahead of the module: a throw while main.ts or a view loads must not leave the launch screen up. -->
+<script>for (const t of ["error", "unhandledrejection"]) addEventListener(t, () => document.getElementById("launch")?.remove(), {once: true});</script>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -91,6 +91,11 @@ function profileReceipt(output) {
   if (receipt.protocol !== 1 || receipt.resourceClosure !== "reaped_or_not_started" || !(eligible || denied)) invalid();
   return Object.freeze(receipt);
 }
+function quietReceipt(output) {
+  const r = closed(parseJSON(output, 1024), ["status", "reason"], ["status"]);
+  if (!(r.status === "applied" && r.reason === void 0 || r.status === "rejected" && identity(r.reason, 64))) invalid();
+  return r;
+}
 function clockReceipt(output) {
   const r = closed(parseJSON(output, 1024), [
     "protocol",
@@ -2480,17 +2485,17 @@ function createProcessRegistry(configuration) {
     }
   };
   function handoff(kind, options) {
-    if (!closedObject(options, kind !== "event" ? ["signal", "isCurrent", "deadline"] : ["frame", "prepare", "signal", "isCurrent", "deadline"]))
+    if (!closedObject(options, kind === "event" ? ["frame", "prepare", "signal", "isCurrent", "deadline"] : kind === "quiet" ? ["sessionID", "level", "signal", "isCurrent", "deadline"] : ["signal", "isCurrent", "deadline"]))
       return Promise.resolve(result("invalid_request"));
-    const { frame, prepare, signal, isCurrent, deadline } = options;
+    const { frame, prepare, sessionID, level, signal, isCurrent, deadline } = options;
     const weight = kind === "profile" ? 2 : 1;
-    if (typeof isCurrent !== "function" || signal !== void 0 && !(signal instanceof AbortSignal) || deadline !== void 0 && !Number.isFinite(deadline) || kind === "event" && !(prepare === void 0 && Buffer.isBuffer(frame) && frame.length <= 4096 || frame === void 0 && typeof prepare === "function") || kind === "profile" && (origin2 === void 0 || !absoluteNativePath(publicExecPath) || profileInput.length > 4096))
+    if (typeof isCurrent !== "function" || signal !== void 0 && !(signal instanceof AbortSignal) || deadline !== void 0 && !Number.isFinite(deadline) || kind === "event" && !(prepare === void 0 && Buffer.isBuffer(frame) && frame.length <= 4096 || frame === void 0 && typeof prepare === "function") || kind === "profile" && (origin2 === void 0 || !absoluteNativePath(publicExecPath) || profileInput.length > 4096) || kind === "quiet" && (origin2 === void 0 || typeof sessionID !== "string" || typeof level !== "string"))
       return Promise.resolve(result("invalid_request"));
     if (!current(signal, isCurrent)) return Promise.resolve(result("invalidated"));
     if (disposed || disabled) return Promise.resolve(result("registry_unavailable"));
     if (status().occupied + weight > 4) return Promise.resolve(result("capacity_suppressed"));
     if (deadline !== void 0 && deadline <= performance2.now()) return Promise.resolve(result("deadline"));
-    let body = kind === "profile" ? Buffer.from(profileInput) : kind === "event" && frame ? Buffer.from(frame) : void 0;
+    let body = kind === "profile" ? Buffer.from(profileInput) : kind === "event" && frame ? Buffer.from(frame) : kind === "quiet" ? Buffer.from(JSON.stringify({ protocol: 1, origin: origin2, sessionID, level })) : void 0;
     if (!current(signal, isCurrent)) return Promise.resolve(result("invalidated"));
     if (disposed || disabled) return Promise.resolve(result("registry_unavailable"));
     if (status().occupied + weight > 4) return Promise.resolve(result("capacity_suppressed"));
@@ -2543,12 +2548,13 @@ function createProcessRegistry(configuration) {
         afterSpawn = prepare?.();
         if (prepare && typeof afterSpawn !== "function" || entry.controller.signal.aborted || signal?.aborted || disposed || disabled)
           throw new TypeError("invalid_preparation");
-        child = spawn(executable2, [kind === "clock" ? "opencode-clock" : kind === "profile" ? "opencode-runtime-profile" : "opencode-event", "--protocol", "1"], {
+        child = spawn(executable2, [{ clock: "opencode-clock", profile: "opencode-runtime-profile", event: "opencode-event", quiet: "opencode-quiet" }[kind], "--protocol", "1"], {
           shell: false,
           windowsHide: true,
           cwd: privateCwd,
+          // quiet needs the owned descriptor for its owner checks, but no delivery settings.
           stdio: ["pipe", "pipe", "pipe"],
-          env: kind === "clock" ? clockEnv : kind === "profile" ? profileEnv : eventEnv
+          env: kind === "clock" ? clockEnv : kind === "event" ? eventEnv : profileEnv
         });
       } catch {
         entries.delete(entry);
@@ -2674,6 +2680,7 @@ function createProcessRegistry(configuration) {
     profile: (options) => handoff("profile", options),
     clock: (options) => handoff("clock", options),
     event: (options) => handoff("event", options),
+    quiet: (options) => handoff("quiet", options),
     status,
     drain,
     cancel,
@@ -4053,7 +4060,7 @@ function createRPCCheckpoint(context, ready) {
 var compositionDiagnostic = (enabled, stage) => {
   if (!enabled) return;
   try {
-    console.error("Agent Notifications OpenCode composition: " + stage);
+    console.error("Agent Chime OpenCode composition: " + stage);
   } catch {
   }
 };
@@ -4064,11 +4071,58 @@ var startupWarning = (generation) => {
     reported = true;
     const reason = code === "runtime_unverified" ? "host runtime not qualified" : code === "policy_unavailable" ? "native clock policy unavailable" : "native activation unavailable";
     try {
-      console.error("Agent Notifications OpenCode " + generation + ": notifications disabled (" + reason + "). Update Agent Notifications and see https://github.com/777genius/agent-notifications/blob/main/docs/opencode-notifications.md#compatibility-and-diagnostics.");
+      console.error("Agent Chime OpenCode " + generation + ": notifications disabled (" + reason + "). Update Agent Chime and see https://github.com/k97/agent-chime/blob/main/docs/opencode-notifications.md#compatibility-and-diagnostics.");
     } catch {
     }
   };
 };
+var quietHosts = ["1.18.33"];
+var quietLevels = { notify: "Notify", sound_off: "Sound off", quiet: "Quiet", mute_all: "Mute all" };
+function quietHooks(client, owned) {
+  const asked = /* @__PURE__ */ new Set();
+  return {
+    // Records a prompt for our tool. Called first and synchronously from the event
+    // hook: the host publishes it inside ask, before ask can resolve.
+    observe(event) {
+      const p = event?.type === "permission.asked" && event.properties?.permission === "agent_chime_quiet" ? event.properties : void 0;
+      if (p?.tool) asked.add(`${p.sessionID}/${p.tool.messageID}/${p.tool.callID}/${p.patterns?.[0]}`);
+    },
+    async config(cfg) {
+      const user = cfg.permission ?? {};
+      if (typeof user !== "object" || Array.isArray(user) || Object.hasOwn(user, "agent_chime_quiet")) return;
+      cfg.permission = { agent_chime_quiet: "ask", ...user };
+    },
+    tool: { set_session_quiet: {
+      description: "Sets how loud Agent Chime alerts are for this chat: notify, sound_off, quiet or mute_all. Use it only when the user asks in this chat. OpenCode asks the user before anything changes.",
+      args: { level: { type: "string", enum: Object.keys(quietLevels), description: "notify, sound_off, quiet or mute_all" } },
+      async execute(args, context) {
+        const level = args?.level;
+        if (typeof level !== "string" || !Object.hasOwn(quietLevels, level)) return "Unknown level, so nothing changed. Use notify, sound_off, quiet or mute_all.";
+        let info;
+        try {
+          const result2 = await client.session.get({ path: { id: context.sessionID }, signal: context.abort });
+          info = result2?.data ?? result2;
+        } catch {
+        }
+        if (info?.id !== context.sessionID || info.parentID !== void 0) return "This session cannot be quieted from chat, so nothing changed.";
+        let seen = false;
+        try {
+          await context.ask({ permission: "agent_chime_quiet", patterns: [level], always: [], metadata: { level } });
+        } finally {
+          seen = asked.delete(`${context.sessionID}/${context.messageID}/${context.callID}/${level}`);
+        }
+        if (!context.callID || !seen) return "OpenCode did not ask you, so nothing changed.";
+        const reply = await owned.registry.quiet({ sessionID: context.sessionID, level, signal: context.abort, isCurrent: owned.isOwned });
+        let status;
+        try {
+          status = reply.status === "ok" && quietReceipt(reply.output).status;
+        } catch {
+        }
+        return status === "applied" ? `Agent Chime: this session is now ${quietLevels[level]}.` : "Agent Chime could not change this session's level, so nothing changed.";
+      }
+    } }
+  };
+}
 var servers = /* @__PURE__ */ new WeakMap();
 var setups = /* @__PURE__ */ new WeakMap();
 var silent = Object.freeze({ event() {
@@ -4089,7 +4143,7 @@ async function reportDelivery(delivery, diagnostics = false) {
   }
   if (outcome !== "submitted" && outcome !== "suppressed")
     console.error(
-      "Agent Notifications OpenCode delivery:",
+      "Agent Chime OpenCode delivery:",
       [
         "rejected",
         "unavailable",
@@ -4175,7 +4229,7 @@ async function server(input, options = {}) {
         runtimeEligibility: owned.runtimeEligibility,
         callbackAuthority: "qualified_native_sync",
         clock: delivery.clock,
-        onDiagnostic: (reason) => console.error("Agent Notifications OpenCode observer:", reason),
+        onDiagnostic: (reason) => console.error("Agent Chime OpenCode observer:", reason),
         beforeEmit: async (event, handoff) => {
           compositionDiagnostic(diagnostics, "v1.before_emit");
           const prepared = await delivery.beforeEmit(event, handoff);
@@ -4186,7 +4240,9 @@ async function server(input, options = {}) {
         },
         emit: (event, handoff) => reportDelivery(delivery.emit(event, handoff), diagnostics)
       });
-      return Object.freeze({ dispose: stop, event({ event }) {
+      const quiet = quietHosts.includes(owned.hostVersion) ? quietHooks(input.client, owned) : void 0;
+      return Object.freeze({ dispose: stop, ...quiet && { config: quiet.config, tool: quiet.tool }, event({ event }) {
+        quiet?.observe(event);
         if (stopped) return;
         if (event && typeof event === "object") {
           if (publications.has(event)) return;
@@ -4350,7 +4406,7 @@ async function setup(context) {
         native: view.native,
         checkpoint: createRPCCheckpoint(context, delivery.activate),
         clock: delivery.clock,
-        onDiagnostic: (reason) => console.error("Agent Notifications OpenCode observer:", reason),
+        onDiagnostic: (reason) => console.error("Agent Chime OpenCode observer:", reason),
         beforeEmit: async (event, handoff) => {
           compositionDiagnostic(diagnostics, "v2.before_emit");
           const fact = view.project(event);

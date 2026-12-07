@@ -17,7 +17,7 @@ import (
 )
 
 const agentNotifyHelp = "Usage: notify [--context-file PATH] [--help]\nRead one literal notification JSON document from stdin through EOF.\nUnknown outcomes must never be retried automatically.\n"
-const agentMCPHelp = "Usage: mcp-server --integration codex|claude [--help]\nServe explicit notifications over newline-delimited JSON-RPC stdio.\nIntegration is operator configuration, not notification content.\n"
+const agentMCPHelp = "Usage: mcp-server --integration codex|claude|gemini|qoder [--help]\nServe explicit notifications over newline-delimited JSON-RPC stdio.\nIntegration is operator configuration, not notification content.\n"
 
 // Tests replace this to observe that SIGTERM is already subscribed. Production
 // keeps the no-op so signal setup stays on the same path as a real invocation.
@@ -49,7 +49,7 @@ func agentNotifyFlags(command string, args []string) (integration string, help, 
 			}
 			if a == "--integration" {
 				integration = args[i]
-				if integration != "codex" && integration != "claude" {
+				if integration != "codex" && integration != "claude" && integration != "gemini" && integration != "qoder" {
 					return "", false, false
 				}
 			}
@@ -94,6 +94,7 @@ type agentMCPPorts struct {
 	Backend notifymcp.Backend
 	Status  notifymcp.StatusPort
 	Clock   agentnotify.Clock
+	Quiet   notifymcp.QuietPort
 }
 
 func agentNotifyExecutePorts(ctx context.Context, command string, args []string, options notifyruntime.Options, ports *agentMCPPorts) int {
@@ -152,7 +153,7 @@ func agentNotifyExecutePorts(ctx context.Context, command string, args []string,
 			defer cancel()
 			_ = backend.Close(closeCtx)
 		}()
-		ports = &agentMCPPorts{Backend: backend, Status: agentNotifyStatus{backend}, Clock: backend.Clock()}
+		ports = &agentMCPPorts{Backend: backend, Status: agentNotifyStatus{backend}, Clock: backend.Clock(), Quiet: backend.Quiet()}
 	}
 	if ports.Backend == nil || ports.Status == nil || ports.Clock == nil {
 		return fail("runtime_unavailable")
@@ -180,7 +181,7 @@ func agentNotifyExecutePorts(ctx context.Context, command string, args []string,
 	if command == "notify" {
 		return notifycli.Run(ctx, args, input, output, diagnostic, notifycli.Options{Backend: ports.Backend, Clock: ports.Clock})
 	}
-	err = notifymcp.Run(ctx, owned, notifymcp.Options{Backend: ports.Backend, Clock: ports.Clock, Status: ports.Status, AdapterKind: integration})
+	err = notifymcp.Run(ctx, owned, notifymcp.Options{Backend: ports.Backend, Clock: ports.Clock, Status: ports.Status, AdapterKind: integration, Quiet: ports.Quiet})
 	if err != nil {
 		return fail("connection_closed")
 	}

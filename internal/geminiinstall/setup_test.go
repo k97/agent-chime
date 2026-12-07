@@ -370,3 +370,37 @@ func TestFrozenChannelsRefuseLaterRevocation(t *testing.T) {
 		t.Fatalf("revoked decision changed: %+v %v", fields, err)
 	}
 }
+
+// Claude Code set up from Terminal first, then removed: the record keeps its ID
+// but forgets Claude's cache as its root, so Gemini CLI names a fresh one.
+func TestInstallAfterClaudeCacheRootCleared(t *testing.T) {
+	ctx, r, _ := installFixture(t)
+	cache := filepath.Join(filepath.Dir(r.ControlRoot), ".claude", "plugins", "cache", "agent-chime", "claude-notifications-go", "2.0.0")
+	claude := installruntime.Request{ControlRoot: r.ControlRoot, RuntimeRoot: cache, Owner: "existing-installer", ConsumerID: "claude-hooks"}
+	if _, err := installruntime.Commit(ctx, claude); err != nil {
+		t.Fatal(err)
+	}
+	claude.RemoveConsumer = true
+	if l, err := installruntime.Commit(ctx, claude); err != nil || l.ID == "" || l.RuntimeRoot != "" {
+		t.Fatalf("cleared record: %+v %v", l, err)
+	}
+	r.RuntimeRoot = filepath.Join(r.ControlRoot, "runtime")
+	if err := Apply(ctx, r); err != nil {
+		t.Fatalf("install after the root was cleared: %v", err)
+	}
+	if l, _, err := installruntime.ReadOwnership(r.ControlRoot); err != nil || l.RuntimeRoot != r.RuntimeRoot {
+		t.Fatalf("record root = %q, want %q (%v)", l.RuntimeRoot, r.RuntimeRoot, err)
+	}
+}
+
+// A record that names a root refuses any other one.
+func TestInstallRefusesRootOtherThanRecorded(t *testing.T) {
+	ctx, r, _ := installFixture(t)
+	recorded := filepath.Join(filepath.Dir(r.ControlRoot), "recorded")
+	if _, err := installruntime.Commit(ctx, installruntime.Request{ControlRoot: r.ControlRoot, RuntimeRoot: recorded, Owner: "existing-installer", ConsumerID: "other-test-consumer"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(ctx, r); err == nil || err.Error() != "runtime root differs from managed installation" {
+		t.Fatalf("install at another root = %v", err)
+	}
+}

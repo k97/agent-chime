@@ -51,6 +51,16 @@ func newWindowsHookSettings(exePath string) hookSettings {
 					Matcher: "ExitPlanMode|AskUserQuestion",
 					Hooks:   []hookCommand{newExecHook(exePath, "PreToolUse")},
 				},
+				{
+					Matcher: "^mcp__.*agent[-_](chime|notifications)__notify$",
+					Hooks:   []hookCommand{newExecHook(exePath, sessionQuietPre)},
+				},
+			},
+			"PostToolUse": {
+				{
+					Matcher: "^mcp__.*agent[-_](chime|notifications)__set_session_quiet$",
+					Hooks:   []hookCommand{newExecHook(exePath, sessionQuietPost)},
+				},
 			},
 			"Notification": {
 				{
@@ -71,6 +81,13 @@ func newWindowsHookSettings(exePath string) hookSettings {
 			"TeammateIdle": {
 				{
 					Hooks: []hookCommand{newExecHook(exePath, "TeammateIdle")},
+				},
+			},
+			// Ghostty capture is macOS-only, so this is a no-op on Windows. It is
+			// still listed so prepareRuntimeHooks replaces the shipped sh handler.
+			"UserPromptSubmit": {
+				{
+					Hooks: []hookCommand{newExecHook(exePath, "UserPromptSubmit")},
 				},
 			},
 		},

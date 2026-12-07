@@ -40,6 +40,8 @@ type Request struct {
 	// Runner is an internal test seam; public setup always uses UAP's OS runner.
 	Runner ports.CommandRunner
 	Fault  func(string) error
+	// Quiet adds the quiet-from-chat server and hook; an install that has them keeps them.
+	Quiet bool
 }
 
 // The runtime owns this receipt and its executable, never Qoder's native cache
@@ -56,6 +58,9 @@ type receipt struct {
 	NativeEntry, NativeEnabled                                              json.RawMessage
 	Files                                                                   map[string]installruntime.Identity
 }
+
+// buildPackage is replaced by tests to install an older package shape.
+var buildPackage = qoderpackage.Build
 
 func DefaultRequest(action Action) Request {
 	root, _ := installruntime.ControlRoot()
@@ -108,6 +113,9 @@ func checkFiles(l installruntime.Ledger, r receipt) error {
 }
 
 func Apply(ctx context.Context, r Request) error {
+	if r.Quiet && r.GOOS == "windows" && (r.Action == Install || r.Action == Update) {
+		return errors.New("chat quiet is not available for Qoder on Windows")
+	}
 	var err error
 	r, err = normalize(r)
 	if err != nil {
@@ -249,7 +257,13 @@ func Apply(ctx context.Context, r Request) error {
 	}
 	defer func() { _ = os.RemoveAll(temp) }()
 	source := filepath.Join(temp, "bundle")
-	if _, err = qoderpackage.Build(qoderpackage.BuildRequest{Version: r.Version, GOOS: r.GOOS, GOARCH: r.GOARCH, Executable: r.BinarySource, OutputRoot: source, ManagedControlRoot: r.ControlRoot, Binding: binding, ManagedExecutable: executable}); err != nil {
+	quiet := r.Quiet
+	// A pending first install has no package root yet; "" would read the working directory.
+	if !quiet && previous != nil && previous.PackageRoot != "" {
+		_, e := os.Lstat(filepath.Join(previous.PackageRoot, ".mcp.json"))
+		quiet = !errors.Is(e, os.ErrNotExist)
+	}
+	if _, err = buildPackage(qoderpackage.BuildRequest{Version: r.Version, GOOS: r.GOOS, GOARCH: r.GOARCH, Executable: r.BinarySource, OutputRoot: source, ManagedControlRoot: r.ControlRoot, Binding: binding, ManagedExecutable: executable, Quiet: quiet}); err != nil {
 		return err
 	}
 	req := uapinstaller.Request{Operation: uapinstaller.OpInstall, PackageRoot: source, SourceRoot: r.ControlRoot, ClientID: "qoder", ClientConfigRoot: r.ConfigRoot, ClientExecutable: r.QoderExecutable, RequiredComponents: []string{"hooks"}}

@@ -81,6 +81,8 @@ The short setup loader handles release lookup and validation internally, then do
 ```
 
 > Windows users: open Git Bash from the Start menu and run this command there. Do not run the `curl ... | bash` command from PowerShell or Windows Terminal if `bash` opens WSL, because that targets Linux paths and binaries instead of Windows.
+>
+> On Windows, close Codex and Claude Code before you run setup, update or remove. A running agent can hold files the installer must replace.
 
 For automation or terminals without a controlling TTY, choose explicitly and preserve download failures in the exit status:
 
@@ -135,8 +137,16 @@ After installation:
 - **OpenCode:** restart OpenCode to load its global plugin. On Mac, explicitly grant notification permission. OpenCode bootstrap requires release v1.46.0 or newer; see [OpenCode setup, channels and limits](opencode-notifications.md).
 
 When the selected release supports the portable wizard, the installer also registers the
-`agent-notifications` MCP server and `agent-notifications` skill for the selected Claude/Codex clients. Restart each selected client
-and open a new session before checking its MCP tools. The agent can call `notify` during a
+MCP server its package declares and the `agent-notifications` skill for the selected Claude/Codex
+clients. The installer downloads the original project's releases, which are built before the
+rename, so this server keeps `agent-notifications` (or `agent-notify`), even in newer releases of
+those. `setup-notifications configure`, `setup-codex` and Gemini setup move only an unedited entry
+that an earlier run of theirs wrote; they do not rename the key inside the installer's plugin. Restart each selected client
+and open a new session before checking its MCP tools. Permission allow rules you wrote yourself
+for tool names containing `agent-notifications` or `agent_notifications` (for example
+`mcp__agent-notifications__notify`) are not renamed; add the matching `agent-chime` names yourself. After `setup-notifications configure` or
+`setup-codex` has moved an entry to `agent-chime`, or Gemini setup has moved its chat-quiet entry, an older engine does not
+accept that name and stops instead of changing it. The agent can call `notify` during a
 task, not only after a Stop hook. Check the read-only `notification_status` first:
 when `navigation.capability` is `eligible`, prefer `navigation: "required"` to keep
 the configured return to the chat, including for informational notifications.
@@ -174,9 +184,9 @@ Run these slash commands in the Claude chat, not in your system terminal:
 
 ```text
 # 1) Add marketplace
-/plugin marketplace add 777genius/agent-notifications
+/plugin marketplace add k97/agent-chime#claude-marketplace
 # 2) Install plugin
-/plugin install claude-notifications-go@claude-notifications-go
+/plugin install claude-notifications-go@agent-chime
 # 3) Restart Claude
 # 4) Download binary
 /claude-notifications-go:init
@@ -184,8 +194,8 @@ Run these slash commands in the Claude chat, not in your system terminal:
 /claude-notifications-go:settings
 ```
 
-> **Compatibility:** `claude-notifications-go` is the frozen Claude marketplace,
-> plugin, and command namespace. The public product is **Agent Notifications**, but changing
+> **Compatibility:** `claude-notifications-go` is the frozen Claude plugin and command
+> namespace; the marketplace is `agent-chime`. The public product is **Agent Notifications**, but changing
 > these technical identifiers breaks existing installations and updates. See
 > [Claude plugin identity compatibility](CLAUDE_PLUGIN_IDENTITY.md).
 
@@ -220,10 +230,10 @@ If the binary auto-update didn't work (e.g. no internet at the time), run `/clau
 **Claude:**
 
 ```text
-/plugin uninstall claude-notifications-go@claude-notifications-go
+/plugin uninstall claude-notifications-go@agent-chime
 ```
 
-Optionally also remove the marketplace registration: `/plugin marketplace remove claude-notifications-go`.
+Optionally also remove the marketplace registration: `/plugin marketplace remove agent-chime`.
 
 **Codex:** remove the hooks and runtime registered by this installer manually. Use the same Codex home selected during setup: the explicit `--codex-home` path, otherwise `CODEX_HOME`, otherwise `~/.codex` (`%USERPROFILE%\.codex` on Windows). In that directory, delete only this installer's entries from `hooks.json`, then remove the `claude-notifications-go` directory. Preserve hooks registered for other tools.
 

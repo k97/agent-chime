@@ -548,7 +548,7 @@ int main(int argc, char **argv) {
 	renumberWrite(t, filepath.Join(app, "Contents", "Resources", "managed-runtime.json"), []byte(`{"SchemaVersion":1,"ProtocolVersion":1,"DecoderFloor":1}`), 0644)
 	// Native qualification requires the product signing identifier, while the
 	// fixture Info.plist prevents this inert app from registering as the product.
-	if out, err := exec.CommandContext(e.ctx, "codesign", "--force", "--sign", "-", "--timestamp=none", "--identifier", "com.777genius.agent-notifications", app).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(e.ctx, "codesign", "--force", "--sign", "-", "--timestamp=none", "--identifier", "io.github.k97.agent-chime.notifier", app).CombinedOutput(); err != nil {
 		t.Fatalf("sign native fixture: %v %s", err, out)
 	}
 	attestation := fmt.Sprintf(`{"SchemaVersion":1,"ProtocolVersion":1,"DecoderFloor":1,"ExecutableSHA256":"%x"}`, sha256.Sum256(renumberRead(t, exe)))
@@ -559,6 +559,10 @@ int main(int argc, char **argv) {
 // checks, and an externally attested fixture. Only its delivery is inert.
 func (e *renumberEnv) signedStage(t *testing.T, marker string) string {
 	t.Helper()
+	// Qualifying a signed bundle can register it. Inline: install-recovery copies this file into a baseline tree.
+	if os.Getenv("AGENT_CHIME_NATIVE_LAUNCH_TESTS") != "1" {
+		t.Skip("opens, executes or registers an app bundle; set AGENT_CHIME_NATIVE_LAUNCH_TESTS=1")
+	}
 	stage := e.stage(t, marker)
 	app := filepath.Join(stage, "ClaudeNotifier.app")
 	renumberWrite(t, filepath.Join(app, "Contents", "Resources", "generation.marker"), []byte(marker), 0644)

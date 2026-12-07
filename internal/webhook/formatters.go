@@ -14,7 +14,7 @@ import (
 const (
 	discordEmbedAuthorLimit   = 256
 	discordEmbedFooterLimit   = 2048
-	agentNotificationsLogoURL = "https://777genius.github.io/agent-notifications/agent-notifications-logo.png"
+	agentNotificationsLogoURL = "https://raw.githubusercontent.com/k97/agent-chime/main/assets/icon.png"
 )
 
 // normalizeAgentSource returns the machine-readable agent identity used in
@@ -159,7 +159,7 @@ func buildDiscordAuthor(ctx SendContext) string {
 // drift out of sync.
 func buildDiscordFooter(ctx SendContext) string {
 	if ctx.SessionID == "" {
-		return "Agent Notifications"
+		return "Agent Chime"
 	}
 	return truncateMiddle(fmt.Sprintf("Session: %s", ctx.SessionID), discordEmbedFooterLimit)
 }

@@ -80,6 +80,7 @@ func main() {
 		if len(os.Args) == 3 && os.Args[2] == "--all" {
 			fmt.Println(installruntime.LocalWriterProtocolMarker)
 			fmt.Println(installruntime.OpenCodeWriterProtocolMarker)
+			fmt.Println(installruntime.WindowsWriterProtocolMarker)
 		}
 	case "internal-install-runtime":
 		if err := installRuntime(os.Args[2:], os.Stdout); err != nil {
@@ -117,6 +118,8 @@ func main() {
 		runWindowsHooks(os.Args[2:])
 	case "setup-codex":
 		runSetupCodex(os.Args[2:])
+	case "test-notification":
+		os.Exit(runSample(os.Args[2:], os.Stdout, os.Stderr, sendSample))
 	case "version", "--version", "-v":
 		fmt.Printf("%s v%s\n", invocationName(), version)
 	case "help", "--help", "-h":
@@ -132,6 +135,9 @@ func main() {
 func dispatchEarlyCommand() bool {
 	if len(os.Args) > 1 && os.Args[1] == "pi-event" {
 		os.Exit(runPiEvent(os.Args[2:], os.Stdin, os.Stdout, resolveInstalledPiConsumer))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "pi-quiet" {
+		os.Exit(runPiQuiet(os.Args[2:], os.Stdin, os.Stdout, authorizePiQuiet))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "installer-progress" {
 		os.Exit(installerProgressMain(os.Args[2:], os.Stdout, os.Stderr))
@@ -162,6 +168,10 @@ func dispatchEarlyCommand() bool {
 		runManagedQoderHook(os.Args[2:])
 		return true
 	}
+	if len(os.Args) > 1 && os.Args[1] == "qoder-quiet-hook" {
+		runQoderQuietHook(os.Args[2:], os.Stdin, os.Stdout)
+		return true
+	}
 	if len(os.Args) > 1 && os.Args[1] == "setup-gemini" {
 		os.Exit(geminiSetupMain(os.Args[2:]))
 	}
@@ -170,6 +180,9 @@ func dispatchEarlyCommand() bool {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "opencode-event" {
 		os.Exit(runOpenCodeEvent(os.Args[2:], os.Stdin, os.Stdout))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "opencode-quiet" {
+		os.Exit(runOpenCodeQuiet(os.Args[2:], os.Stdin, os.Stdout))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "setup-opencode" {
 		os.Exit(openCodeSetupMain(os.Args[2:]))
@@ -212,7 +225,7 @@ func getPluginRoot() string {
 }
 
 func printUsage() {
-	fmt.Println("agent-notifications - Smart notifications for Claude and Codex")
+	fmt.Println("Agent Chime (agent-notifications) - Smart notifications for Claude and Codex")
 	fmt.Println()
 	fmt.Printf("Version: %s\n", version)
 	fmt.Println()
@@ -220,7 +233,7 @@ func printUsage() {
 	fmt.Println("  agent-notifications handle-hook <HookName>")
 	fmt.Println("  agent-notifications daemon")
 	fmt.Println("  agent-notifications notify [--context-file PATH] [--help]")
-	fmt.Println("  agent-notifications mcp-server --integration codex|claude [--help]")
+	fmt.Println("  agent-notifications mcp-server --integration codex|claude|gemini|qoder [--help]")
 	fmt.Println("  agent-notifications windows-hooks [--exe <path>]")
 	fmt.Println("  agent-notifications version")
 	fmt.Println("  agent-notifications config <path|inspect|init|edit|preflight-update>")
@@ -229,11 +242,14 @@ func printUsage() {
 	fmt.Println("  agent-notifications portable-install [--help]")
 	fmt.Println("  agent-notifications portable-remove [--help]")
 	fmt.Println("  agent-notifications setup-codex --plugin-root <bundle>")
+	fmt.Println("  agent-notifications test-notification --probe | --agent claude|codex --status <event>")
 	fmt.Println("  agent-notifications help")
 	fmt.Println()
 	fmt.Println("Commands:")
 	fmt.Println("  handle-hook <HookName>  Handle a Claude hook event")
-	fmt.Println("                          HookName: PreToolUse, Stop, SubagentStop, Notification")
+	fmt.Println("                          HookName: PreToolUse, Stop, SubagentStop, Notification,")
+	fmt.Println("                          TeammateIdle, UserPromptSubmit,")
+	fmt.Println("                          SessionQuietPre, SessionQuietPost (session quiet level)")
 	fmt.Println("  daemon                  Run the notification daemon (Linux only)")
 	fmt.Println("                          For click-to-focus support on desktop notifications")
 	fmt.Println("  focus-window <bundleID> <cwd> [--ghostty-terminal-id <id>]")
@@ -251,6 +267,8 @@ func printUsage() {
 	fmt.Println("  setup-products          Select Claude/Codex/OpenCode/Gemini/Qoder through the setup terminal")
 	fmt.Println("  setup-notifications     Direct MCP configure/status and setup-notifications wizard")
 	fmt.Println("  config                  Shared configuration path/inspect/init/edit/preflight-update")
+	fmt.Println("  test-notification       Send one test desktop notification with an agent's settings")
+	fmt.Println("                          Exit 0 sent, 1 failed, 2 usage, 3 desktop notifications off")
 	fmt.Println("  version                 Show version information")
 	fmt.Println("  licenses                Print terminal dependency copyright and license notices")
 	fmt.Println("  help                    Show this help message")

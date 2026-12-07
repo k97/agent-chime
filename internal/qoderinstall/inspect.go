@@ -9,6 +9,7 @@ import (
 
 	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/notifier"
+	"github.com/777genius/agent-notifications/internal/observerpolicy"
 )
 
 type Status struct {
@@ -61,21 +62,7 @@ func Inspect(ctx context.Context, r Request) (Status, error) {
 }
 
 func channels(fields map[string]json.RawMessage) (bool, bool, error) {
-	var route map[string]json.RawMessage
-	if len(fields["route"]) == 0 {
-		return false, false, nil
-	}
-	if json.Unmarshal(fields["route"], &route) != nil {
-		return false, false, errors.New("invalid Qoder channel policy")
-	}
-	var value struct{ Desktop, Webhook *bool }
-	if len(route["qoderNotifications"]) == 0 {
-		return false, false, nil
-	}
-	if json.Unmarshal(route["qoderNotifications"], &value) != nil || value.Desktop == nil || value.Webhook == nil {
-		return false, false, errors.New("both Qoder channel consent fields required")
-	}
-	return *value.Desktop, *value.Webhook, nil
+	return observerpolicy.RouteChannels(fields["route"], "qoderNotifications")
 }
 func setChannels(ctx context.Context, root, runtimeRoot string, desktop, webhook bool, expected string) error {
 	s, err := installruntime.ReadPolicySnapshot(ctx, root)

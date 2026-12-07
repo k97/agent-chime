@@ -1,0 +1,39 @@
+{
+  "fill" : "automatic",
+  "groups" : [
+    {
+      "blur-material" : 0.5,
+      "layers" : [
+        {
+          "image-name" : "icon-light 3.png",
+          "name" : "icon-light 3"
+        },
+        {
+          "blend-mode" : "lighten",
+          "fill" : "automatic",
+          "image-name" : "icon-dark 2.png",
+          "name" : "icon-dark 2"
+        },
+        {
+          "image-name" : "icon-tinted 2.png",
+          "name" : "icon-tinted 2"
+        }
+      ],
+      "shadow" : {
+        "kind" : "layer-color",
+        "opacity" : 0.5
+      },
+      "specular" : true,
+      "translucency" : {
+        "enabled" : true,
+        "value" : 0.5
+      }
+    }
+  ],
+  "supported-platforms" : {
+    "circles" : [
+      "watchOS"
+    ],
+    "squares" : "shared"
+  }
+}

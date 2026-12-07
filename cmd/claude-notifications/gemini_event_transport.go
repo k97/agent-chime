@@ -38,7 +38,7 @@ func parseGeminiEventArgs(args []string) (geminiEventArgs, bool) {
 		}
 	}
 	if f.Parse(args) != nil || f.NArg() != 0 || len(seen) != 3 ||
-		(parsed.Event != "AfterAgent" && parsed.Event != "Notification") ||
+		(parsed.Event != "AfterAgent" && parsed.Event != "Notification" && parsed.Event != "AfterTool") ||
 		!filepath.IsAbs(parsed.ControlRoot) || parsed.Binding == "" || len(parsed.Binding) > 128 {
 		return parsed, false
 	}

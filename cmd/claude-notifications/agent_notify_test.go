@@ -150,7 +150,7 @@ func TestAgentNotifyFlags(t *testing.T) {
 	}{
 		{"notify", nil, true}, {"notify", []string{"--help"}, true}, {"notify", []string{"--context-file", "/private/context", "--help"}, true},
 		{"notify", []string{"--integration", "codex"}, false}, {"notify", []string{"--help", "--help"}, false}, {"notify", []string{"--context-file", strings.Repeat("x", 4097)}, false},
-		{"mcp-server", nil, false}, {"mcp-server", []string{"--help"}, true}, {"mcp-server", []string{"--integration", "codex"}, true}, {"mcp-server", []string{"--integration", "claude"}, true},
+		{"mcp-server", nil, false}, {"mcp-server", []string{"--help"}, true}, {"mcp-server", []string{"--integration", "codex"}, true}, {"mcp-server", []string{"--integration", "claude"}, true}, {"mcp-server", []string{"--integration", "gemini"}, true}, {"mcp-server", []string{"--integration", "cursor"}, false},
 		{"mcp-server", []string{"--integration=codex"}, false}, {"mcp-server", []string{"--integration", "evil\nsecret"}, false}, {"mcp-server", []string{"--context-file", "x"}, false}, {"mcp-server", []string{"--integration", "codex", "--integration", "claude"}, false},
 	}
 	for _, c := range cases {
@@ -158,6 +158,11 @@ func TestAgentNotifyFlags(t *testing.T) {
 		if got != c.valid {
 			t.Fatalf("%s %q valid=%v", c.cmd, c.args, got)
 		}
+	}
+}
+func TestAgentNotifyFlagsQoder(t *testing.T) {
+	if integration, help, valid := agentNotifyFlags("mcp-server", []string{"--integration", "qoder"}); !valid || help || integration != "qoder" {
+		t.Fatalf("qoder integration refused: %q %v %v", integration, help, valid)
 	}
 }
 func TestAgentNotifyStatusMapping(t *testing.T) {

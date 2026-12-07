@@ -13,6 +13,7 @@ import (
 )
 
 func TestNativeGenerationRemainsExecutableAfterUpdate(t *testing.T) {
+	requireNativeLaunchOptIn(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	t.Cleanup(cancel)
 	_, r := request(t)

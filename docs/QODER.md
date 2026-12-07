@@ -9,7 +9,10 @@ executable. The common installer builds this bundle from the verified release
 executable. UAP manages native package delivery, registration, verification,
 update and removal; the shared runtime ledger records the notification consumer
 and its consent bound to that UAP installation and client binding.
-No MCP observer is installed.
+On macOS and Linux a managed bundle with chat quiet also ships one MCP server,
+used only to quiet a session from chat (see
+[Quiet a session from chat](#quiet-a-session-from-chat)); no MCP notification
+observer is installed.
 
 This UAP lifecycle and common Cursor/Qoder selection were released in v1.49.11
 and remain available in [platform release v1.50.0](PLATFORM_RELEASE_CHANNELS.md).
@@ -32,6 +35,9 @@ Older custom Qoder installations are not adopted or migrated by this flow.
 | `PreToolUse` (matcher `ExitPlanMode\|AskUserQuestion`) | plan ready / question | on |
 | `SubagentStop` | subagent task complete | off (opt-in) |
 | `TeammateIdle` | registered observation; no team-completion alert | silent; no verified Qoder-owned team-state source |
+
+Managed installs on macOS and Linux with chat quiet also register `PostToolUse`
+for the session quiet tool only; it never sends an alert.
 
 `Stop` rides the Go SDK's Qoder transport. The other six events are decoded directly
 as strict hook JSON: the event name inside the payload must match the handler,
@@ -127,6 +133,58 @@ policy decision. Each hook has a 40 second timeout, covering the existing
 configurable notification delay and bounded webhook shutdown. Desktop
 notifications still require the operating system's normal notification
 permissions.
+
+## Quiet a session from chat
+
+Chat quiet is opt-in: a new install has it only if setup was run with
+`--chat-quiet`. The public installer does not pass `--chat-quiet`.
+
+With chat quiet, you can ask Qoder in chat to quiet this session (levels:
+notify, sound off, quiet, mute all). Qoder calls `set_session_quiet` on the
+plugin's `agent-chime` MCP server, which only answers `requested` and writes
+nothing. A `PostToolUse` hook, which carries the session ID, then applies the
+level for that Qoder session and tells the model whether it changed. The hook writes only when
+`mcp_context` names the `agent-chime` server (or `agent-notify`, its name in
+packages built before the rename) and the `set_session_quiet` tool and
+the managed receipt, binding and channel consent check out; anything else
+changes nothing. No `permissions` rule is added, so Qoder still asks before
+calling the tool.
+
+Quiet, from chat and from the app's Sessions page, is supported only with the default control root.
+
+macOS and Linux managed packages only. Windows packages leave out the server and
+the `PostToolUse` hook: updating or removing a package while a server is running
+from inside it could leave a broken install on Windows. This was never run on
+Windows. On Windows, `setup-qoder install` or `update` with `--chat-quiet` is
+refused with `chat quiet is not available for Qoder on Windows`.
+
+What running `setup-qoder update`, or `install` again, does to an existing
+install on macOS or Linux:
+
+| Your install today | Without `--chat-quiet` | With `--chat-quiet` |
+| --- | --- | --- |
+| Has chat quiet | Keeps it. | Same |
+| Has chat quiet, and the package's `.mcp.json` was edited | Setup refuses until the file is restored. | Same |
+| Has no chat quiet | Nothing is added. | Adds the server and the hook. |
+
+`setup-qoder recover` does not add or remove chat quiet. To turn chat quiet off
+on an existing install, remove the install and set it up again without
+`--chat-quiet`. If you want chat quiet, retry an interrupted setup run with
+`--chat-quiet`, because a retry without it can leave chat quiet out, for example
+after a first install that stopped early or an update that had already removed
+the old package folder.
+
+A package with chat quiet declares the server in its portable
+`mcp.json`; UAP turns that into the plugin's `.mcp.json`, pointing at UAP's
+delivered copy of the bundled `bin/claude-notifications`. That path changes on
+every update, so reload Qoder after setup. A session started with
+`--strict-mcp-config` does not load the server and cannot be quieted from chat.
+
+Unconfirmed until a real Qoder run: the hook matcher
+`mcp__agent-chime__set_session_quiet` (one constant, `qoderpackage.QuietMatcher`)
+assumes Qoder does not namespace a plugin's MCP server name. If it does, the
+hook never fires and the model reports the request without a change. Also
+unconfirmed: that `PostToolUse.session_id` equals the `Stop` session ID.
 
 ## Inspect and remove
 

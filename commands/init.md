@@ -4,7 +4,7 @@ disable-model-invocation: true
 allowed-tools: Bash, AskUserQuestion
 ---
 
-# Initialize Agent Notifications
+# Initialize Agent Chime
 
 Use the recorded adapter installation and existing resource discovery to locate the platform executable and installer. `PLUGIN_ROOT`, `CLAUDE_PLUGIN_ROOT` and `INSTALL_TARGET_DIR` locate resources only; never derive notification config from them. Binary and plugin names remain unchanged.
 
@@ -118,11 +118,8 @@ if [ "$SKIP_AGENT_NOTIFY" != true ]; then
     case "$asserted" in true|false) ;; *) echo "Invalid allow-caller-asserted: $asserted" >&2; exit 1 ;; esac
   fi
 fi
+# Run the installer bundled with this plugin version; never fetch a replacement.
 INSTALLER="${CLAUDE_PLUGIN_ROOT}/bin/install.sh"
-if ! curl -fsSL https://raw.githubusercontent.com/777genius/agent-notifications/main/bin/install.sh -o "$INSTALLER"; then
-  echo "Installer download failed; resources were not installed." >&2
-  exit 1
-fi
 INSTALL_ARGS=()
 # A previous uninstall/manual reset may have removed the ownership ledger
 # while leaving executable bytes in the plugin cache. The ordinary installer
@@ -209,7 +206,7 @@ if [ "$SKIP_AGENT_NOTIFY" != true ]; then
     if [ -n "$claude_home" ]; then
       wizard+=(--claude-mcp-config "$claude_home/.claude.json")
     fi
-    claude_exec=$(command -v claude 2>/dev/null || true)
+    claude_exec=$(type -P claude 2>/dev/null || whence -p claude 2>/dev/null || command -v claude 2>/dev/null || true)
     case "$claude_exec" in
       /*|[A-Za-z]:/*|[A-Za-z]:\\*) wizard+=(--claude-executable "$claude_exec" --client-executable "$claude_exec") ;;
     esac

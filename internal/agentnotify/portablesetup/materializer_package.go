@@ -22,16 +22,15 @@ import (
 	"github.com/777genius/agent-notifications/internal/installruntime"
 )
 
-const (
-	portableServerName = "agent-notifications"
-	// legacyPortableServerName is the pre-rename server key still declared by
-	// packages and projections made by earlier releases.
-	legacyPortableServerName = "agent-notify"
-)
+const portableServerName = "agent-chime"
+
+// legacyPortableServerNames are pre-rename server keys still declared by
+// packages and projections made by earlier releases.
+var legacyPortableServerNames = []string{"agent-notifications", "agent-notify"}
 
 // declaredServerName reports the MCP server key the package actually declares
 // so projection selects the right entry. Packages predating the server rename
-// declare only the legacy key.
+// declare only a legacy key.
 func declaredServerName(packageRoot string) string {
 	data, err := os.ReadFile(filepath.Join(packageRoot, "mcp.json"))
 	if err != nil {
@@ -43,10 +42,12 @@ func declaredServerName(packageRoot string) string {
 	if json.Unmarshal(data, &document) != nil {
 		return portableServerName
 	}
-	_, legacy := document.Servers[legacyPortableServerName]
-	_, canonical := document.Servers[portableServerName]
-	if legacy && !canonical {
-		return legacyPortableServerName
+	if _, canonical := document.Servers[portableServerName]; !canonical {
+		for _, legacy := range legacyPortableServerNames {
+			if _, ok := document.Servers[legacy]; ok {
+				return legacy
+			}
+		}
 	}
 	return portableServerName
 }

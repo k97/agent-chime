@@ -14,9 +14,12 @@ import (
 type Edits struct {
 	Set    map[string]json.RawMessage `json:"set,omitempty"`
 	Remove []string                   `json:"remove,omitempty"`
+	// AllowAgents opts a trusted in-process caller into /agents/<id>/... leaves
+	// and the schema 2 upgrade. It is never decoded from caller JSON.
+	AllowAgents bool `json:"-"`
 }
 
-func editParts(pointer string) ([]string, error) {
+func editParts(pointer string, allowAgents bool) ([]string, error) {
 	if pointer == "" || !strings.HasPrefix(pointer, "/") {
 		return nil, &Error{Code: ConfigInvalid}
 	}
@@ -32,8 +35,30 @@ func editParts(pointer string) ([]string, error) {
 		}
 		parts[i] = strings.ReplaceAll(strings.ReplaceAll(p, "~1", "/"), "~0", "~")
 	}
+	tail := parts
+	if allowAgents {
+		if pointer == "/schemaVersion" {
+			return parts, nil
+		}
+		if parts[0] == "agents" {
+			if len(parts) < 4 {
+				return nil, &Error{Code: ConfigInvalid}
+			}
+			switch AgentID(parts[1]) {
+			case AgentClaude, AgentCodex, AgentQoder, AgentPi, AgentCursor, AgentGemini:
+			default:
+				return nil, &Error{Code: ConfigInvalid}
+			}
+			switch parts[2] {
+			case "notifications", "statuses", "debug":
+				tail = parts[2:] // a profile has the shape of Config
+			default:
+				return nil, &Error{Code: ConfigInvalid}
+			}
+		}
+	}
 	typ := reflect.TypeOf(Config{})
-	for _, part := range parts {
+	for _, part := range tail {
 		for typ.Kind() == reflect.Pointer {
 			typ = typ.Elem()
 		}
@@ -200,9 +225,13 @@ func ApplyRawEdits(d Document, edits Edits, assets AssetContext) (Document, erro
 	sort.Strings(paths)
 	parsed := make(map[string][]string, len(paths))
 	for i, p := range paths {
-		parts, err := editParts(p)
+		parts, err := editParts(p, edits.AllowAgents)
 		if err != nil {
 			return Document{}, err
+		}
+		// The schema version only moves forward: set to 2, never removed.
+		if p == "/schemaVersion" && string(bytes.TrimSpace(edits.Set[p])) != "2" {
+			return Document{}, &Error{Code: ConfigInvalid}
 		}
 		parsed[p] = parts
 		if i > 0 && (p == paths[i-1] || strings.HasPrefix(p, paths[i-1]+"/")) {

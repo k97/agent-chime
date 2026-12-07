@@ -1,0 +1,56 @@
+// Run: node checks/cues.check.ts (Node 23.6+ strips the types). Outside tsconfig: no @types/node.
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {allNotes, cueHTML} from "../src/cuerows.ts";
+
+const view = {Agent: "opencode", Path: "/c/agent-notifications.json", Revision: "r", DesktopEnabled: true, SystemSound: false,
+    DesktopOverridden: false, SoundOverridden: false, ReadOnly: "",
+    Events: ["task_complete", "question", "permission_request", "opencode_error"].map(Status => ({Status, Enabled: true, Overridden: false}))};
+const seen = {Agent: "opencode", State: "managed", Reason: "", SharedFile: false};
+const html = cueHTML(view, seen);
+for (const gone of ["<select", 'type="range"', 'type="text"', 'data-act="play"', 'data-act="test"']) assert.ok(!html.includes(gone));
+assert.equal(html.match(/data-act="cue-event"/g)!.length, 4);
+// no-consent renders no input
+assert.ok(!cueHTML(view, {...seen, State: "no-consent", Reason: "off at setup"}).includes("<input"));
+const ro = cueHTML({...view, ReadOnly: "old engine"}, seen);
+assert.equal(ro.match(/<input/g)!.length, ro.match(/<input[^>]*disabled/g)!.length);
+assert.ok(!cueHTML(view, {...seen, State: "damaged", Reason: "<img>"}).includes("<img>"));
+assert.match(allNotes([seen])[0], /don't reach it/);
+assert.match(allNotes([{...seen, Agent: "cursor", SharedFile: true}])[0], /ignores sound files/);
+assert.match(allNotes([{...seen, Agent: "cursor"}])[0], /uses another settings file/);
+
+// The pinned switches and labels, each switch showing its stored value.
+assert.match(html, /OpenCode plays only your system's default sound\. Sound files, volume and titles can't be changed for it\./);
+// The note is one spaced block above whatever follows it, for every observer tab that shows it.
+assert.match(readFileSync(new URL("../src/style.css", import.meta.url), "utf8"), /^\.intro \{ margin-bottom: 16px; \}$/m);
+for (const [agent, state] of [["opencode", "managed"], ["cursor", "managed"], ["opencode", "no-consent"]]) {
+    const page = cueHTML(view.Agent === agent ? view : {...view, Agent: agent}, {...seen, Agent: agent, State: state});
+    assert.match(page, /^<div class="intro"><p class="subtle">(?:(?!<\/div>).)*<\/p><\/div><(?:div class="master"|p class="notice")/s, `${agent} ${state}`);
+}
+for (const text of ["Notifications", "System sound", "Task complete", "Question", "Permission request", "Error"]) assert.ok(html.includes(`>${text}</label>`), text);
+assert.match(html, /<input[^>]* checked [^>]*data-act="cue-notify"/);
+assert.doesNotMatch(html, /<input[^>]* checked [^>]*data-act="cue-sound"/);
+assert.ok(html.includes('data-key="opencode_error"'));
+assert.ok(!html.includes("Use default") && !html.includes("Grok Build"));
+
+// Cursor: its own line, and overrides that can be undone unless the screen is read-only.
+const cursor = {...view, Agent: "cursor", SoundOverridden: true, Events: [{Status: "agent_stopping", Enabled: false, Overridden: true}]};
+const own = cueHTML(cursor, {...seen, Agent: "cursor"});
+assert.ok(own.includes("Checked with Cursor CLI before the Grok Build rename; newer releases are not yet verified."));
+assert.ok(own.includes(">Agent stopped</label>"));
+assert.equal(own.match(/Only Cursor CLI · <button[^>]*>Use default/g)!.length, 2);
+const locked = cueHTML({...cursor, ReadOnly: "<b>old</b>"}, {...seen, Agent: "cursor"});
+assert.equal(locked.match(/<button/g)!.length, locked.match(/<button[^>]*disabled/g)!.length);
+assert.ok(locked.includes("&lt;b&gt;old"));
+// An unmanaged agent points at its setup guide, even before any settings load.
+assert.match(cueHTML(null, {...seen, Agent: "cursor", State: "no-consent", Reason: "off at setup"}), /off at setup.*Cursor CLI setup guide/s);
+assert.match(cueHTML(null, seen), /Loading settings/);
+// One agent's settings never draw under another's tab.
+const wrong = cueHTML(cursor, seen);
+assert.match(wrong, /Loading settings/);
+assert.ok(!wrong.includes("<input"));
+// The guide is a link the app opens, not a repository path.
+const unmanaged = cueHTML(null, {...seen, State: "damaged", Reason: "broken"});
+assert.match(unmanaged, /data-url="https:\/\/github\.com\/k97\/agent-chime\/blob\/HEAD\/docs\/opencode-notifications\.md">OpenCode setup guide<\/button>/);
+assert.ok(!unmanaged.includes("(docs/"));
+console.log("cues ok");

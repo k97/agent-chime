@@ -110,13 +110,15 @@ func verifiedProjectedSelector(ctx context.Context, integration portable.Integra
 	} else if json.Unmarshal(document["mcpServers"], &servers) != nil {
 		return "", fmt.Errorf("%w: projected MCP servers invalid", ErrPreflight)
 	}
-	raw, found := servers[portableServerName]
-	_, legacy := servers[legacyPortableServerName]
-	if found && legacy {
-		return "", fmt.Errorf("%w: projected MCP server declared under both keys", ErrPreflight)
-	}
-	if !found {
-		raw, found = servers[legacyPortableServerName]
+	var raw json.RawMessage
+	found := false
+	for _, name := range append([]string{portableServerName}, legacyPortableServerNames...) {
+		if value, ok := servers[name]; ok {
+			if found {
+				return "", fmt.Errorf("%w: projected MCP server declared under more than one key", ErrPreflight)
+			}
+			raw, found = value, true
+		}
 	}
 	var server map[string]json.RawMessage
 	if !found || json.Unmarshal(raw, &server) != nil {

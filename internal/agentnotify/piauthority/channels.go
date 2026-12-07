@@ -6,9 +6,10 @@ import (
 
 	"github.com/777genius/agent-notifications/internal/agentnotify/portable"
 	"github.com/777genius/agent-notifications/internal/installruntime"
+	"github.com/777genius/agent-notifications/internal/observerpolicy"
 )
 
-const ChannelKey = "piNotifications"
+const ChannelKey = observerpolicy.PiChannelKey
 
 type Choices struct {
 	Desktop  *bool  `json:"desktop,omitempty"`
@@ -16,29 +17,11 @@ type Choices struct {
 	Preimage string `json:"preimage,omitempty"`
 }
 
-func channelChoices(route json.RawMessage) (desktop, webhook bool, exists bool, err error) {
-	var fields map[string]json.RawMessage
-	if len(route) > 0 && (json.Unmarshal(route, &fields) != nil || fields == nil) {
-		return false, false, false, ErrDenied
+func channelChoices(route json.RawMessage) (desktop, webhook, exists bool, err error) {
+	if desktop, webhook, exists, err = observerpolicy.PiChannels(route); err != nil { // always observerpolicy.ErrDenied
+		err = ErrDenied
 	}
-	raw, exists := fields[ChannelKey]
-	if !exists {
-		return false, false, false, nil
-	}
-	var value map[string]json.RawMessage
-	if json.Unmarshal(raw, &value) != nil || value == nil || value["desktop"] == nil || value["webhook"] == nil {
-		return false, false, true, ErrDenied
-	}
-	var desktopValue, webhookValue *bool
-	if json.Unmarshal(value["desktop"], &desktopValue) != nil || desktopValue == nil || json.Unmarshal(value["webhook"], &webhookValue) != nil || webhookValue == nil {
-		return false, false, true, ErrDenied
-	}
-	for key := range value {
-		if key != "desktop" && key != "webhook" {
-			return false, false, true, ErrDenied
-		}
-	}
-	return *desktopValue, *webhookValue, true, nil
+	return desktop, webhook, exists, err
 }
 
 // CommitChoices uses the existing policy transaction while setup owns its

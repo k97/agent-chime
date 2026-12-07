@@ -45,10 +45,13 @@ type Context struct {
 	SessionID       string
 	AnonymousCaller string
 	CallID          string
-	Provenance      Provenance
-	Locality        Locality
-	Interface       Interface
-	Hidden          bool
+	// QuietSessionID is the ID the host's hooks use for per-session quiet; "" when unknown.
+	// Omitted when empty so a daemon without the field still accepts the call.
+	QuietSessionID string `json:",omitempty"`
+	Provenance     Provenance
+	Locality       Locality
+	Interface      Interface
+	Hidden         bool
 }
 
 func Text(s string, limit int, required bool) bool {
@@ -65,7 +68,7 @@ func Text(s string, limit int, required bool) bool {
 
 func (o Context) Validate(n notification.Navigation) error {
 	if !Text(o.Provider, 256, true) || !Text(o.Namespace, 256, true) ||
-		!Text(o.SessionID, 256, false) || !Text(o.AnonymousCaller, 256, false) || !Text(o.CallID, 256, false) {
+		!Text(o.SessionID, 256, false) || !Text(o.AnonymousCaller, 256, false) || !Text(o.CallID, 256, false) || !Text(o.QuietSessionID, 256, false) {
 		return errors.New("invalid_origin")
 	}
 	if o.Provenance != ClientMetadata && o.Provenance != CallerAsserted {
@@ -101,6 +104,7 @@ func (o Context) Scope() (source, session string) {
 type RoutePolicy struct {
 	Platform            string
 	Linux               notification.LinuxBinding
+	Windows             notification.WindowsBinding
 	LocalRouting        bool
 	AllowUnknownCaller  bool
 	AllowCallerAsserted bool
@@ -141,6 +145,17 @@ func ResolveCodex(o Context, p RoutePolicy) Target {
 	}
 	if o.Provenance == CallerAsserted && !p.AllowCallerAsserted {
 		return no("caller_asserted_disabled")
+	}
+	if p.Platform == "windows" {
+		if !Text(p.Windows.SnapshotPath, 1024, true) || len(p.Windows.SHA256) != 64 || o.SessionID == "." || o.SessionID == ".." {
+			return no("windows_binding_unavailable")
+		}
+		for _, c := range p.Windows.SHA256 {
+			if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+				return no("windows_binding_unavailable")
+			}
+		}
+		return Target{Desktop: notification.DesktopTarget{Provider: "codex", ThreadID: o.SessionID, Windows: p.Windows}, Navigation: notification.NavigationResult{Capability: "available", Precision: "chat_id", Scope: "selected_windows_generation", Reason: "configured_codex_desktop"}}
 	}
 	if p.Platform == "linux" {
 		if !Text(p.Linux.SnapshotPath, 1024, true) || !Text(p.Linux.SHA256, 64, true) {

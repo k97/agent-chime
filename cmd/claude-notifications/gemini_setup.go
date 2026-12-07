@@ -31,6 +31,7 @@ func runGeminiSetup(args []string, output io.Writer) int {
 	f.StringVar(&r.ChannelPreimage, "channel-preimage", "", "frozen product channel preimage from bootstrap")
 	f.BoolVar(&r.Desktop, "desktop", false, "opt in to desktop notifications")
 	f.BoolVar(&r.Webhook, "webhook", false, "opt in to webhook notifications")
+	f.BoolVar(&r.Quiet, "chat-quiet", false, "add the quiet-from-chat server and hook")
 	if err := f.Parse(args[1:]); err != nil {
 		return 2
 	}
@@ -75,6 +76,7 @@ func runGeminiSetup(args []string, output io.Writer) int {
 		_, _ = fmt.Fprintf(output, "Gemini notification permission: %s\n", permission)
 		return 0
 	}
+	r.Notice = func(note string) { _, _ = fmt.Fprintf(output, "setup-gemini: %s\n", note) }
 	if err := geminiinstall.Apply(ctx, r); err != nil {
 		_, _ = fmt.Fprintf(output, "setup-gemini: %v\n", err)
 		return 1

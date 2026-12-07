@@ -218,9 +218,9 @@ func (b *board) paint() error {
 	cardWidth := min(b.options.Width-1, 96)
 	card := cardWidth >= 40
 	innerWidth := cardWidth - 4
-	lines := []string{clip("  Agent Notifications", b.options.Width)}
+	lines := []string{clip("  Agent Chime", b.options.Width)}
 	if card {
-		title := "─ Agent Notifications "
+		title := "─ Agent Chime "
 		lines = []string{"\x1b[36m  ╭" + title + strings.Repeat("─", innerWidth-utf8.RuneCountInString(title)) + "╮\x1b[0m"}
 	}
 	globalPhase := b.globalPhase()

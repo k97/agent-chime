@@ -146,35 +146,39 @@ func TestNewExecHookUsesArgsWithoutShell(t *testing.T) {
 
 func TestWindowsHookSettingsUseExecFormForAllHooks(t *testing.T) {
 	settings := newWindowsHookSettings(`C:\Tools\claude-notifications-windows-amd64.exe`)
-	expected := map[string]string{
-		"PreToolUse":   "PreToolUse",
-		"Notification": "Notification",
-		"Stop":         "Stop",
-		"SubagentStop": "SubagentStop",
-		"TeammateIdle": "TeammateIdle",
+	expected := map[string][]string{
+		"PreToolUse":       {"PreToolUse", "SessionQuietPre"},
+		"PostToolUse":      {"SessionQuietPost"},
+		"Notification":     {"Notification"},
+		"Stop":             {"Stop"},
+		"SubagentStop":     {"SubagentStop"},
+		"TeammateIdle":     {"TeammateIdle"},
+		"UserPromptSubmit": {"UserPromptSubmit"},
 	}
 
-	for hookEvent, expectedArg := range expected {
+	for hookEvent, expectedArgs := range expected {
 		groups := settings.Hooks[hookEvent]
-		if len(groups) != 1 {
-			t.Fatalf("%s groups = %d, want 1", hookEvent, len(groups))
+		if len(groups) != len(expectedArgs) {
+			t.Fatalf("%s groups = %d, want %d", hookEvent, len(groups), len(expectedArgs))
 		}
-		if len(groups[0].Hooks) != 1 {
-			t.Fatalf("%s commands = %d, want 1", hookEvent, len(groups[0].Hooks))
-		}
+		for i, expectedArg := range expectedArgs {
+			if len(groups[i].Hooks) != 1 {
+				t.Fatalf("%s commands = %d, want 1", hookEvent, len(groups[i].Hooks))
+			}
 
-		hook := groups[0].Hooks[0]
-		if hook.Command != `C:\Tools\claude-notifications-windows-amd64.exe` {
-			t.Fatalf("%s command = %q", hookEvent, hook.Command)
-		}
-		if want := []string{"handle-hook", expectedArg}; !reflect.DeepEqual(hook.Args, want) {
-			t.Fatalf("%s args = %#v, want %#v", hookEvent, hook.Args, want)
-		}
-		if hook.Shell != "" {
-			t.Fatalf("%s shell = %q, want empty", hookEvent, hook.Shell)
-		}
-		if strings.Contains(hook.Command, "|") {
-			t.Fatalf("%s command contains shell pipe: %q", hookEvent, hook.Command)
+			hook := groups[i].Hooks[0]
+			if hook.Command != `C:\Tools\claude-notifications-windows-amd64.exe` {
+				t.Fatalf("%s command = %q", hookEvent, hook.Command)
+			}
+			if want := []string{"handle-hook", expectedArg}; !reflect.DeepEqual(hook.Args, want) {
+				t.Fatalf("%s args = %#v, want %#v", hookEvent, hook.Args, want)
+			}
+			if hook.Shell != "" {
+				t.Fatalf("%s shell = %q, want empty", hookEvent, hook.Shell)
+			}
+			if strings.Contains(hook.Command, "|") {
+				t.Fatalf("%s command contains shell pipe: %q", hookEvent, hook.Command)
+			}
 		}
 	}
 }

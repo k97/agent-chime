@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key>
-    <string>com.777genius.agent-notifications</string>
+    <string>io.github.k97.agent-chime.notifier</string>
     <key>CFBundleExecutable</key>
     <string>terminal-notifier-modern</string>
     <key>CFBundleName</key>
-    <string>Agent Notifications</string>
+    <string>Agent Chime</string>
     <key>CFBundleDisplayName</key>
-    <string>Agent Notifications</string>
+    <string>Agent Chime</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleVersion</key>
@@ -24,5 +24,7 @@
     <string>AppIcon</string>
     <key>NSUserNotificationAlertStyle</key>
     <string>banner</string>
+    <key>NSAppleEventsUsageDescription</key>
+    <string>Agent Chime focuses the exact terminal tab of the session that sent a notification when you click it.</string>
 </dict>
 </plist>

@@ -1,0 +1,280 @@
+// Run: node checks/cuetabs.check.ts. Drives src/cues.ts and src/sounds.ts against a fake App.
+import assert from "node:assert/strict";
+import {registerHooks} from "node:module";
+
+const calls: unknown[][] = [];
+const views: Record<string, any> = {};
+let refuse = ""; // the error the next SaveCues returns
+const view = (Agent: string, Revision: string) => ({Agent, Path: `/c/${Agent}.json`, Revision, DesktopEnabled: true, SystemSound: false,
+    DesktopOverridden: false, SoundOverridden: false, ReadOnly: "", Events: [{Status: "question", Enabled: true, Overridden: false}]});
+const shared = {Agent: "", Path: "/c/config.json", Revision: "s", DesktopEnabled: true, SoundEnabled: true, Volume: 1, DesktopOverridden: {}, Events: []};
+const event = (Status: string) => ({Status, Title: "t", Sound: "/s.mp3", Enabled: true, Overridden: false, SoundMissing: false});
+// The sound tabs of observers: their own events, and Pi its own file.
+const own: Record<string, object> = {pi: {Path: "/pi/config.json", Events: [event("task_complete")]}, qoder: {Events: [event("agent_error")]}};
+Object.assign(globalThis, {
+    HTMLElement: class {},
+    Browser: {OpenURL: async (url: string) => void calls.push(["OpenURL", url])},
+    App: {
+        LoadCues: async (a: string) => (calls.push(["LoadCues", a]), views[a]),
+        SaveCues: async (a: string, revision: string, changes: unknown[]) => {
+            calls.push(["SaveCues", a, revision, changes]);
+            const error = refuse;
+            refuse = "";
+            if (error) throw new Error(error);
+            return views[a] = view(a, revision + "+");
+        },
+        Load: async (a: string) => (calls.push(["Load", a]), {...shared, Agent: a, ...own[a]}),
+        SoundList: async (a: string) => (calls.push(["SoundList", a]), []),
+    },
+});
+const fake = `data:text/javascript,export const App = globalThis.App, Browser = globalThis.Browser, Clipboard = {};
+    export const ObserverState = {ObserverManaged: "managed"};
+    export const State = {Ready: "ready", NoHelper: "no-helper", Original: "original", Absent: "absent", NotDownloaded: "not-downloaded"};`;
+registerHooks({
+    resolve(specifier, context, next) {
+        if (specifier.includes("/bindings/") || specifier === "@wailsio/runtime") return {url: fake, shortCircuit: true};
+        if (specifier.endsWith(".svg")) return {url: "data:text/javascript,export default ''", shortCircuit: true};
+        return next(/^\.\/[a-z]+$/i.test(specifier) ? `${specifier}.ts` : specifier, context);
+    },
+});
+const cues = await import("../src/cues.ts");
+const sounds = await import("../src/sounds.ts");
+const setup = await import("../src/setup.ts");
+
+const store = new Map<string, string>();
+const seen = (Agent: string, State = "managed") => ({Agent, State, Reason: State === "managed" ? "" : "off at setup", SharedFile: false});
+const ctx: any = {installs: [{Agent: "claude", State: "ready"}], observers: [seen("opencode"), seen("cursor")], path: "",
+    render() {}, check() {}, remember: (k: string, v?: string) => (v !== undefined && store.set(k, v), store.get(k) ?? null)};
+const settle = () => new Promise(done => setTimeout(done, 5));
+const input = (act: string, checked: boolean, status = "") => ({dataset: {act}, checked, name: "", closest: () => status ? {dataset: {key: status}} : null}) as any;
+const button = (data: Record<string, string>, status = "") => ({dataset: data, closest: () => status ? {dataset: {key: status}} : null}) as any;
+const sent = (name: string) => calls.filter(c => c[0] === name);
+views.opencode = view("opencode", "o1");
+views.cursor = view("cursor", "c1");
+
+// A tab shows no switches until its own settings arrive.
+cues.open(ctx, seen("opencode"));
+assert.ok(!cues.render(seen("opencode")).includes("<input"));
+await settle();
+assert.match(cues.render(seen("opencode")), /<input/);
+cues.open(ctx, seen("cursor"));
+assert.ok(!cues.render(seen("cursor")).includes("<input"), "the other agent's switches under this tab");
+await settle();
+
+// A save queued before a tab switch still goes to its own agent, at its own revision.
+cues.open(ctx, seen("opencode"));
+await settle();
+calls.length = 0;
+cues.change(ctx, input("cue-event", false, "question"), "change");
+cues.open(ctx, seen("cursor"));
+await settle();
+assert.deepEqual(sent("SaveCues"), [["SaveCues", "opencode", "o1", [{Status: "question", Field: "enabled", On: false, Inherit: false}]]]);
+
+// The other controls; each save carries the revision the one before returned.
+calls.length = 0;
+cues.change(ctx, input("cue-notify", false), "change");
+cues.change(ctx, input("cue-sound", true), "change");
+cues.click(ctx, button({act: "cue-inherit", field: "sound"}));
+cues.click(ctx, button({act: "cue-default"}, "question"));
+cues.change(ctx, input("cue-notify", true), "input"); // only change saves
+await settle();
+assert.deepEqual(sent("SaveCues").map(c => [c[2], (c[3] as unknown[])[0]]), [
+    ["c1", {Status: "", Field: "enabled", On: false, Inherit: false}],
+    ["c1+", {Status: "", Field: "sound", On: true, Inherit: false}],
+    ["c1++", {Status: "", Field: "sound", On: false, Inherit: true}],
+    ["c1+++", {Status: "question", Field: "enabled", On: false, Inherit: true}],
+]);
+
+// A conflict reloads, says so, and drops what was clicked on the old screen: nothing is retried.
+for (const [code, said] of [["ConfigConflict", /Settings changed outside the app\.<\/strong> They have been reloaded/],
+    ["ConfigCommitUncertain", /The save may have reached the file, so the settings were reloaded/],
+    ["ConfigRecoveryRequired", /The save may have reached the file/]] as const) {
+    calls.length = 0;
+    refuse = `x.json: ${code}`;
+    cues.change(ctx, input("cue-notify", false), "change");
+    cues.change(ctx, input("cue-sound", true), "change");
+    await settle();
+    assert.deepEqual(calls.map(c => c[0]), ["SaveCues", "LoadCues"], code);
+    assert.match(cues.render(seen("cursor")), said);
+}
+// Any other refusal is shown as it is.
+calls.length = 0;
+refuse = "x.json: <ConfigLockTimeout>";
+cues.change(ctx, input("cue-notify", false), "change");
+await settle();
+assert.deepEqual(calls.map(c => c[0]), ["SaveCues"]);
+assert.match(cues.render(seen("cursor")), /&lt;ConfigLockTimeout&gt;/);
+
+// An unmanaged agent loads nothing, and its guide opens in the browser.
+calls.length = 0;
+cues.open(ctx, seen("opencode", "damaged"));
+await settle();
+cues.click(ctx, button({url: "https://example.test/guide"}));
+assert.deepEqual(calls, [["OpenURL", "https://example.test/guide"]]);
+
+// Tabs: installed engines, then observers. An observer tab never reaches Load or SoundList.
+store.set("agent", "cursor");
+calls.length = 0;
+sounds.refresh(ctx);
+await settle();
+assert.ok(!calls.some(c => (c[0] === "Load" || c[0] === "SoundList") && (c[1] === "cursor" || c[1] === "opencode")), JSON.stringify(calls));
+let html = sounds.render(ctx);
+assert.deepEqual([...html.matchAll(/name="agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "opencode", "cursor"]);
+assert.match(html, /value="cursor" checked/);
+assert.match(html, /data-act="cue-notify"/);
+assert.doesNotMatch(html, /don't reach it|undefined/);
+
+// Leaving for All: no switches of the agent left behind, and All says what it does not reach.
+sounds.change(ctx, {dataset: {}, name: "agent", value: "", closest: () => null} as any, "change");
+assert.doesNotMatch(sounds.render(ctx), /data-act="cue-/);
+await settle();
+html = sounds.render(ctx);
+assert.match(html, /OpenCode keeps its own settings file, so changes here don't reach it\./);
+assert.match(html, /Cursor CLI uses another settings file/);
+
+// From an agent's own sounds tab, through an observer tab, to All: the old agent's rows are not shown under All.
+const pick = (value: string) => sounds.change(ctx, {dataset: {}, name: "agent", value, closest: () => null} as any, "change");
+pick("claude");
+await settle();
+pick("opencode");
+await settle();
+pick("");
+assert.match(sounds.render(ctx), /Loading settings/);
+await settle();
+
+// A remembered tab that is gone falls back to All.
+pick("opencode");
+await settle();
+ctx.observers = [seen("cursor")];
+sounds.refresh(ctx);
+await settle();
+html = sounds.render(ctx);
+assert.match(html, /value="" checked/);
+assert.doesNotMatch(html, /value="opencode"/);
+// A failed observer read is named on the All tab, escaped, and only then.
+pick("");
+await settle();
+assert.doesNotMatch(sounds.render(ctx), /could not check which other agents/);
+ctx.observersError = "could not be <read>";
+assert.match(sounds.render(ctx), /Agent Chime could not check which other agents are set up: could not be &lt;read&gt;\./);
+ctx.observersError = "no access.";
+assert.match(sounds.render(ctx), /set up: no access\.</, "one trailing period, not two");
+ctx.observersError = "";
+assert.doesNotMatch(sounds.render(ctx), /could not check which other agents/);
+// Preferences keeps the Ollama note.
+assert.ok(setup.render(ctx).includes("Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified."));
+// Observers alone are not a ready engine: Sounds still needs Claude Code or Codex to play, so warn and name them.
+const engineLine = (installs: object[], observers: object[]) => setup.engine(installs as any, observers as any);
+for (const installs of [[], [{Agent: "claude", State: "absent"}, {Agent: "codex", State: "absent"}]]) {
+    Object.assign(ctx, {installs, observers: [seen("opencode")]});
+    assert.match(setup.render(ctx), /<div class="banner warn" id="engine-banner"[^>]*><strong class="status"><svg(?:(?!<\/strong>).)*<\/svg>Engine: OpenCode only<\/strong>/s);
+    const line = engineLine(installs, [seen("opencode"), seen("cursor", "no-consent")]);
+    assert.equal(line.ok, false);
+    assert.ok(line.html.startsWith(engineLine([], []).html.replace("No engine found", "")), "the warning icon");
+    assert.match(line.html, /Engine: OpenCode, Cursor CLI \(limited\) only$/);
+    assert.doesNotMatch(line.html, /ready/i);
+}
+// Other cases unchanged: an engine and a managed observer are ready.
+assert.deepEqual(engineLine([{Agent: "claude", State: "ready"}], [seen("opencode")]).ok, true);
+assert.match(engineLine([{Agent: "claude", State: "ready"}], [seen("opencode")]).html, /Engine: ready$/);
+assert.match(engineLine([], []).html, /No engine found$/);
+// Observer agents alone, set up fully or limited: All still edits sounds and does not say nothing is set up.
+for (const state of ["managed", "no-consent"]) {
+    Object.assign(ctx, {installs: [{Agent: "claude", State: "absent"}], observers: [seen("cursor", state)]});
+    pick("");
+    await settle();
+    html = sounds.render(ctx);
+    assert.match(html, /<div class="master">/, state);
+    assert.doesNotMatch(html, /No engine found/, state);
+    assert.match(html, /Play and Send test need the Claude Code or Codex engine/, state);
+    assert.match(html, /Set up Claude Code or Codex in Preferences > Agents\./, state);
+}
+// A native Codex plugin installed without its engine, with OpenCode and no Claude Code engine.
+Object.assign(ctx, {installs: [{Agent: "claude", State: "absent"}, {Agent: "codex", State: "not-downloaded"}], observers: [seen("opencode")]});
+{
+    const line = setup.engine(ctx.installs, ctx.observers);
+    assert.equal(line.ok, false);
+    assert.match(line.html, /Engine: 1 ready, 1 limited$/);
+    pick("");
+    await settle();
+    html = sounds.render(ctx);
+    assert.deepEqual([...html.matchAll(/name="agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "codex", "opencode"]);
+    assert.match(html, /Play and Send test need the engine, and the Codex plugin is installed without it\./);
+    assert.doesNotMatch(html, /isn't installed|No engine found/);
+}
+// Pi and Qoder are observers with sound tabs of their own.
+Object.assign(ctx, {installs: [{Agent: "claude", State: "ready"}], observers: [seen("pi"), seen("qoder")], path: ""});
+pick("");
+await settle();
+calls.length = 0;
+pick("pi");
+await settle();
+html = sounds.render(ctx);
+assert.deepEqual(calls, [["Load", "pi"], ["SoundList", "pi"]], 'pi tab loads with Load("pi")');
+assert.deepEqual([...html.matchAll(/name="agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "pi", "qoder"]);
+assert.doesNotMatch(html, /undefined/);
+assert.equal(ctx.path, "/c/config.json", "Preferences keeps naming the shared settings file");
+assert.match(html, /data-key="task_complete"/);
+assert.doesNotMatch(html, /Send test|data-act="test"|older engine/, "pi tab has no Send test");
+assert.match(html, /aria-label="Title for Task complete" title="Title for Task complete"/);
+assert.match(html, /data-act="title"/);
+
+pick("qoder");
+await settle();
+html = sounds.render(ctx);
+assert.match(html, /data-key="agent_error"(?:(?!<\/li>).)*>Agent error</s, "qoder tab shows agent_error row");
+assert.doesNotMatch(html, /data-act="test"/);
+
+// Any engine plays for them, even one that cannot send a test; with none, the usual reason shows.
+for (const [state, disabled] of [["original", false], ["absent", true]] as const) {
+    ctx.installs = [{Agent: "codex", State: state}];
+    html = sounds.render(ctx);
+    assert.equal(/data-act="play"[^>]* disabled/.test(html), disabled, state);
+    assert.equal(html.includes("Play and Send test need the Claude Code or Codex engine"), disabled, state);
+    assert.doesNotMatch(html, /older engine|notification helper/, state);
+}
+
+ctx.installs = [{Agent: "claude", State: "ready"}];
+ctx.observers = [seen("pi"), {...seen("qoder", "no-consent"), Reason: "off <at> setup"}];
+sounds.refresh(ctx);
+await settle();
+assert.match(sounds.render(ctx), /^<div class="head"><h1>Sounds<\/h1><fieldset(?:(?!<\/fieldset>).)*<\/fieldset><\/div><p class="notice"><svg(?:(?!<\/svg>).)*<\/svg><span>off &lt;at&gt; setup<\/span><\/p>$/s,
+    "unmanaged qoder shows only its reason");
+
+pick("");
+await settle();
+html = sounds.render(ctx);
+assert.match(html, /Pi uses another settings file, so changes here don't reach it\./, "All tab notes Pi's other file");
+assert.match(html, /Qoder plays only the five built-in sounds, so a sound pack chosen here stays silent in Qoder\./, "All tab notes Qoder plays no packs");
+ctx.observers = [{...seen("pi"), SharedFile: true}];
+assert.match(sounds.render(ctx), /Pi follows these settings unless its own tab overrides them\./);
+
+assert.doesNotMatch(setup.render(ctx), /default sound|class="agent"/, "Preferences lists no engines");
+// Gemini CLI: a switches tab like Cursor's, read and saved as LoadCues("gemini"); never Load or SoundList.
+views.gemini = view("gemini", "g1");
+Object.assign(ctx, {installs: [{Agent: "claude", State: "ready"}], observers: [seen("gemini")], path: ""});
+pick("");
+await settle();
+calls.length = 0;
+pick("gemini");
+await settle();
+html = sounds.render(ctx);
+assert.deepEqual(calls, [["LoadCues", "gemini"]], 'the gemini tab uses LoadCues("gemini")');
+assert.deepEqual([...html.matchAll(/name="agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "gemini"]);
+assert.equal(sounds.agents.gemini, "Gemini CLI");
+assert.equal(sounds.agentIcons.gemini, "gemini-cli-logo");
+assert.match(html, /value="gemini" checked/);
+assert.match(html, /Gemini CLI plays only your system's default sound\./);
+assert.doesNotMatch(html, /Grok Build|undefined|data-act="test"/);
+calls.length = 0;
+sounds.change(ctx, input("cue-event", false, "question"), "change");
+await settle();
+assert.deepEqual(sent("SaveCues"), [["SaveCues", "gemini", "g1", [{Status: "question", Field: "enabled", On: false, Inherit: false}]]]);
+assert.ok(!sent("Load").length && !sent("SoundList").length);
+pick("");
+await settle();
+assert.match(sounds.render(ctx), /Gemini CLI follows these switches unless its own tab overrides them\. It ignores sound files, volume and titles\./);
+ctx.observers = [seen("gemini", "no-consent")];
+pick("gemini");
+assert.match(sounds.render(ctx), /data-url="https:\/\/github\.com\/k97\/agent-chime\/blob\/HEAD\/docs\/gemini-notifications\.md">Gemini CLI setup guide</, "an unmanaged tab links its guide");
+console.log("cue tabs ok");

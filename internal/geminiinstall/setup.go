@@ -15,7 +15,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/777genius/agent-notifications/internal/geminisource"
 	"github.com/777genius/agent-notifications/internal/installruntime"
+	"github.com/777genius/plugin-kit-ai/install/integrationctl/agentplugins/adapters/nativeconfig"
 	"github.com/777genius/plugin-kit-ai/install/integrationctl/agentplugins/geminihooks"
 )
 
@@ -35,8 +37,12 @@ type Request struct {
 	ChannelPreimage                                      string
 	Desktop, Webhook                                     bool
 	GOOS, GOARCH                                         string
+	// Quiet adds the quiet-from-chat server and hook; an install that has them keeps them.
+	Quiet bool
 	// Fault forwards the existing kernel test seam; the CLI never supplies it.
 	Fault func(string) error
+	// Notice receives what a successful change left undone; nil drops it.
+	Notice func(string)
 }
 
 func DefaultRequest(action Action) Request {
@@ -123,7 +129,7 @@ func Apply(ctx context.Context, r Request) error {
 	if err != nil {
 		return err
 	}
-	if l.ID != "" && l.RuntimeRoot != r.RuntimeRoot {
+	if l.RuntimeRoot != "" && l.RuntimeRoot != r.RuntimeRoot { // "": the last agent left Claude's cache as the root
 		return errors.New("runtime root differs from managed installation")
 	}
 	if registered && c.RuntimeRoot != r.RuntimeRoot {
@@ -193,7 +199,12 @@ func Apply(ctx context.Context, r Request) error {
 	if r.GOOS == "windows" {
 		shell = geminihooks.PowerShell
 	}
-	next := receipt{Version: 1, SettingsPath: settings, Binding: binding, Shell: shell, Specs: hookSpecs(binary, root, binding)}
+	quiet := r.Quiet || previous != nil && previous.Server != nil
+	specs := hookSpecs(binary, root, binding)
+	if !quiet {
+		specs = specs[:2]
+	}
+	next := receipt{Version: 1, SettingsPath: settings, Binding: binding, Shell: shell, Specs: specs}
 	data, mode, err := readBinary(r.BinarySource, r.GOOS, r.GOARCH)
 	if err != nil {
 		return err
@@ -262,32 +273,29 @@ func Apply(ctx context.Context, r Request) error {
 				return nil, err
 			}
 			operation := geminihooks.Install
-			var owned *geminihooks.Receipt
-			if previous != nil {
-				owned = previous.Owned
-			}
 			if r.Action == Update {
 				operation = geminihooks.Update
 			}
-			plan, err := geminihooks.Plan(geminihooks.Request{Settings: settingsBytes, Shell: shell, Operation: operation, Hooks: next.Specs, Previous: owned})
+			desired, owned, server, err := planSettings(settingsBytes, settings, shell, operation, next.Specs, previous, binary, quiet)
 			if err != nil {
 				return nil, err
 			}
-			next.Owned = plan.Receipt
-			if err := geminihooks.VerifyOwned(plan.Desired, next.Owned); err != nil {
+			next.Owned, next.Server = owned, server
+			if err := geminihooks.VerifyOwned(desired, next.Owned); err != nil {
 				return nil, err
 			}
 			receiptData, err := receiptBytes(next)
 			if err != nil {
 				return nil, err
 			}
-			if registered && plan.NoOp && assetsNoOp && bytes.Equal(receiptData, previousBytes) &&
+			unchanged := bytes.Equal(desired, settingsBytes)
+			if registered && unchanged && assetsNoOp && bytes.Equal(receiptData, previousBytes) &&
 				policyDesktop == r.Desktop && policyWebhook == r.Webhook {
 				return nil, noChange
 			}
 			extra := []installruntime.File{{Path: receiptPath, Before: beforeReceipt, Data: receiptData, Mode: 0600}}
-			if !plan.NoOp {
-				extra = append(extra, settingsFile(settings, beforeSettings, plan.Desired))
+			if !unchanged {
+				extra = append(extra, settingsFile(settings, beforeSettings, desired))
 			}
 			return extra, nil
 		},
@@ -310,6 +318,108 @@ func readSettings(path string) ([]byte, installruntime.Identity, error) {
 		err = errors.New("existing Gemini settings file is empty")
 	}
 	return data, before, err
+}
+
+// editedEntry describes our MCP entry once the user has changed it.
+func editedEntry(name string) string {
+	return "mcpServers." + name + " entry that was changed after Agent Chime wrote it"
+}
+
+// planSettings applies our hooks and, when quiet, the quiet MCP entry to
+// settings bytes and returns the result with the receipts that own them. It
+// writes nothing. A removal returns a server receipt only when it left a
+// user-changed entry.
+func planSettings(data []byte, path string, shell geminihooks.Shell, op geminihooks.Operation, specs []geminihooks.HookSpec, previous *receipt, binary string, quiet bool) ([]byte, *geminihooks.Receipt, *nativeconfig.Receipt, error) {
+	var owned *geminihooks.Receipt
+	var server *nativeconfig.Receipt
+	if previous != nil {
+		owned, server = previous.Owned, previous.Server
+	}
+	plan, err := geminihooks.Plan(geminihooks.Request{Settings: data, Shell: shell, Operation: op, Hooks: specs, Previous: owned})
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// The kernel edits these bytes in memory; Commit writes the result under our locks.
+	file := &memorySettings{path: path, data: plan.Desired}
+	kernel := nativeconfig.NewWithFileIO(file)
+	req := nativeconfig.Request{Paths: nativeconfig.Paths{JSON: path}, Codec: nativeconfig.CodecGemini, Name: geminisource.QuietServer, Server: quietServer(binary), Owned: server}
+	present, exact := false, false
+	if server != nil {
+		req.Name = server.Name // where we wrote it: earlier setups used the old name
+		if present, exact, err = kernel.Inspect(req.Paths, req.Codec, req.Name, server); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	switch {
+	case op == geminihooks.Remove && !present:
+		return plan.Desired, plan.Receipt, nil, nil // nothing we wrote is there (legacy install, or the user removed it)
+	case op == geminihooks.Remove && !exact:
+		return plan.Desired, plan.Receipt, server, nil // the user changed it, so it stays and remove says so
+	case op == geminihooks.Remove:
+		req.Action = nativeconfig.ActionRemove
+	case !quiet && server == nil:
+		return plan.Desired, plan.Receipt, nil, nil // chat quiet was never asked for
+	case present && !exact:
+		return nil, nil, nil, fmt.Errorf("%s has an %s; restore or remove it, then run setup again", path, editedEntry(req.Name))
+	case req.Name != geminisource.QuietServer:
+		// Move our entry to the new name: remove it if still there, then add it.
+		if present {
+			req.Action = nativeconfig.ActionRemove
+			if _, err := kernel.Apply(req); err != nil {
+				return nil, nil, nil, err
+			}
+		}
+		req.Name, req.Owned, req.Action = geminisource.QuietServer, nil, nativeconfig.ActionAdd
+	case !present:
+		// No receipt (so not inspected) or the user removed our entry; Add still
+		// refuses any entry with our name.
+		req.Action = nativeconfig.ActionAdd
+	default:
+		want, err := nativeconfig.DesiredReceipt(path, req.Codec, req.Name, req.Server, nativeconfig.Placeholders{})
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if exact && *server == want {
+			return plan.Desired, plan.Receipt, server, nil // rewriting would change formatting only
+		}
+		req.Action = nativeconfig.ActionUpdate // e.g. a new binary path
+	}
+	applied, err := kernel.Apply(req)
+	if errors.Is(err, nativeconfig.ErrCollision) {
+		return nil, nil, nil, fmt.Errorf("%s already has an mcpServers.%s entry that Agent Chime did not write; rename or remove it, then run setup again", path, req.Name)
+	}
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	if req.Action == nativeconfig.ActionRemove {
+		return file.data, plan.Receipt, nil, nil
+	}
+	return file.data, plan.Receipt, &applied, nil
+}
+
+// memorySettings lets the MCP kernel plan an edit without touching the disk.
+type memorySettings struct {
+	path string
+	data []byte
+}
+
+func (m *memorySettings) ReadNoFollow(path string) ([]byte, os.FileMode, bool, error) {
+	if path != m.path {
+		return nil, 0, false, nil
+	}
+	return bytes.Clone(m.data), 0600, m.data != nil, nil
+}
+
+func (m *memorySettings) WriteAtomic(path string, body []byte, _ os.FileMode) error {
+	if path != m.path {
+		return errors.New("unexpected Gemini settings path")
+	}
+	m.data = bytes.Clone(body)
+	return nil
+}
+
+func (m *memorySettings) RemoveNoFollow(string) error {
+	return errors.New("gemini settings are never removed")
 }
 
 func settingsFile(path string, before installruntime.Identity, data []byte) installruntime.File {
@@ -438,7 +548,7 @@ func remove(ctx context.Context, r Request, l installruntime.Ledger) error {
 			return errors.New("gemini consent revoked; original --config-root required for cleanup")
 		}
 	}
-	gen := l.Generation
+	gen, kept := l.Generation, false
 	_, err = installruntime.Commit(ctx, installruntime.Request{
 		ControlRoot: r.ControlRoot, RuntimeRoot: r.RuntimeRoot, Owner: "existing-installer", ConsumerID: consumerID,
 		RemoveConsumer: true, ExpectedGeneration: &gen, ConfigPaths: []string{previous.SettingsPath},
@@ -447,13 +557,14 @@ func remove(ctx context.Context, r Request, l installruntime.Ledger) error {
 			if err != nil {
 				return nil, err
 			}
-			plan, err := geminihooks.Plan(geminihooks.Request{Settings: data, Shell: previous.Shell, Operation: geminihooks.Remove, Previous: previous.Owned})
+			desired, _, left, err := planSettings(data, previous.SettingsPath, previous.Shell, geminihooks.Remove, nil, &previous, c.Commands[0], false)
 			if err != nil {
 				return nil, err
 			}
+			kept = left != nil
 			var files []installruntime.File
-			if !plan.NoOp {
-				files = append(files, settingsFile(previous.SettingsPath, before, plan.Desired))
+			if !bytes.Equal(desired, data) {
+				files = append(files, settingsFile(previous.SettingsPath, before, desired))
 			}
 			if len(l.Consumers) > 1 {
 				path := filepath.Join(r.ControlRoot, receiptName)
@@ -475,5 +586,8 @@ func remove(ctx context.Context, r Request, l installruntime.Ledger) error {
 			return files, nil
 		},
 	})
+	if err == nil && kept && r.Notice != nil {
+		r.Notice(fmt.Sprintf("%s has an %s; it was left in place. Remove it yourself if you no longer want it.", previous.SettingsPath, editedEntry(previous.Server.Name)))
+	}
 	return err
 }

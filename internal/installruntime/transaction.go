@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/777genius/agent-notifications/internal/strictjson"
+	"github.com/777genius/agent-notifications/internal/windowscallback"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -53,6 +54,7 @@ type Consumer struct {
 	OpenCode     *OpenCodeRegistration `json:",omitempty"`
 }
 type Ledger struct {
+	WindowsRetained  []windowscallback.Binding `json:",omitempty"`
 	WriterFloor      int
 	Enabled          bool
 	Native           *NativeRecord
@@ -68,6 +70,7 @@ type Ledger struct {
 	PendingMutation  *PendingMutation `json:",omitempty"`
 }
 type transaction struct {
+	Windows        *WindowsChange  `json:",omitempty"`
 	OrphanRecovery *orphanDecision `json:",omitempty"`
 	OpenCodeInit   *File           `json:",omitempty"`
 	OpenCodePurge  *PurgeTree      `json:",omitempty"`
@@ -87,6 +90,7 @@ type transaction struct {
 type Request struct {
 	// cacheRepair is set only by the exact missing-cache repair adapter.
 	cacheRepair bool
+	Windows     *WindowsChange
 	// OrphanRecovery is an exclusive absence-only metadata transaction.
 	// ExpectedPolicy may additionally fence preview's raw policy observation.
 	OrphanRecovery *OrphanRecoveryRequest
@@ -193,7 +197,11 @@ func readLedger(root string) (Ledger, error) {
 	if err == nil && (!acceptedLedgerSchema(l.Schema) || l.ID == "" || l.Generation == 0 || l.Consumers == nil || l.Files == nil) {
 		err = fmt.Errorf("invalid ownership ledger")
 	}
-	if err == nil && l.Consumers[openCodeConsumer].OpenCode != nil && (l.Schema != 4 || l.WriterFloor < OpenCodeWriterFloor) {
+	if err == nil && validateWindowsRetained(l) != nil {
+		return l, fmt.Errorf("invalid retained Windows generation ledger")
+	}
+	if err == nil && l.Consumers[openCodeConsumer].OpenCode != nil &&
+		((l.Schema != transactionSchemaV4 && l.Schema != WindowsGenerationLedgerSchema) || l.WriterFloor < OpenCodeWriterFloor) {
 		err = fmt.Errorf("private registration requires compatible persisted protocol")
 	}
 	return l, err
@@ -210,29 +218,33 @@ func writeJSON(path string, value any) error {
 	return durable(path, append(data, '\n'), 0600)
 }
 
+// Peers share one marketplace folder: the original's or Agent Chime's.
 func versionedClaudeCachePeers(oldRoot, newRoot string) bool {
-	if oldRoot == newRoot || filepath.Dir(oldRoot) != filepath.Dir(newRoot) {
-		return false
-	}
-	parent := filepath.Dir(oldRoot)
+	marketplace := filepath.Base(filepath.Dir(filepath.Dir(oldRoot)))
+	return oldRoot != newRoot && filepath.Dir(oldRoot) == filepath.Dir(newRoot) &&
+		(marketplace == "claude-notifications-go" || marketplace == "agent-chime") &&
+		versionedClaudeCacheRoot(oldRoot) && versionedClaudeCacheRoot(newRoot)
+}
+
+// versionedClaudeCacheRoot reports whether root has Claude's versioned plugin
+// cache shape: .../cache/<marketplace>/claude-notifications-go/<x.y.z>.
+func versionedClaudeCacheRoot(root string) bool {
+	parent := filepath.Dir(root)
 	if filepath.Base(parent) != "claude-notifications-go" ||
-		filepath.Base(filepath.Dir(parent)) != "claude-notifications-go" ||
 		filepath.Base(filepath.Dir(filepath.Dir(parent))) != "cache" {
 		return false
 	}
-	for _, version := range []string{filepath.Base(oldRoot), filepath.Base(newRoot)} {
-		parts := strings.Split(version, ".")
-		if len(parts) != 3 {
+	parts := strings.Split(filepath.Base(root), ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, part := range parts {
+		if len(part) == 0 || len(part) > 9 {
 			return false
 		}
-		for _, part := range parts {
-			if len(part) == 0 || len(part) > 9 {
+		for _, digit := range part {
+			if digit < '0' || digit > '9' {
 				return false
-			}
-			for _, digit := range part {
-				if digit < '0' || digit > '9' {
-					return false
-				}
 			}
 		}
 	}
@@ -466,11 +478,11 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 	}
 	unlock, err := lockComponent(ctx, filepath.Join(root, ".component-install.lock"))
 	if err != nil {
-		return Ledger{}, err
+		return Ledger{}, admission("component_lock_admission", AdmissionComponent, err)
 	}
 	defer unlock()
 	if err := privateDirectory(root); err != nil {
-		return Ledger{}, err
+		return Ledger{}, admission("control_directory_admission", AdmissionControl, err)
 	}
 	// Match policy lock identity in the same physical spelling as ConfigPaths.
 	// Supported Darwin /var aliases must not turn LockExisting into Lock.
@@ -480,7 +492,18 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 	}
 	policyPath := filepath.Join(policyRoot, "agent-notifications.json")
 	r.ConfigPaths = append(append([]string(nil), r.ConfigPaths...), policyPath)
-	paths := append([]string(nil), r.ConfigPaths...)
+	type configAdmission struct {
+		path   string
+		origin AdmissionOrigin
+	}
+	paths := make([]configAdmission, 0, len(r.ConfigPaths))
+	for i, p := range r.ConfigPaths {
+		origin := AdmissionExternalConfig
+		if i == len(r.ConfigPaths)-1 {
+			origin = AdmissionPolicy
+		}
+		paths = append(paths, configAdmission{p, origin})
+	}
 	// Recovery may include configuration from a different adapter invocation.
 	var pending transaction
 	marker := filepath.Join(root, "transaction.json")
@@ -499,11 +522,14 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 		if r.PolicyOnly || r.cacheRepair {
 			return Ledger{}, ErrPolicyRecovery
 		}
-		paths = append(paths, pending.ConfigPaths...)
+		for _, p := range pending.ConfigPaths {
+			paths = append(paths, configAdmission{p, AdmissionRecoveryConfig})
+		}
 	}
 
-	for i, p := range paths {
-		p, err = filepath.Abs(p)
+	for i, entry := range paths {
+		p, e := filepath.Abs(entry.path)
+		err = e
 		if err != nil {
 			return Ledger{}, err
 		}
@@ -511,11 +537,15 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 		if e == nil {
 			p = filepath.Join(parent, filepath.Base(p))
 		}
-		paths[i] = p
+		paths[i].path = p
+		if p == policyPath {
+			paths[i].origin = AdmissionPolicy
+		}
 	}
-	sort.Strings(paths)
-	for i, p := range paths {
-		if i > 0 && paths[i-1] == p {
+	sort.SliceStable(paths, func(i, j int) bool { return paths[i].path < paths[j].path })
+	for i, entry := range paths {
+		p := entry.path
+		if i > 0 && paths[i-1].path == p {
 			continue
 		}
 		lockConfig := Lock
@@ -524,7 +554,7 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 		}
 		release, e := lockConfig(ctx, p+".lock")
 		if e != nil {
-			return Ledger{}, e
+			return Ledger{}, admission("config_lock_admission", entry.origin, e)
 		}
 		defer release()
 	}
@@ -551,6 +581,10 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 			return l, err
 		}
 		if r.RollbackPending {
+			if windowsCommitDecided(pending.Windows) {
+				return l, ErrPolicyRecovery
+			}
+
 			if !ledgerMatchesJournal(l, pending.Before, pending.Native) && !ledgerMatchesJournal(l, pending.After, pending.Native) {
 				return l, fmt.Errorf("rollback ledger mismatch")
 			}
@@ -633,7 +667,7 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 	}
 	previous, registered := l.Consumers[r.ConsumerID]
 	if r.PolicyDocument != nil && (!registered || previous.RuntimeRoot != r.RuntimeRoot ||
-		l.ID == "" || l.Schema != 4 || l.WriterFloor != OpenCodeWriterFloor || l.PolicyGeneration == 0 ||
+		l.ID == "" || (l.Schema != transactionSchemaV4 && l.Schema != WindowsGenerationLedgerSchema) || l.WriterFloor < OpenCodeWriterFloor || l.PolicyGeneration == 0 ||
 		!validRawPolicyRegistration(l, previous)) {
 		return l, fmt.Errorf("raw policy requires an existing origin-bound OpenCode registration")
 	}
@@ -666,7 +700,11 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 		!versionedClaudeCachePeers(previous.RuntimeRoot, r.RuntimeRoot)) {
 		return l, fmt.Errorf("consumer runtime relocation requires explicit takeover")
 	}
-	retireOldCache := relocating
+	// Claude prunes a removed plugin's cache folder after 14 days. Release a
+	// removed claude-hooks cache (never the record's root) like a relocation
+	// does, so that cleanup is not a foreign edit to the remaining consumers.
+	retireOldCache := relocating || (r.RemoveConsumer && registered && r.ConsumerID == "claude-hooks" &&
+		previous.RuntimeRoot != l.RuntimeRoot && versionedClaudeCacheRoot(previous.RuntimeRoot))
 	if retireOldCache {
 		for id, consumer := range l.Consumers {
 			if id != r.ConsumerID && consumer.RuntimeRoot == previous.RuntimeRoot {
@@ -861,6 +899,12 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 	}
 	if len(next.Consumers) == 0 {
 		next.Enabled = false
+		// Claude deletes its cache folder, so the next first agent names a fresh
+		// root. Any other root, or one a pending intent still names, is kept for
+		// the retained-only reinstall.
+		if next.PendingMutation == nil && versionedClaudeCacheRoot(next.RuntimeRoot) {
+			next.RuntimeRoot = ""
+		}
 	}
 	native := r.Native
 	if native != nil {
@@ -885,8 +929,8 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 		if err := checkNativeParents(native); err != nil {
 			return l, err
 		}
-		if native.After.DecoderFloor < l.DecoderFloor {
-			return l, fmt.Errorf("native decoder downgrade refused")
+		if err := validateNativeDecoderFloor(l.DecoderFloor, native.After.DecoderFloor); err != nil {
+			return l, err
 		}
 		if l.Native == nil && native.Before.SHA256 != "" {
 			return l, fmt.Errorf("unmanaged callback path cannot be adopted")
@@ -971,7 +1015,7 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 	// The control/state namespace is never part of this list. Callback bundles
 	// have their own retained record and are intentionally not ordinary Files.
 	if r.RemoveConsumer && len(next.Consumers) == 0 {
-		for path, before := range l.Files {
+		for path, before := range next.Files { // after the de-own: Claude keeps its released cache
 			if next.PendingMutation != nil && path == next.PendingMutation.IntentRef {
 				continue
 			}
@@ -1056,7 +1100,24 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 	if err := validateWriterFilesAtFloor(files, next.WriterFloor); err != nil {
 		return l, err
 	}
-	tx := transaction{Schema: transactionSchemaFor(next, r), Before: l, After: next, Files: files, Native: native, ConfigPaths: r.ConfigPaths, OpenCodeInit: init, OpenCodePurge: purge}
+	if r.Windows != nil {
+		if r.Windows.Phase != "preparing" || r.Windows.Applied != 0 || r.Windows.Observed {
+			return l, windowscallback.ErrUnavailable
+		}
+		if len(l.WindowsRetained) >= windowscallback.MaxGenerations {
+			return l, windowscallback.ErrCapacity
+		}
+		if e := validateWindowsChange(r.Windows, root); e != nil {
+			return l, e
+		}
+		for _, b := range l.WindowsRetained {
+			if b.SnapshotPath == r.Windows.Binding.SnapshotPath {
+				return l, windowscallback.ErrCapacity
+			}
+		}
+		next.WindowsRetained = append(append([]windowscallback.Binding(nil), l.WindowsRetained...), r.Windows.Binding)
+	}
+	tx := transaction{Windows: r.Windows, Schema: transactionSchemaFor(next, r), Before: l, After: next, Files: files, Native: native, ConfigPaths: r.ConfigPaths, OpenCodeInit: init, OpenCodePurge: purge}
 	// Global disable is also reconstructible, but an explicit Cursor request
 	// must preserve the ledger's global intent even when its leaves were already false.
 	if r.RevokeCursor && (tx.Before.Enabled != tx.After.Enabled || !boundedPolicyRevocation(root, tx)) {
@@ -1091,6 +1152,13 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 	return readLedger(root)
 }
 
+func validateNativeDecoderFloor(before, after int) error {
+	if before < 0 || after < 0 || after < before {
+		return fmt.Errorf("native decoder downgrade refused")
+	}
+	return nil
+}
+
 func validateRetainedNative(native *NativeRecord) error {
 	if native == nil {
 		return nil
@@ -1112,6 +1180,14 @@ func validateRetainedNative(native *NativeRecord) error {
 }
 
 func recoverTransaction(ctx context.Context, root string, current Ledger, tx transaction, fault func(string) error) error {
+	// Recovery is also a trust boundary for journals assembled outside the
+	// normal decoder. Revalidate typed participants before observation, native
+	// validation, Windows operations, or any persisted effect.
+	if tx.Windows != nil {
+		if err := validateWindowsTransaction(tx); err != nil {
+			return err
+		}
+	}
 	if tx.OrphanRecovery != nil || tx.Schema == transactionSchemaV5 {
 		if err := validateOrphanLive(root, tx); err != nil {
 			return err
@@ -1190,6 +1266,9 @@ func recoverTransaction(ctx context.Context, root string, current Ledger, tx tra
 	if err := qualifyRetirement(ctx, tx.Native); err != nil {
 		return err
 	}
+	if err := advanceWindows(ctx, root, &tx, fault); err != nil {
+		return err
+	}
 	// Policy revocation becomes visible before file removals/new admissions.
 	if err := writeJSON(filepath.Join(root, "policy-generation.json"), struct {
 		Generation uint64
@@ -1229,6 +1308,17 @@ func recoverTransaction(ctx context.Context, root string, current Ledger, tx tra
 			}
 		}
 	}
+	if tx.Windows != nil && !tx.Rollback {
+		tx.Windows.Phase = "binding_published"
+		if err := writeTransaction(filepath.Join(root, "transaction.json"), tx); err != nil {
+			return err
+		}
+		if fault != nil {
+			if err := fault("windows:binding_published"); err != nil {
+				return err
+			}
+		}
+	}
 	after := tx.After
 	if tx.OrphanRecovery != nil {
 		if err := validateOrphanLive(root, tx); err != nil {
@@ -1264,6 +1354,17 @@ func recoverTransaction(ctx context.Context, root string, current Ledger, tx tra
 	}
 	if err := writeJSON(filepath.Join(root, "policy-generation.json"), runtimePolicy{tx.After.PolicyGeneration, tx.After.Enabled}); err != nil {
 		return err
+	}
+	if tx.Windows != nil && !tx.Rollback {
+		tx.Windows.Phase = "committed"
+		if err := writeTransaction(filepath.Join(root, "transaction.json"), tx); err != nil {
+			return err
+		}
+		if fault != nil {
+			if err := fault("windows:committed"); err != nil {
+				return err
+			}
+		}
 	}
 	if err := os.Remove(filepath.Join(root, "transaction.json")); err != nil {
 		return err

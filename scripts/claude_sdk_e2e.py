@@ -35,7 +35,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 
 BASE = "5a33c8f75e1f323dcd43bd83623db22032bad239"
-EVENTS = ("PreToolUse", "Notification", "Stop", "SubagentStop", "TeammateIdle")
+# hooks.json event -> the handle-hook arguments registered under it.
+HOOKS = {"PreToolUse": ("PreToolUse", "SessionQuietPre"), "PostToolUse": ("SessionQuietPost",),
+         "Notification": ("Notification",), "Stop": ("Stop",), "SubagentStop": ("SubagentStop",),
+         "TeammateIdle": ("TeammateIdle",), "UserPromptSubmit": ("UserPromptSubmit",)}
 MODULE = "github.com/777genius/agent-notifications/cmd/claude-notifications"
 PLACEHOLDER = "agent-notifications-sdk-placeholder"
 
@@ -288,7 +291,7 @@ Set-Acl -LiteralPath $env:CLAUDE_SDK_TEST_LAB -AclObject $acl
                          ".claude-plugin/plugin.json"):
             shutil.copy2(self.source / relative, self.package / relative)
         self.template = json.loads((self.package / "hooks/hooks.json").read_text(encoding="utf-8"))
-        require(set(self.template["hooks"]) == set(EVENTS), "unexpected product hook manifest")
+        require(set(self.template["hooks"]) == set(HOOKS), "unexpected product hook manifest")
         self.report["resource_hashes"] = {relative: sha(self.package / relative)
                                            for relative in ("hooks/hooks.json", "bin/hook-wrapper.sh",
                                                             ".claude-plugin/plugin.json")}
@@ -366,14 +369,15 @@ Set-Acl -LiteralPath $env:CLAUDE_SDK_TEST_LAB -AclObject $acl
         record, _, err = self.run(argv)
         require(not record["timed_out"] and record["returncode"] == 0, repr(err[-2000:]))
 
-    def managed(self, event):
+    def managed(self, event, argument=None):
         """Return only the generated hook argv owned by this staged installation."""
+        argument = argument or event
         data = json.loads(self.hooks_path.read_text(encoding="utf-8"))
         expected = {"type": "command", "command": str(self.package / "bin" / self.exe_name),
-                    "args": ["handle-hook", event], "timeout": 30}
+                    "args": ["handle-hook", argument], "timeout": 30}
         matches = [handler for group in data["hooks"][event] for handler in group.get("hooks", [])
                    if handler == expected]
-        require(len(matches) == 1, f"expected one generated owned {event} exec hook")
+        require(len(matches) == 1, f"expected one generated owned {argument} exec hook")
         require(sha(Path(expected["command"])) == sha(self.binary), "managed artifact hash mismatch")
         return [matches[0]["command"], *matches[0]["args"]]
 
@@ -388,8 +392,9 @@ Set-Acl -LiteralPath $env:CLAUDE_SDK_TEST_LAB -AclObject $acl
                 "mixed Stop annotations/matcher changed")
         require(self.foreign in group["hooks"] and self.near in group["hooks"],
                 "foreign command/customized near-match lost")
-        for event in EVENTS:
-            self.managed(event)
+        for event, arguments in HOOKS.items():
+            for argument in arguments:
+                self.managed(event, argument)
         require(not Path(self.foreign["command"]).exists(), "foreign command unexpectedly executed")
         return data
 
@@ -411,7 +416,7 @@ Set-Acl -LiteralPath $env:CLAUDE_SDK_TEST_LAB -AclObject $acl
         repaired = self.preserve()
         require(repaired["laterForeignEdit"] == {"enabled": False}, "repair lost later edit")
         return {"install": True, "repeat": True, "repair": True,
-                "managed_exec_argv": {e: self.managed(e) for e in EVENTS},
+                "managed_exec_argv": {a: self.managed(e, a) for e, args in HOOKS.items() for a in args},
                 "hooks_sha256": sha(self.hooks_path)}
 
     def command(self, event, route="installed", trace=False):
@@ -829,7 +834,7 @@ Set-Acl -LiteralPath $env:CLAUDE_SDK_TEST_LAB -AclObject $acl
         data = json.loads(self.hooks_path.read_text(encoding="utf-8"))
         expected = copy.deepcopy(self.fixture)
         expected["laterForeignEdit"] = {"enabled": False}
-        for event in EVENTS:
+        for event in HOOKS:
             if event == "Stop":
                 expected["hooks"][event][0]["hooks"] = [self.foreign, self.near]
             else:
