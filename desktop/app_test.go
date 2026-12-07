@@ -759,6 +759,15 @@ func TestOriginalInstalled(t *testing.T) {
 		{"no helper, an MCP client's command before OpenCode", installruntime.Ledger{Consumers: consumers{"agentnotify-mcp:x": {Commands: []string{"/bin/rm", "-rf", "/"}},
 			"opencode-notifications": {Commands: []string{"/o"}}}}, "", true, []string{"/o"}},
 		{"no helper, agent engine recorded with a relative path", installruntime.Ledger{Consumers: consumers{"gemini-notifications": {Commands: []string{"relative"}}}}, "agent-chime-engine 1", true, nil},
+		// Claude Code's consumer and the runtime prepared before it: the engine under their runtime root.
+		{"helper plist unreadable, only the runtime preparation, probe ours", installruntime.Ledger{Native: &installruntime.NativeRecord{Path: missing},
+			Consumers: consumers{"agent-chime-runtime-preparation": {RuntimeRoot: "/c/runtime"}}}, "agent-chime-engine 1", false,
+			[]string{filepath.Join("/c/runtime", "bin", "claude-notifications-darwin-arm64")}},
+		{"no helper, only Claude Code, probe ours", installruntime.Ledger{Consumers: consumers{"claude-hooks": {RuntimeRoot: "/cache/2.0.0"}}}, "agent-chime-engine 1", false,
+			[]string{filepath.Join("/cache/2.0.0", "bin", "claude-notifications-darwin-arm64")}},
+		{"no helper, only Claude Code, probe unknown command", installruntime.Ledger{Consumers: consumers{"claude-hooks": {RuntimeRoot: "/cache/1.51.6"}}}, "", true,
+			[]string{filepath.Join("/cache/1.51.6", "bin", "claude-notifications-darwin-arm64")}},
+		{"no helper, only Claude Code with no runtime root", installruntime.Ledger{Consumers: consumers{"claude-hooks": {Commands: []string{"/x"}}}}, "agent-chime-engine 1", true, nil},
 	} {
 		var calls [][]string
 		got := originalInstalled(tc.l, "darwin", "arm64", fakeEngine(&calls, tc.probe, ""))
@@ -863,6 +872,8 @@ func TestActionsOriginalFromFiles(t *testing.T) {
 		"Claude Code plugin":                        {plugins(`{"version":2,"plugins":{"claude-notifications-go@claude-notifications-go":[{"scope":"user","installPath":"/p"}]}}`), true},
 		"Claude Code plugin, another marketplace":   {plugins(`{"plugins":{"claude-notifications-go@someone-else":[{"scope":"project","installPath":"/p"}]}}`), true},
 		"Claude Code plugin listed with no install": {plugins(`{"plugins":{"claude-notifications-go@claude-notifications-go":[]}}`), false},
+		"our Claude Code plugin":                    {plugins(`{"plugins":{"claude-notifications-go@agent-chime":[{"scope":"user","installPath":"/p"}]}}`), false},
+		"ours, and the original's installed after":  {plugins(`{"plugins":{"claude-notifications-go@agent-chime":[{"scope":"user","installPath":"/p"}],"claude-notifications-go@claude-notifications-go":[{"scope":"user","installPath":"/q"}]}}`), true},
 		"another Claude Code plugin":                {plugins(`{"plugins":{"claude-notifications-go-extra@m":[{"scope":"user"}],"other@claude-notifications-go":[{"scope":"user"}]}}`), false},
 		"plugin list malformed":                     {plugins(`{"plugins":`), false},
 		"plugin list unreadable": {func(t *testing.T, _ *App, _ string) {
@@ -1094,8 +1105,36 @@ func TestNewerRecorded(t *testing.T) {
 			}
 			return "claude-notifications v99.0.0\n", nil
 		}
-		if got := newerRecorded(tc.l, bundle, "darwin", "arm64", run); got != tc.want || !slices.Equal(asked, tc.asked) {
+		if got := newerRecorded(tc.l, "opencode-notifications", bundle, "darwin", "arm64", run); got != tc.want || !slices.Equal(asked, tc.asked) {
 			t.Errorf("%s: newer %v, asked %q; want %v, %q", tc.name, got, asked, tc.want, tc.asked)
+		}
+	}
+	// Claude Code's row asks its own engine only, never the record's root's.
+	ours := filepath.Join("/cache/2.0.0", "bin", name)
+	shared := installruntime.Ledger{RuntimeRoot: "/c/runtime", Consumers: map[string]installruntime.Consumer{
+		"claude-hooks": {RuntimeRoot: "/cache/2.0.0"}, "opencode-notifications": {Commands: []string{"/c/runtime/" + name, "opencode-event"}}}}
+	for _, tc := range []struct {
+		name     string
+		l        installruntime.Ledger
+		versions map[string]string // what each binary answers to --version
+		want     bool
+		asked    []string
+	}{
+		{"its engine newer", shared, map[string]string{ours: "v99.0.0", "/c/runtime/" + name: "v0.0.1"}, true, []string{ours}},
+		{"only the root's engine newer", shared, map[string]string{ours: "v0.0.1", "/c/runtime/" + name: "v99.0.0"}, false, []string{ours}},
+		{"no Claude Code consumer", installruntime.Ledger{RuntimeRoot: "/c/runtime"}, map[string]string{filepath.Join("/c/runtime", "bin", name): "v99.0.0"}, false, nil},
+		{"Claude Code consumer with a relative root", installruntime.Ledger{Consumers: map[string]installruntime.Consumer{"claude-hooks": {RuntimeRoot: "rel"}}}, nil, false, nil},
+	} {
+		var asked []string
+		run := func(_ context.Context, bin string, _ []string, args ...string) (string, error) {
+			asked = append(asked, bin)
+			if v, ok := tc.versions[bin]; ok && slices.Equal(args, []string{"--version"}) {
+				return "claude-notifications " + v + "\n", nil
+			}
+			return "", errors.New("no such file")
+		}
+		if got := newerRecorded(tc.l, "claude-hooks", bundle, "darwin", "arm64", run); got != tc.want || !slices.Equal(asked, tc.asked) {
+			t.Errorf("Claude Code, %s: newer %v, asked %q; want %v, %q", tc.name, got, asked, tc.want, tc.asked)
 		}
 	}
 }

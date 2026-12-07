@@ -52,7 +52,7 @@ func write(t *testing.T, path string, data []byte) {
 func registry(t *testing.T, claudeDir string, entries ...map[string]string) {
 	t.Helper()
 	data, err := json.Marshal(map[string]any{"version": 2, "plugins": map[string]any{
-		"claude-notifications-go@claude-notifications-go": entries,
+		"claude-notifications-go@agent-chime": entries,
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -157,9 +157,9 @@ func TestDiscoverUnusableRegistry(t *testing.T) {
 	for name, data := range map[string]string{
 		"malformed":     `{"plugins":`,
 		"wrong shape":   `{"plugins":[]}`,
-		"no entries":    `{"plugins":{"claude-notifications-go@claude-notifications-go":[]}}`,
-		"empty path":    `{"plugins":{"claude-notifications-go@claude-notifications-go":[{"scope":"user"}]}}`,
-		"relative path": `{"plugins":{"claude-notifications-go@claude-notifications-go":[{"scope":"user","installPath":"."}]}}`,
+		"no entries":    `{"plugins":{"claude-notifications-go@agent-chime":[]}}`,
+		"empty path":    `{"plugins":{"claude-notifications-go@agent-chime":[{"scope":"user"}]}}`,
+		"relative path": `{"plugins":{"claude-notifications-go@agent-chime":[{"scope":"user","installPath":"."}]}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			home := t.TempDir()
@@ -170,6 +170,41 @@ func TestDiscoverUnusableRegistry(t *testing.T) {
 				t.Fatalf("claude = %+v, calls = %v", got[0], *calls)
 			}
 		})
+	}
+}
+
+// Our Claude Code plugin is claude-notifications-go@agent-chime; the same
+// plugin from any other marketplace is the original's, never located as ours.
+func TestClaudePluginKeys(t *testing.T) {
+	for _, tc := range []struct {
+		keys []string
+		ours bool // located, and registered from the user settings
+		orig bool // ClaudePluginInstalled
+	}{
+		{[]string{"claude-notifications-go@agent-chime"}, true, false},
+		{[]string{"claude-notifications-go@claude-notifications-go"}, false, true},
+		{[]string{"claude-notifications-go@someone-else"}, false, true},
+		{[]string{"claude-notifications-go@agent-chime", "claude-notifications-go@claude-notifications-go"}, true, true},
+	} {
+		home, root := t.TempDir(), t.TempDir()
+		write(t, filepath.Join(root, "bin", "claude-notifications"), nil)
+		plugins, enabled := map[string]any{}, map[string]bool{}
+		for _, key := range tc.keys {
+			plugins[key], enabled[key] = []map[string]string{{"scope": "user", "installPath": root}}, true
+		}
+		for name, v := range map[string]any{"plugins/installed_plugins.json": map[string]any{"version": 2, "plugins": plugins}, "settings.json": map[string]any{"enabledPlugins": enabled}} {
+			data, err := json.Marshal(v)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(t, filepath.Join(home, ".claude", name), data)
+		}
+		run, _ := fake("agent-chime-engine 1", nil)
+		found := Discover("linux", home, env(nil), run)[0].Root == root
+		hooked, how := Registration("claude", home, env(nil))
+		if orig := ClaudePluginInstalled(home, env(nil)); found != tc.ours || hooked != tc.ours || orig != tc.orig {
+			t.Errorf("%q: located %v, registered %v (%s), original %v", tc.keys, found, hooked, how, orig)
+		}
 	}
 }
 

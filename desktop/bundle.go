@@ -20,6 +20,13 @@ import (
 // helperID is the identifier of Agent Chime's notification helper.
 const helperID = "io.github.k97.agent-chime.notifier"
 
+// The record's names for Claude Code's hooks (the original's own name, reused)
+// and for the runtime the app prepares before Claude Code's first setup.
+const (
+	claudeConsumerID      = "claude-hooks"
+	preparationConsumerID = "agent-chime-runtime-preparation"
+)
+
 // bundleDir is the engine bundle inside the app, <app>/Contents/Resources/engine,
 // or "" if missing. AGENT_CHIME_ENGINE_BUNDLE overrides it outside release builds.
 func bundleDir() string {
@@ -81,10 +88,11 @@ func originalHere(l installruntime.Ledger, pending bool, readErr error, home, go
 // originalInstalled reports whether the record was written by the original
 // installation, which Agent Chime then leaves alone for every agent. A record
 // with no consumer is no one's. Its helper's identifier decides; with none, or
-// one that cannot be read, the first agent engine recorded (Codex, OpenCode,
-// Gemini CLI) answering the probe does. One that does not answer as ours, or
-// cannot be found, is the original's, and so is a record with no agent engine:
-// Agent Chime never writes other consumers, and its desktop records carry its helper.
+// one that cannot be read, the first agent engine recorded (the prepared
+// runtime, Claude Code, Codex, OpenCode, Gemini CLI) answering the probe does.
+// One that does not answer as ours, or cannot be found, is the original's, and
+// so is a record with no agent engine: Agent Chime writes no other consumers,
+// and its desktop records carry its helper.
 func originalInstalled(l installruntime.Ledger, goos, goarch string, run engine.Runner) bool {
 	if len(l.Consumers) == 0 {
 		return false
@@ -97,7 +105,8 @@ func originalInstalled(l installruntime.Ledger, goos, goarch string, run engine.
 	for _, id := range slices.Sorted(maps.Keys(l.Consumers)) {
 		c, bin := l.Consumers[id], ""
 		switch {
-		case strings.HasPrefix(id, "codex:"): // its commands are shell lines; its root is the Codex folder
+		// Codex's commands are shell lines; each of these keeps its engine under its own root.
+		case strings.HasPrefix(id, "codex:") || id == claudeConsumerID || id == preparationConsumerID:
 			if c.RuntimeRoot != "" {
 				bin = filepath.Join(c.RuntimeRoot, "bin", engineName(goos, goarch))
 			}
@@ -118,17 +127,24 @@ func originalInstalled(l installruntime.Ledger, goos, goarch string, run engine.
 }
 
 // newerRecorded reports whether the record's engine says it is newer than the
-// bundle. It asks the OpenCode or Gemini CLI consumer's engine, else the
-// runtime root's, laid out as OpenCode and Gemini CLI do, then as Codex does.
-func newerRecorded(l installruntime.Ledger, bundle, goos, goarch string, run engine.Runner) bool {
-	if l.RuntimeRoot == "" {
-		return false
-	}
-	asks := []string{filepath.Join(l.RuntimeRoot, engineName(goos, goarch)), filepath.Join(l.RuntimeRoot, "bin", engineName(goos, goarch))}
-	for _, id := range []string{desktopinstall.OpenCodeConsumerID, desktopinstall.GeminiConsumerID} {
-		if c := l.Consumers[id]; len(c.Commands) > 0 && filepath.IsAbs(c.Commands[0]) {
-			asks = c.Commands[:1]
-			break
+// bundle, for the agent recorded as consumer. Claude Code asks only its own
+// engine, under its plugin's folder: the record's root may hold another.
+// Others ask the OpenCode or Gemini CLI consumer's engine, else the runtime
+// root's, laid out as OpenCode and Gemini CLI do, then as Codex does.
+func newerRecorded(l installruntime.Ledger, consumer, bundle, goos, goarch string, run engine.Runner) bool {
+	var asks []string
+	switch {
+	case consumer == claudeConsumerID:
+		if root := l.Consumers[consumer].RuntimeRoot; filepath.IsAbs(root) {
+			asks = []string{filepath.Join(root, "bin", engineName(goos, goarch))}
+		}
+	case l.RuntimeRoot != "":
+		asks = []string{filepath.Join(l.RuntimeRoot, engineName(goos, goarch)), filepath.Join(l.RuntimeRoot, "bin", engineName(goos, goarch))}
+		for _, id := range []string{desktopinstall.OpenCodeConsumerID, desktopinstall.GeminiConsumerID} {
+			if c := l.Consumers[id]; len(c.Commands) > 0 && filepath.IsAbs(c.Commands[0]) {
+				asks = c.Commands[:1]
+				break
+			}
 		}
 	}
 	for _, bin := range asks {

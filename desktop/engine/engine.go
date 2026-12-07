@@ -40,7 +40,8 @@ var cannotSend = map[State]string{
 
 const (
 	pluginName = "claude-notifications-go"
-	ProbeReply = "agent-chime-engine 1" // what Agent Chime's engine prints for test-notification --probe
+	ourPlugin  = pluginName + "@agent-chime" // Claude Code's key for Agent Chime's plugin; any other marketplace's is the original's
+	ProbeReply = "agent-chime-engine 1"      // what Agent Chime's engine prints for test-notification --probe
 	runTimeout = 10 * time.Second
 )
 
@@ -180,7 +181,7 @@ func Registration(agent, home string, getenv func(string) string) (bool, string)
 	if err != nil || json.Unmarshal(data, &settings) != nil {
 		return false, "the user settings could not be read"
 	}
-	switch settings.EnabledPlugins[pluginName+"@"+pluginName] {
+	switch settings.EnabledPlugins[ourPlugin] {
 	case true:
 		return true, "plugin enabled in the user settings"
 	case false:
@@ -239,23 +240,23 @@ func claudePlugins(home string, getenv func(string) string) map[string][]pluginE
 }
 
 // ClaudePluginInstalled reports whether Claude Code's registry lists the
-// engine's plugin from any marketplace. Agent Chime has no Claude Code plugin,
-// so such a plugin is the original's. A registry that cannot be read lists none.
+// engine's plugin from a marketplace other than Agent Chime's: that plugin is
+// the original's. A registry that cannot be read lists none.
 func ClaudePluginInstalled(home string, getenv func(string) string) bool {
 	for id, entries := range claudePlugins(home, getenv) {
-		if strings.HasPrefix(id, pluginName+"@") && len(entries) > 0 {
+		if strings.HasPrefix(id, pluginName+"@") && id != ourPlugin && len(entries) > 0 {
 			return true
 		}
 	}
 	return false
 }
 
-// claudeRoot returns "" when Claude Code's registry does not name an install.
+// claudeRoot returns "" when Claude Code's registry does not name an install of our plugin.
 func claudeRoot(home string, getenv func(string) string) string {
 	if root := getenv("AGENT_CHIME_CLAUDE_ROOT"); root != "" {
 		return root
 	}
-	entries := claudePlugins(home, getenv)[pluginName+"@"+pluginName]
+	entries := claudePlugins(home, getenv)[ourPlugin]
 	if len(entries) == 0 {
 		return ""
 	}

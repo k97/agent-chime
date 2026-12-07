@@ -213,8 +213,8 @@ const (
 // setupAgents names the agents the app sets up, as the user knows them.
 var setupAgents = map[string]string{"codex": "Codex", "opencode": "OpenCode", "gemini": "Gemini CLI"}
 
-// consumerIDs are the record's names of the agents the bundled engine sets up.
-var consumerIDs = map[string]string{"opencode": desktopinstall.OpenCodeConsumerID, "gemini": desktopinstall.GeminiConsumerID}
+// consumerIDs are the record's names of the agents the app sets up through the record.
+var consumerIDs = map[string]string{"opencode": desktopinstall.OpenCodeConsumerID, "gemini": desktopinstall.GeminiConsumerID, "claude": claudeConsumerID}
 
 // engineSetup is the setup and removal of an agent the bundled engine sets up.
 func engineSetup(agent string) (func(context.Context, engine.Runner, setup.Env) (setup.Report, error), func(context.Context, engine.Runner, setup.Env) error) {
@@ -272,7 +272,7 @@ func (a *App) actions(agent string) (Actions, error) {
 		switch {
 		case engineBinary(bundle, a.os(), runtime.GOARCH) == "":
 			act.Remove, act.Reason = false, noBundle // removing runs the bundled engine too
-		case newerRecorded(l, bundle, a.os(), runtime.GOARCH, a.runner()):
+		case newerRecorded(l, consumerIDs[agent], bundle, a.os(), runtime.GOARCH, a.runner()):
 			act.Reason = newerInstalled
 		case act.Remove:
 			act.SetUp = "repair"
