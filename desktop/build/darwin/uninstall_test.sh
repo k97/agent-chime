@@ -317,6 +317,14 @@ new_case; plant_home; mkplist "$OLD" io.github.k97.agent-chime; mkdir -p "$OLD/C
 run --yes --app "$APP"
 check "old name: not used when --app is given" bash -c '[ -d "$1" ] && ! grep -qF "lsreg -u $1" "$2"' _ "$OLD" "$LOG"
 
+new_case; plant_app; plant_home; mkplist "$OLD" io.github.k97.agent-chime
+CLAUDE_LIST="claude-notifications-go@agent-chime" run --yes
+check "both names present: only the new one removed, the older copy is listed as left" bash -c '[ -d "$1" ] && [ ! -e "$2" ] && grep -qF "an older copy of the app is still at $1" <<<"$3"' _ "$OLD" "$APP" "$OUT"
+
+new_case; plant_app; plant_home; mkplist "$OLD" com.example.other
+CLAUDE_LIST="claude-notifications-go@agent-chime" run --yes
+check "both names present, older one foreign: no left line" bash -c '[ -d "$1" ] && ! grep -qF "older copy" <<<"$2"' _ "$OLD" "$OUT"
+
 new_case; plant_home; mkplist "$OLD" com.example.other
 run --yes
 check "old name with a foreign bundle id: left alone" bash -c '[ -d "$1" ] && ! grep -qF "lsreg -u $1" "$2" && grep -q "not an Agent Chime bundle" <<<"$3"' _ "$OLD" "$LOG" "$OUT"

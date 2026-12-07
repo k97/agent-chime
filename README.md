@@ -79,7 +79,7 @@ CLI, Pi and Qoder setups.
 
 Get the `.dmg` for macOS (Apple silicon and Intel; macOS 12 is the declared
 minimum) from the [latest release](https://github.com/k97/agent-chime/releases/latest),
-open it and drag **agent-chime** to Applications. There is no Windows download
+open it and drag **Agent Chime** to Applications. There is no Windows download
 yet.
 
 The app contains the notification engine and the macOS notifier helper, so it

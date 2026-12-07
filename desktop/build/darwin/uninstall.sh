@@ -49,7 +49,10 @@ H="${AGENT_CHIME_HOME:-$HOME}"
 case "$H" in "" | /) echo "uninstall: refusing: the home folder is empty or /" >&2; exit 2 ;; esac
 APP="${APP%/}"
 # validate_app still demands Agent Chime's bundle ID, so a foreign bundle at the old name is left alone.
-if [ "$APP_GIVEN" = 0 ] && [ -n "$OLD_APP" ] && [ ! -e "$APP" ] && [ -e "$OLD_APP" ]; then APP="$OLD_APP"; fi
+OLDER_COPY=""
+if [ "$APP_GIVEN" = 0 ] && [ -n "$OLD_APP" ] && [ -e "$OLD_APP" ]; then
+	if [ ! -e "$APP" ]; then APP="$OLD_APP"; else OLDER_COPY="$OLD_APP"; fi
+fi
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$H/.claude}"
 CODEX_DIR="${CODEX_HOME:-$H/.codex}"
 HELPER_ID=io.github.k97.agent-chime.notifier APP_ID=io.github.k97.agent-chime
@@ -314,6 +317,7 @@ recheck_and_report() {
 	done
 	if [ "$ORIGINAL" = 1 ]; then LEFT+=("$ROOT and its native/ helpers (shared with the original): ${WHY[*]}"); fi
 	LEFT+=("copies of the app running from other folders are not stopped")
+	if [ -n "$OLDER_COPY" ] && [ "$(plist_id "$OLDER_COPY")" = "$APP_ID" ]; then LEFT+=("an older copy of the app is still at $OLDER_COPY; drag it to the Trash yourself"); fi
 	[ -e "$CODEX_DIR/claude-notifications-go" ] && LEFT+=("$CODEX_DIR/claude-notifications-go (Codex's install copy; remove it yourself if it is Agent Chime's)")
 	report
 	[ "$TRASH_FAILED" = 0 ]
