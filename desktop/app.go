@@ -379,15 +379,14 @@ func isExecutable(path string) bool {
 	return err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0
 }
 
-// removeClaude is refused while the record's root, OpenCode or Gemini CLI is
-// in Claude Code's plugin folder: Claude deletes it. With Claude Code's
-// command gone and our plugin no longer listed, only the engine's own entry
-// is removed.
+// removeClaude is refused while OpenCode or Gemini CLI run from Claude Code's
+// plugin folder: Claude deletes it. With Claude Code's command gone and our
+// plugin no longer listed, only the engine's own entry is removed.
 func (a *App) removeClaude() (string, error) {
 	e, err := a.claudeEnv(bundleDir())
 	l, _, _ := installruntime.ReadOwnership(a.controlRoot)
-	if refusal := setup.ClaudeEngineRefusal(l, e.ClaudeDir); refusal != "" {
-		return "", errors.New(refusal)
+	if setup.ClaudeEngineRefusal(l, e.ClaudeDir) == setup.SharedEngine {
+		return "", errors.New(setup.SharedEngine)
 	}
 	note := ""
 	if errors.Is(err, setup.ErrClaudeNotFound) {

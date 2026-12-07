@@ -1293,7 +1293,12 @@ func claudeApp(t *testing.T, calls *[][]string) (app *App, claude, plugin string
 		*calls = append(*calls, append([]string{bin}, args...))
 		switch line := strings.Join(args, " "); {
 		case args[0] == "internal-install-runtime" && slices.Contains(args, "--remove"):
-			commit(func(l *installruntime.Ledger) { delete(l.Consumers, args[slices.Index(args, "--consumer")+1]) }, "")
+			commit(func(l *installruntime.Ledger) {
+				delete(l.Consumers, args[slices.Index(args, "--consumer")+1])
+				if len(l.Consumers) == 0 && l.RuntimeRoot == plugin { // the engine forgets Claude's cache as the root
+					l.RuntimeRoot = ""
+				}
+			}, "")
 		case args[0] == "internal-install-runtime" && slices.Contains(args, setup.PreparationConsumerID):
 			commit(func(l *installruntime.Ledger) {
 				l.RuntimeRoot, l.Consumers[setup.PreparationConsumerID] = runtimeRoot, installruntime.Consumer{RuntimeRoot: runtimeRoot}
@@ -1430,11 +1435,12 @@ func TestSharedClaudeEngineFailSafe(t *testing.T) {
 
 // Our plugin installed from Terminal first: the record is rooted in Claude
 // Code's plugin folder with Claude Code alone. Setting up OpenCode or Gemini
-// CLI and removing Claude Code are refused, and the reason says so.
+// CLI is refused and says to remove Claude Code in the app; Remove runs as
+// usual, and then OpenCode and Gemini CLI can be set up on a fresh root.
 func TestClaudeSetUpFromTerminalFailSafe(t *testing.T) {
-	const refused = "Claude Code was set up from Terminal. Remove it there, then set it up from Agent Chime."
+	const refused = "Claude Code was set up from Terminal. Remove Claude Code in Agent Chime first, then set these up."
 	var calls [][]string
-	app, _, plugin := claudeApp(t, &calls)
+	app, claude, plugin := claudeApp(t, &calls)
 	opencode, gemini := openCodeGemini(t)
 	if err := errors.Join(os.MkdirAll(opencode, 0o700), os.MkdirAll(gemini, 0o700), os.MkdirAll(filepath.Join(plugin, "bin"), 0o700),
 		os.WriteFile(filepath.Join(plugin, "bin", "claude-notifications-darwin-arm64"), nil, 0o700)); err != nil {
@@ -1444,15 +1450,35 @@ func TestClaudeSetUpFromTerminalFailSafe(t *testing.T) {
 	ourClaudePlugin(t, plugin)
 	wantActions(t, app, "opencode", Actions{Reason: refused, Folder: opencode, Found: true})
 	wantActions(t, app, "gemini", Actions{Reason: refused, Folder: gemini, Found: true})
-	_, geminiErr := app.SetUp("gemini")
-	_, removeErr := app.Remove("claude")
-	if geminiErr == nil || geminiErr.Error() != refused || removeErr == nil || removeErr.Error() != refused {
-		t.Fatalf("SetUp(gemini) = %v, Remove(claude) = %v", geminiErr, removeErr)
+	if got, err := app.Actions("claude"); err != nil || !got.Remove {
+		t.Fatalf("Actions(claude) = %+v, %v", got, err)
 	}
-	for _, c := range calls {
-		if c[1] != "test-notification" && c[1] != "--version" {
-			t.Fatalf("ran %q", c)
-		}
+	if _, err := app.SetUp("gemini"); err == nil || err.Error() != refused {
+		t.Fatalf("SetUp(gemini) = %v", err)
+	}
+	calls = nil
+	if _, err := app.Remove("claude"); err != nil {
+		t.Fatalf("Remove(claude) = %v", err)
+	}
+	unhook := []string{filepath.Join(bundleDir(), "bin", engineName(runtime.GOOS, runtime.GOARCH)), "internal-install-runtime", "--remove", "--consumer", "claude-hooks",
+		"--target", filepath.Join(plugin, "bin"), "--control-root", app.controlRoot}
+	want := [][]string{unhook, {claude, "plugin", "uninstall", "claude-notifications-go@agent-chime"}, {claude, "plugin", "marketplace", "remove", "agent-chime"}}
+	ran := slices.DeleteFunc(calls, func(c []string) bool { return c[1] == "test-notification" || c[1] == "--version" })
+	if !slices.EqualFunc(ran, want, slices.Equal) {
+		t.Fatalf("ran %q\nwant %q", ran, want)
+	}
+	if l, _, err := installruntime.ReadOwnership(app.controlRoot); err != nil || l.RuntimeRoot != "" || len(l.Consumers) != 0 {
+		t.Fatalf("record after Remove: %+v, %v", l, err)
+	}
+	wantActions(t, app, "opencode", Actions{SetUp: "setup", Folder: opencode, Found: true})
+	wantActions(t, app, "gemini", Actions{SetUp: "setup", Folder: gemini, Found: true})
+	calls = nil
+	if _, err := app.SetUp("gemini"); err != nil {
+		t.Fatal(err)
+	}
+	if runs := runsOf(calls, "setup-gemini"); len(runs) != 1 || !slices.Contains(runs[0], "--runtime-root") ||
+		runs[0][slices.Index(runs[0], "--runtime-root")+1] != filepath.Join(app.controlRoot, "runtime") {
+		t.Fatalf("runs %q", runs)
 	}
 }
 
