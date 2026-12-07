@@ -7,6 +7,10 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+## [0.1.0-alpha.4] - 2026-12-07
+
+Adds usage counts.
+
 ### Added
 
 - Usage counts: release builds send Google Analytics one event per start with the app
@@ -118,7 +122,8 @@ Agent Chime is built on
 777genius and is licensed under GPL-3.0-or-later. Icons: Solar by 480 Design,
 CC BY 4.0.
 
-[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.3...HEAD
+[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.4...HEAD
+[0.1.0-alpha.4]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.3...chime-v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.2...chime-v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.1...chime-v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/k97/agent-chime/compare/8bd295d5...chime-v0.1.0-alpha.1
