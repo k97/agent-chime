@@ -380,19 +380,24 @@ func isExecutable(path string) bool {
 }
 
 // removeClaude is refused while OpenCode or Gemini CLI run from Claude Code's
-// plugin folder: Claude deletes it.
-func (a *App) removeClaude() error {
+// plugin folder: Claude deletes it. With Claude Code's command gone and our
+// plugin no longer listed, only the engine's own entry is removed.
+func (a *App) removeClaude() (string, error) {
 	e, err := a.claudeEnv(bundleDir())
 	if l, _, _ := installruntime.ReadOwnership(a.controlRoot); setup.SharesClaudeEngine(l, e.ClaudeDir) {
-		return errors.New(sharedEngine)
+		return "", errors.New(sharedEngine)
 	}
+	note := ""
 	if errors.Is(err, setup.ErrClaudeNotFound) {
-		return errors.New("Claude Code's command was not found. Open Claude Code once from Terminal, then press Remove again.")
+		if engine.OurClaudePlugin(e.ClaudeDir) != "" {
+			return "", errors.New("Claude Code's command was not found. Open Claude Code once from Terminal, then press Remove again.")
+		}
+		err, note = nil, " Claude Code's plugin was not found."
 	}
 	if err == nil {
 		err = setup.RemoveClaude(context.Background(), a.claudeRunner(e.Home), e)
 	}
-	return plainError(err)
+	return note, plainError(err)
 }
 
 // plainError shows an engine failure without a home folder.
@@ -470,11 +475,12 @@ func (a *App) Remove(agent string) (SetupResult, error) {
 		}
 		return SetupResult{}, fmt.Errorf("%s is not set up by Agent Chime.", setupAgents[agent])
 	}
+	note := ""
 	switch agent {
 	case "codex":
 		err = setup.RemoveCodex(context.Background(), setup.Env{CodexHome: act.Folder, ControlRoot: a.controlRoot})
 	case "claude":
-		err = a.removeClaude()
+		note, err = a.removeClaude()
 	default:
 		e := setup.Env{ControlRoot: a.controlRoot, Engine: engineBinary(bundleDir(), a.os(), runtime.GOARCH)}
 		_, remove := engineSetup(agent)
@@ -487,5 +493,5 @@ func (a *App) Remove(agent string) (SetupResult, error) {
 	if agent == "codex" {
 		return SetupResult{Message: "Agent Chime's hooks are removed from Codex."}, nil
 	}
-	return SetupResult{Message: "Agent Chime's setup is removed from " + setupAgents[agent] + "."}, nil
+	return SetupResult{Message: "Agent Chime's setup is removed from " + setupAgents[agent] + "." + note}, nil
 }

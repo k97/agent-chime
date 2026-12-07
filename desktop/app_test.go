@@ -630,6 +630,41 @@ func TestClaudeNotFound(t *testing.T) {
 	}
 }
 
+// Claude Code's command gone and our plugin no longer listed: Remove still
+// unhooks the engine, and runs no claude command. A failed unhook stops there.
+func TestRemoveClaudeWhenClaudeIsGone(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the app sets up Claude Code on macOS only")
+	}
+	app, _, bundle := setupApp(t)
+	app.exists = func(string) bool { return false }
+	root := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "plugins", "cache", "agent-chime", "claude-notifications-go", "1.0.0")
+	setuptest.Record(t, app.controlRoot, filepath.Join(app.controlRoot, "runtime"), map[string]installruntime.Consumer{"claude-hooks": {RuntimeRoot: root}})
+	var calls [][]string
+	fail := false
+	app.run = func(_ context.Context, bin string, _ []string, args ...string) (string, error) {
+		calls = append(calls, append([]string{bin}, args...))
+		if fail {
+			return "", errors.New("the engine failed")
+		}
+		return "", nil
+	}
+	fail = true
+	if _, err := app.Remove("claude"); err == nil || len(calls) != 1 {
+		t.Fatalf("Remove = %v, ran %q", err, calls)
+	}
+	calls, fail = nil, false
+	got, err := app.Remove("claude")
+	if err != nil || got.Message != "Agent Chime's setup is removed from Claude Code. Claude Code's plugin was not found." {
+		t.Fatalf("Remove = %+v, %v", got, err)
+	}
+	want := []string{engineBinary(bundle, runtime.GOOS, runtime.GOARCH), "internal-install-runtime", "--remove", "--consumer", "claude-hooks",
+		"--target", filepath.Join(root, "bin"), "--control-root", app.controlRoot}
+	if len(calls) != 1 || !slices.Equal(calls[0], want) {
+		t.Fatalf("ran %q, want %q", calls, want)
+	}
+}
+
 // The notice is decided from the identifier of the record's active helper; a
 // record holding the original's signed helper cannot be made here.
 func TestHelperNotice(t *testing.T) {

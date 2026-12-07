@@ -123,7 +123,8 @@ func Claude(ctx context.Context, run engine.Runner, e ClaudeEnv) (Report, error)
 
 // RemoveClaude removes Agent Chime's own Claude Code setup: its record entry,
 // its plugin and its marketplace, never the original's. If the runtime
-// removal fails, nothing else runs.
+// removal fails, nothing else runs. Without a claude command only the runtime
+// entry is removed.
 func RemoveClaude(ctx context.Context, run engine.Runner, e ClaudeEnv) error {
 	root, err := controlRoot(Env{ControlRoot: e.ControlRoot})
 	if err != nil {
@@ -139,6 +140,9 @@ func RemoveClaude(ctx context.Context, run engine.Runner, e ClaudeEnv) error {
 			"--target", filepath.Join(c.RuntimeRoot, "bin"), "--control-root", root); err != nil {
 			return err
 		}
+	}
+	if e.Claude == "" { // Claude Code is gone: nothing left to uninstall
+		return nil
 	}
 	claude := claudeRunner(run, e)
 	for _, args := range [][]string{{"plugin", "uninstall", claudePlugin}, {"plugin", "marketplace", "remove", marketplace}} {
