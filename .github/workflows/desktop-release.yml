@@ -174,7 +174,7 @@ jobs:
           # The disk image people download; in-app updates use the zip.
           mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/dmg"
           # The same script as inside the app, for people who deleted the app by hand.
-          cp desktop/build/darwin/uninstall.sh "$RUNNER_TEMP/release/agent-chime-uninstall.sh"
+          cp build/darwin/uninstall.sh "$RUNNER_TEMP/release/agent-chime-uninstall.sh"
           ditto bin/agent-chime.app "$RUNNER_TEMP/dmg/agent-chime.app"
           ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
           dmg="$RUNNER_TEMP/release/agent-chime-$VERSION-darwin-universal.dmg"

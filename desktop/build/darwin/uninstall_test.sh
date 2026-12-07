@@ -6,6 +6,7 @@ set -uo pipefail
 SCRIPT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/uninstall.sh"
 case "$(uname -m)" in x86_64) ARCH=amd64 ;; *) ARCH=arm64 ;; esac
 ENGINE_NAME="claude-notifications-darwin-$ARCH"
+export AGENT_CHIME_UID=1000 # not root, even if the tests are run as root; the root case overrides it
 PASS=0 FAIL=0 TMPS=()
 trap 'for d in "${TMPS[@]}"; do rm -rf "$d"; done' EXIT
 
@@ -252,6 +253,47 @@ ENGINE_FAIL_OPENCODE=1 CLAUDE_LIST="claude-notifications-go@agent-chime" run --y
 check "failed removal: later removals still run, reported, paths trashed" bash -c '
 	grep -q "setup-gemini remove" "$1" && grep -q "setup-codex --remove" "$1" && grep -q "plugin uninstall" "$1" &&
 	grep -q "left in place" <<<"$2" && [ ! -e "$3" ] && [ ! -e "$4" ]' _ "$LOG" "$OUT" "$APP" "$ROOT"
+
+# --- final fix wave ---
+LEFTOVERS=() # the bundle id's own items outside the app
+plant_leftovers() {
+	LEFTOVERS=("$H/Library/Preferences/io.github.k97.agent-chime.plist" "$H/Library/HTTPStorages/io.github.k97.agent-chime"
+		"$H/Library/HTTPStorages/io.github.k97.agent-chime.binarycookies" "$H/Library/Saved Application State/io.github.k97.agent-chime.savedState")
+	mkdir -p "$H/Library/Preferences" "$H/Library/HTTPStorages/io.github.k97.agent-chime" "$H/Library/Saved Application State/io.github.k97.agent-chime.savedState"
+	touch "${LEFTOVERS[0]}" "${LEFTOVERS[2]}"
+}
+
+new_case; plant_app; plant_home
+AGENT_CHIME_UID=0 run --yes
+check "root: refuses before changing anything" bash -c '[ "$1" = 2 ] && grep -q "not with sudo" <<<"$2" && [ -d "$3" ] && [ -d "$4" ] && [ ! -s "$5" ]' _ "$RC" "$OUT" "$ROOT" "$APP" "$LOG"
+
+new_case; plant_app; plant_home; plant_leftovers
+: >"$H/Library/Caches/agent-chime-uninstall.log"
+CLAUDE_LIST="claude-notifications-go@agent-chime" run --yes
+check "log file beside the cache folder is never trashed" bash -c '[ -f "$1/Library/Caches/agent-chime-uninstall.log" ] && ! ls "$2" | grep -q uninstall.log' _ "$H" "$T/trash"
+check "bundle id leftovers: gone from home and in the trash" bash -c 'gone() { for p in "$@"; do [ ! -e "$p" ] || return 1; done; }; gone "${@:2}"' _ "${LEFTOVERS[@]}"
+check "bundle id leftovers: in the trash" trashed "${LEFTOVERS[@]}"
+check "bundle id leftovers: listed as removed" has <(echo "$OUT") "Saved Application State/io.github.k97.agent-chime.savedState"
+
+new_case; plant_app; plant_home; plant_leftovers; mkdir -p "$H/.codex"
+printf '[plugins."claude-notifications-go@claude-notifications-go"]\nenabled = true\n' >"$H/.codex/config.toml"
+run --yes
+check "bundle id leftovers: also moved when the original is here" bash -c '[ -d "$1" ] && [ -f "$1/ownership.json" ]' _ "$ROOT"
+check "bundle id leftovers (original): in the trash" trashed "${LEFTOVERS[@]}"
+
+new_case; plant_app; plant_home; printf 'not json {' >"$ROOT/ownership.json"
+run --yes
+check "corrupt ledger: shared folder and hooks kept, with the reason" bash -c '[ -d "$1/native/A.app" ] && [ -f "$1/ownership.json" ] && ! grep -qE "setup-(opencode|gemini|codex)" "$2" && grep -q "cannot be read" <<<"$3"' _ "$ROOT" "$LOG" "$OUT"
+
+new_case; plant_app; plant_home; : >"$ROOT/ownership.json"
+run --yes
+check "empty ledger: shared folder kept" kept
+
+new_case; plant_app; plant_home
+printf '{"RuntimeRoot":"r","Attestation":null,"Published":null,"Native":{"Path":"%s","Files":null},"Consumers":{"claude-hooks":{"RuntimeRoot":"%s","Commands":null}}}' \
+	"$ROOT/native/A.app" "$H/.claude/plugins/cache/agent-chime/p/1" >"$ROOT/ownership.json"
+run --yes
+check "ledger with null values: still parsed, not treated as the original" bash -c '[ ! -e "$1" ] && grep -q "setup-codex" "$2" && grep -q "consumer claude-hooks --target $3/.claude/plugins/cache/agent-chime/p/1/bin" "$2"' _ "$ROOT" "$LOG" "$H"
 
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

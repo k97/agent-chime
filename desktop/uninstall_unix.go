@@ -10,17 +10,17 @@ import (
 )
 
 // startDetached runs the command in its own session, so it outlives the app,
-// with note first (if any) and then its output in <cache>/agent-chime/uninstall.log.
+// with note first (if any) and then its output in <cache>/agent-chime-uninstall.log,
+// beside the agent-chime folder, which the uninstaller moves to the Trash.
 func startDetached(note, name string, args ...string) error {
 	dir, err := os.UserCacheDir()
 	if err != nil {
 		return err
 	}
-	dir = filepath.Join(dir, "agent-chime")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	log, err := os.OpenFile(filepath.Join(dir, "uninstall.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	log, err := os.OpenFile(filepath.Join(dir, "agent-chime-uninstall.log"), os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return err
 	}

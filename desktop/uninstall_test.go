@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/777genius/agent-notifications/desktop/engine"
 )
 
 func fakeScript(t *testing.T) string {
@@ -142,7 +144,7 @@ func TestStartDetachedWritesNoteToLog(t *testing.T) {
 	}
 	dir, _ := os.UserCacheDir()
 	for i := 0; i < 50; i++ {
-		if b, _ := os.ReadFile(filepath.Join(dir, "agent-chime", "uninstall.log")); strings.Contains(string(b), "hi") {
+		if b, _ := os.ReadFile(filepath.Join(dir, "agent-chime-uninstall.log")); strings.Contains(string(b), "hi") {
 			if !strings.HasPrefix(string(b), "Remove errors: x\n") {
 				t.Fatalf("log %q", b)
 			}
@@ -151,4 +153,37 @@ func TestStartDetachedWritesNoteToLog(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	t.Fatal("no output in the log")
+}
+
+// --original reflects the state before the Removes, even if a Remove drops the evidence.
+func TestUninstallOriginalReadBeforeRemoves(t *testing.T) {
+	var calls [][]string
+	app, _, _ := claudeApp(t, &calls)
+	fakeScript(t)
+	if _, err := app.SetUp("claude"); err != nil {
+		t.Fatal(err)
+	}
+	home, _ := os.UserHomeDir()
+	plugins := filepath.Join(engine.AgentDir("claude", home, os.Getenv), "plugins")
+	if err := os.MkdirAll(plugins, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(plugins, "installed_plugins.json")
+	if err := os.WriteFile(marker, []byte(`{"version":2,"plugins":{"claude-notifications-go@agent-chime":[{"scope":"user"}],"claude-notifications-go@claude-notifications-go":[{"scope":"user"}]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	removed := false
+	run := app.run
+	app.run = func(ctx context.Context, bin string, env []string, args ...string) (string, error) {
+		if slices.Contains(args, "uninstall") {
+			removed = os.Remove(marker) == nil
+		}
+		return run(ctx, bin, env, args...)
+	}
+	app.confirm = func() bool { return true }
+	var args []string
+	app.start = func(_, _ string, a ...string) error { args = a; return nil }
+	if err := app.Uninstall(); err != nil || !removed || !slices.Contains(args, "--original") {
+		t.Fatalf("Uninstall = %v, a Remove dropped the marker: %v, args %q", err, removed, args)
+	}
 }

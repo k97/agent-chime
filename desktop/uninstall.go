@@ -63,6 +63,10 @@ func (a *App) Uninstall() error {
 	if !a.confirmUninstall() {
 		return nil
 	}
+	// Read before the Removes: they can drop the last Agent Chime entry that shows the original is here.
+	home, _ := os.UserHomeDir()
+	l, pending, lerr := installruntime.ReadOwnership(a.controlRoot)
+	original := originalHere(l, pending, lerr, home, a.os(), runtime.GOARCH, a.runner())
 	var errs []error
 	for _, agent := range uninstallRemoveOrder {
 		if act, err := a.actions(agent); err == nil && act.Remove {
@@ -79,9 +83,7 @@ func (a *App) Uninstall() error {
 	if env, err := a.claudeEnv(bundleDir()); err == nil && env.Claude != "" {
 		args = append(args, "--claude", env.Claude)
 	}
-	home, _ := os.UserHomeDir()
-	l, pending, lerr := installruntime.ReadOwnership(a.controlRoot)
-	if originalHere(l, pending, lerr, home, a.os(), runtime.GOARCH, a.runner()) {
+	if original {
 		args = append(args, "--original")
 	}
 	start := a.start

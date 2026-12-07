@@ -14,6 +14,12 @@ USAGE
 }
 set -euo pipefail
 
+# As root it would not stop the user's app and would rewrite their agents' files as root. AGENT_CHIME_UID is a test seam.
+if [ "${AGENT_CHIME_UID:-$(id -u)}" = 0 ]; then
+	echo "uninstall: run this as your own user, not with sudo." >&2
+	exit 2
+fi
+
 YES=0 FORCE_ORIGINAL=0 WAIT_PID="" CLAUDE="" APP="${AGENT_CHIME_APP:-/Applications/agent-chime.app}"
 while [ $# -gt 0 ]; do
 	case "$1" in
@@ -81,11 +87,21 @@ find_claude() {
 
 plist_id() { plutil -extract CFBundleIdentifier raw "$1/Contents/Info.plist" 2>/dev/null || true; }
 
-ledger() { plutil -extract "$1" raw -o - "$ROOT/ownership.json" 2>/dev/null; }
+# plutil may reject JSON null (Go writes it for empty fields) on older macOS, so a copy with null as {} is read.
+# shortcut: this also rewrites a ":null," inside a string value, which is harmless for the fields read here.
+LF="$WORK/ledger.json"
+refresh_ledger() {
+	rm -f "$LF"
+	[ -e "$ROOT/ownership.json" ] || return 0
+	sed 's/:null\([,}]\)/:{}\1/g' "$ROOT/ownership.json" >"$LF" 2>/dev/null || : >"$LF"
+}
+
+ledger() { refresh_ledger; plutil -extract "$1" raw -o - "$LF" 2>/dev/null; }
 
 # Any one of these means the original is here. They only ever set ORIGINAL, never clear it.
 detect_original() {
-	local ledger_file="$ROOT/ownership.json" consumers native id
+	local consumers native id
+	refresh_ledger
 	if [ "$FORCE_ORIGINAL" = 1 ]; then ORIGINAL=1; WHY+=("the app reported the original installation"); fi
 	if [ -f "$PLUGINS_FILE" ] && grep -o '"claude-notifications-go@[^"]*"' "$PLUGINS_FILE" | grep -qv '@agent-chime"'; then
 		ORIGINAL=1; WHY+=("the original's Claude Code plugin is installed")
@@ -95,14 +111,18 @@ detect_original() {
 		ORIGINAL=1; WHY+=("the original's Codex plugin is enabled")
 	fi
 	# Codex hooks of ours with no Codex entry in a readable, settled record: only the original leaves that.
-	if { [ ! -f "$ledger_file" ] || plutil -convert json -o /dev/null "$ledger_file" >/dev/null 2>&1; } && [ ! -e "$ROOT/transaction.json" ] &&
-		! plutil -type PendingMutation "$ledger_file" >/dev/null 2>&1 &&
-		! plutil -extract Consumers json -o - "$ledger_file" 2>/dev/null | grep -q '"codex:' &&
+	# A record that exists but cannot be read or parsed: cannot tell whose it is, so keep it.
+	if [ -e "$ROOT/ownership.json" ] && ! plutil -convert json -o /dev/null "$LF" >/dev/null 2>&1; then
+		ORIGINAL=1; WHY+=("the record $ROOT/ownership.json cannot be read, so whose it is cannot be told")
+	fi
+	if { [ ! -f "$LF" ] || plutil -convert json -o /dev/null "$LF" >/dev/null 2>&1; } && [ ! -e "$ROOT/transaction.json" ] &&
+		! plutil -type PendingMutation "$LF" >/dev/null 2>&1 &&
+		! plutil -extract Consumers json -o - "$LF" 2>/dev/null | grep -q '"codex:' &&
 		[ -f "$CODEX_DIR/hooks.json" ] && grep -qF "$CODEX_DIR/claude-notifications-go/" "$CODEX_DIR/hooks.json"; then
 		ORIGINAL=1; WHY+=("Codex hooks without a Codex entry in the record")
 	fi
 	# The record's helper decides: not ours means the original's. Consumers but no readable helper: fail closed.
-	consumers=$(plutil -extract Consumers json -o - "$ledger_file" 2>/dev/null || true)
+	consumers=$(plutil -extract Consumers json -o - "$LF" 2>/dev/null || true)
 	if [ -n "$consumers" ] && [ "$consumers" != "{}" ]; then
 		native=$(ledger Native.Path || true)
 		id=""
@@ -163,7 +183,7 @@ stop_app() {
 find_engine() {
 	local src="$APP/Contents/Resources/engine/bin/$ENGINE_NAME" rr
 	if [ "$APP_OK" = 0 ] || [ ! -x "$src" ]; then
-		rr=$(plutil -extract RuntimeRoot raw "$ROOT/ownership.json" 2>/dev/null || true)
+		rr=$(ledger RuntimeRoot || true)
 		src="$rr/bin/$ENGINE_NAME"
 	fi
 	if [ -x "$src" ] && [ -f "$src" ]; then
@@ -267,7 +287,9 @@ trash_all() { # trash_all <label>
 # Step 5
 trash_paths() {
 	TRASHED=("$H/Library/WebKit/io.github.k97.agent-chime" "$H/Library/Caches/io.github.k97.agent-chime"
-		"$H/Library/Caches/agent-chime" "$H/Library/Application Support/agent-chime")
+		"$H/Library/Caches/agent-chime" "$H/Library/Application Support/agent-chime"
+		"$H/Library/Preferences/$APP_ID.plist" "$H/Library/HTTPStorages/$APP_ID" "$H/Library/HTTPStorages/$APP_ID.binarycookies"
+		"$H/Library/Saved Application State/$APP_ID.savedState")
 	[ "$APP_OK" = 0 ] || TRASHED+=("$APP")
 	[ "$ORIGINAL" = 1 ] || TRASHED+=("$ROOT")
 	[ "$KEEP_CLAUDE_CACHE" = 1 ] || TRASHED+=("$CLAUDE_CACHE")

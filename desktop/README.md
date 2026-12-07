@@ -112,7 +112,7 @@ Chime from every agent (Codex, OpenCode and Gemini CLI, then Claude Code),
 forgets its settings and sessions, and moves the app and its folders to the
 Trash. The app quits and `uninstall.sh`, which is inside the app at
 `Contents/Resources`, finishes the job. Its output is in
-`~/Library/Caches/agent-chime/uninstall.log`. The button is macOS only.
+`~/Library/Caches/agent-chime-uninstall.log`. The button is macOS only.
 
 Each release also publishes the script as `agent-chime-uninstall.sh`, for when
 the app is already gone or will not start. Run `bash agent-chime-uninstall.sh --help`
