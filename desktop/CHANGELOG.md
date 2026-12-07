@@ -7,6 +7,31 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+## [0.1.0-alpha.3] - 2026-12-07
+
+The first release that sets up notifications by itself. On macOS the app now
+carries the notification engine and sets up your agents from it.
+
+### Added
+
+- Set up and Remove for Codex, OpenCode, Gemini CLI and Claude Code on macOS.
+  Choose the agents on first launch; set them up again or remove them later
+  under **Preferences > Agents**.
+- Claude Code is set up through `claude plugin`, from Agent Chime's marketplace
+  `agent-chime`. This needs the network and Claude Code's `claude` command. The
+  plugin keeps the ID `claude-notifications-go`.
+- When the original agent-notifications is installed on the Mac, the app leaves
+  its setup alone and does not set up or remove any agent, except that it can
+  remove its own Claude Code plugin.
+- A Delivery page: when and where notifications are sent, including webhooks.
+- A Gemini CLI tab of switches.
+- **Open settings file** opens the settings file in a text editor.
+
+### Changed
+
+- Preferences no longer lists the state of each engine. The sidebar still shows
+  it, and the Sounds screen says when no agent that can play sounds is set up.
+
 ### Fixed
 
 - The app icon shows in the current macOS style again, not as an older icon
@@ -86,6 +111,7 @@ Agent Chime is built on
 777genius and is licensed under GPL-3.0-or-later. Icons: Solar by 480 Design,
 CC BY 4.0.
 
-[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.2...HEAD
+[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.3...HEAD
+[0.1.0-alpha.3]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.2...chime-v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.1...chime-v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/k97/agent-chime/compare/8bd295d5...chime-v0.1.0-alpha.1
