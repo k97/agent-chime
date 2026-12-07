@@ -304,5 +304,5 @@ await settle();
 assert.match(sounds.render(ctx), /Antigravity follows these switches unless its own tab overrides them\. It ignores sound files, volume and titles\./);
 ctx.observers = [seen("antigravity", "no-consent")];
 pick("antigravity");
-assert.match(sounds.render(ctx), /data-url="https:\/\/github\.com\/k97\/agent-chime\/blob\/HEAD\/docs\/antigravity-notifications\.md">Antigravity setup guide</, "an unmanaged tab links its guide");
+assert.match(sounds.render(ctx), /data-url="https:\/\/github\.com\/k97\/agent-chime\/blob\/HEAD\/desktop\/README\.md#antigravity">Antigravity setup guide</, "an unmanaged tab links its guide");
 console.log("cue tabs ok");

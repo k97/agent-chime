@@ -7,12 +7,12 @@ export type CueView = {Agent: string; Path: string; Revision: string; DesktopEna
 export type Seen = {Agent: string; State: string; Reason: string; SharedFile: boolean};
 
 const agents: Record<string, [name: string, guide: string]> = {
-    opencode: ["OpenCode", "opencode-notifications.md"],
-    cursor: ["Cursor CLI", "cursor-notifications.md"],
-    gemini: ["Gemini CLI", "gemini-notifications.md"],
-    antigravity: ["Antigravity", "antigravity-notifications.md"],
+    opencode: ["OpenCode", "docs/opencode-notifications.md"],
+    cursor: ["Cursor CLI", "docs/cursor-notifications.md"],
+    gemini: ["Gemini CLI", "docs/gemini-notifications.md"],
+    antigravity: ["Antigravity", "desktop/README.md#antigravity"],
 };
-const docs = "https://github.com/k97/agent-chime/blob/HEAD/docs/"; // opened in the browser by cues.ts
+const docs = "https://github.com/k97/agent-chime/blob/HEAD/"; // guide paths are from the repository root; opened in the browser by cues.ts
 const events: Record<string, string> = {task_complete: "Task complete", question: "Question", permission_request: "Permission request",
     opencode_error: "Error", agent_stopping: "Agent stopped"};
 

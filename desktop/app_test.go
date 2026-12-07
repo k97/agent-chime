@@ -900,6 +900,24 @@ func wantActions(t *testing.T, app *App, agent string, want Actions) {
 	}
 }
 
+// ~/.gemini/config only holds the shared hook file: agy's own folder is ~/.gemini/antigravity-cli.
+func TestActionsAntigravityFolder(t *testing.T) {
+	app, _, _ := setupApp(t)
+	home := os.Getenv("HOME")
+	if err := os.MkdirAll(filepath.Join(home, ".gemini", "config"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, ".gemini", "config", "hooks.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	folder := filepath.Join(home, ".gemini", "antigravity-cli")
+	wantActions(t, app, "antigravity", Actions{SetUp: "setup", Folder: folder})
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	wantActions(t, app, "antigravity", Actions{SetUp: "setup", Folder: folder, Found: true})
+}
+
 func TestActionsOpenCodeGemini(t *testing.T) {
 	app, codexHome, _ := setupApp(t)
 	opencode, gemini := openCodeGemini(t)
