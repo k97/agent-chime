@@ -157,6 +157,8 @@ await settle();
 assert.doesNotMatch(sounds.render(ctx), /could not check which other agents/);
 ctx.observersError = "could not be <read>";
 assert.match(sounds.render(ctx), /Agent Chime could not check which other agents are set up: could not be &lt;read&gt;\./);
+ctx.observersError = "no access.";
+assert.match(sounds.render(ctx), /set up: no access\.</, "one trailing period, not two");
 ctx.observersError = "";
 assert.doesNotMatch(sounds.render(ctx), /could not check which other agents/);
 // Preferences keeps the Ollama note.

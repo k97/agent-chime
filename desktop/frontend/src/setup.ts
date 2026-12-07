@@ -21,7 +21,7 @@ export function engine(installs: Install[] | null, observers: Observer[] | null)
     if (!installs) return {html: `${icon("refresh-linear")}Checking engines…`, ok: true};
     const found = installs.filter(i => i.State !== State.Absent);
     const present = found.length + (observers?.length ?? 0); // a registered observer is an agent set up too
-    const good = found.filter(ready).length + (observers ?? []).filter(managed).length; // the same words as the rows: ready or limited
+    const good = found.filter(ready).length + (observers ?? []).filter(managed).length;
     if (!present) return {html: `${icon("danger-triangle-linear")}No engine found`, ok: false};
     // Observers alone play no sounds from the Sounds screen, so they are named, not called ready.
     if (!found.length) {

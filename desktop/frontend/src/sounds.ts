@@ -249,7 +249,7 @@ function limitText(installs: Install[], canPlay: boolean, canTest: boolean, obse
     // An observer agent (Cursor, Gemini CLI, OpenCode) is set up, but cannot play these sounds.
     if (!canPlay && installs.some(i => i.State === State.NotDownloaded)) return "Play and Send test need the engine, and the Codex plugin is installed without it. You can still edit sounds.";
     if (!canPlay && observers) return "Play and Send test need the Claude Code or Codex engine, which isn't installed. You can still edit sounds. Set up Claude Code or Codex in Preferences > Agents.";
-    if (!canPlay) return "No engine found. You can still edit sounds. Set up an agent in Preferences > Agents to play sounds and send tests.";
+    if (!canPlay) return "No engine found. You can still edit sounds. Set up Claude Code or Codex in Preferences > Agents to play sounds and send tests.";
     if (canTest) return "";
     if (installs.some(i => i.State === State.NoHelper)) return "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.";
     if (agent) return `${agents[agent]} runs an older engine that predates Send test. You can edit and play sounds. Send test needs the Agent Chime build.`;
@@ -290,7 +290,7 @@ export function render(ctx: Ctx): string {
     const level = Math.round((pending ?? (view.SoundEnabled ? view.Volume : 0)) * 100);
     const mute = view.SoundEnabled ? "Mute sound" : "Unmute sound";
     const byStatus = new Map((view.Events ?? []).map(e => [e.Status, e]));
-    const notes = agent ? "" : [...ctx.observersError ? [`Agent Chime could not check which other agents are set up: ${esc(ctx.observersError)}.`] : [], ...allNotes(ctx.observers ?? [])].map(n => box(n)).join("");
+    const notes = agent ? "" : [...ctx.observersError ? [`Agent Chime could not check which other agents are set up: ${esc(ctx.observersError.replace(/\.$/, ""))}.`] : [], ...allNotes(ctx.observers ?? [])].map(n => box(n)).join("");
     return head + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limit ? box(limit) : ""}</div>${notes}
       <div class="master">
         <div class="mc"><span class="ctl">${notifyLabel()}${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
