@@ -184,7 +184,7 @@ Run these slash commands in the Claude chat, not in your system terminal:
 
 ```text
 # 1) Add marketplace
-/plugin marketplace add k97/agent-chime
+/plugin marketplace add k97/agent-chime#claude-marketplace
 # 2) Install plugin
 /plugin install claude-notifications-go@agent-chime
 # 3) Restart Claude
@@ -194,8 +194,8 @@ Run these slash commands in the Claude chat, not in your system terminal:
 /claude-notifications-go:settings
 ```
 
-> **Compatibility:** `claude-notifications-go` is the frozen Claude marketplace,
-> plugin, and command namespace. The public product is **Agent Notifications**, but changing
+> **Compatibility:** `claude-notifications-go` is the frozen Claude plugin and command
+> namespace; the marketplace is `agent-chime`. The public product is **Agent Notifications**, but changing
 > these technical identifiers breaks existing installations and updates. See
 > [Claude plugin identity compatibility](CLAUDE_PLUGIN_IDENTITY.md).
 
