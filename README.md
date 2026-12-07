@@ -10,9 +10,7 @@ you pick which of those events notify you, what they sound like and how loud
 they are.
 
 *Early alpha: [download the latest release for macOS](https://github.com/k97/agent-chime/releases/latest).
-The download is the settings app only.*
-
-**0.1.0-alpha.2 does not deliver notifications on its own.** It only edits the settings of an agent-notifications engine you already installed. A version with a Set up button is being built.
+On macOS it sets up notifications for Codex, OpenCode, Gemini CLI and Claude Code.*
 
 <img src="docs/assets/agent-chime-sounds.png" width="800" alt="Agent Chime's Sounds screen: switches for notifications and sound, a volume slider, and a list of events such as task complete, question and permission request, each with a sound menu, a play button and an on switch.">
 
@@ -36,10 +34,17 @@ The download is the settings app only.*
 
 ## Features
 
-The app lives on the
-[`agent-chime/m1`](https://github.com/k97/agent-chime/tree/agent-chime/m1)
-branch. It has screens for Claude Code and Codex, and for OpenCode, Cursor CLI,
-Pi and Qoder setups.
+It has screens for Claude Code and Codex, and for OpenCode, Gemini CLI, Cursor
+CLI, Pi and Qoder setups.
+
+### Set up
+
+- **On first launch,** tick the agents you use and press Set up. On macOS the app
+  sets up Codex, OpenCode, Gemini CLI and Claude Code from the engine inside it.
+- **Claude Code** is set up as a Claude Code plugin from Agent Chime's
+  marketplace, so it needs the network and Claude Code's `claude` command.
+- **Already using agent-notifications?** The app leaves that setup as it is and
+  does not set up or remove any agent.
 
 ### Sounds
 
@@ -58,11 +63,15 @@ Pi and Qoder setups.
 ### Sessions
 
 - Set how loud each session is and the default level, and see the MCP server's
-  connection details and tools. This needs the Agent Chime build of the engine.
+  connection details and tools.
+
+### Delivery
+
+- Choose when and where notifications are sent, including webhooks.
 
 ### Preferences
 
-- See the state of the engine for each agent.
+- Choose which agents are set up, set them up again, or remove them.
 - Open the system notification settings.
 - Copy diagnostics, report a bug or request a feature.
 
@@ -73,15 +82,13 @@ minimum) from the [latest release](https://github.com/k97/agent-chime/releases/l
 open it and drag **agent-chime** to Applications. There is no Windows download
 yet.
 
-The download contains no notification engine and no macOS notifier helper. With
-the original project's engine you can edit Claude Code and Codex settings and
-play sounds. Other features, including Send test, per-session quiet and the
-newer agent screens, depend on engine changes that have no release yet.
+The app contains the notification engine and the macOS notifier helper, so it
+needs no other install. Open it and choose your agents.
 
 > [!WARNING]
-> The app works on the real settings of your user account. Opening it creates the
-> shared settings file if it is missing, and saving changes how your agents
-> notify you.
+> The app works on the real settings of your user account. Set up changes your
+> agents' configuration, opening the app creates the shared settings file if it
+> is missing, and saving changes how your agents notify you.
 
 ## Requirements
 
@@ -89,10 +96,9 @@ newer agent screens, depend on engine changes that have no release yet.
 - To build from source: Go 1.26.0 or later.
 - Node.js `^20.19.0` or `>=22.12.0`, with npm.
 - Wails CLI 3.1.0.
-- To play sounds, a notification engine installed for Claude Code or Codex.
-  Without one you can still edit settings.
-- To send a test, the Agent Chime build of the engine, which has no release yet.
-  On macOS, it also needs the notifier helper.
+- To play sounds and send tests, Claude Code or Codex set up. Without one you
+  can still edit settings.
+- Set up is macOS only for now.
 
 ## Quick Start
 
@@ -100,7 +106,7 @@ newer agent screens, depend on engine changes that have no release yet.
 > The app edits the notification settings of the engine installed for your user
 > account. A development build changes your real settings, plays real sounds and
 > sends real notifications. To try it against an empty profile instead, see the
-> [throwaway profile](https://github.com/k97/agent-chime/blob/agent-chime/m1/desktop/README.md#throwaway-profile)
+> [throwaway profile](desktop/README.md#throwaway-profile)
 > instructions (macOS and Linux shells; not tried on Windows).
 
 Install the Wails CLI:
@@ -113,7 +119,7 @@ export PATH="$PATH:$(go env GOPATH)/bin"
 Then clone, build and open the app:
 
 ```bash
-git clone --branch agent-chime/m1 https://github.com/k97/agent-chime.git
+git clone https://github.com/k97/agent-chime.git
 cd agent-chime/desktop
 wails3 task common:build:frontend   # npm install, bindings, frontend/dist
 wails3 build                        # writes bin/agent-chime (.exe on Windows)
@@ -127,6 +133,7 @@ The app is a settings screen. The notification engine does the notifying.
 ```mermaid
 flowchart LR
     App["Agent Chime"] -->|reads and saves| Settings["Shared settings file"]
+    App -->|sets up| Agents
     App -->|plays sounds, sends tests| Engine["Notification engine"]
     Agents["Claude Code / Codex"] -->|events| Engine
     Settings --> Engine
@@ -141,12 +148,11 @@ flowchart LR
 
 ## Project Structure
 
-On the `agent-chime/m1` branch:
-
 | Path | Contents |
 | --- | --- |
 | `desktop/` | The desktop app |
 | `desktop/engine/` | Finds and runs the installed engines |
+| `desktop/setup/` | Sets up and removes agents |
 | `desktop/settings/` | Reads and saves notification settings |
 | `desktop/frontend/` | The user interface |
 | `cmd/`, `internal/` | The notification engine |
@@ -161,7 +167,7 @@ are not Agent Chime releases.
 
 Build the frontend first, because the Go build embeds it. Then run
 `go test ./...` in `desktop/` under a throwaway home folder, as described in the
-[app README](https://github.com/k97/agent-chime/blob/agent-chime/m1/desktop/README.md#build-and-test).
+[app README](desktop/README.md#build-and-test).
 
 CI builds and tests the desktop app on macOS and Windows.
 
@@ -173,8 +179,7 @@ from chat has not been tried with real agents.
 
 Not released yet:
 
-- The Agent Chime build of the engine, and an installer
-- A Windows download
+- Set up on Windows, and a Windows download
 
 ## Credits and License
 
@@ -184,5 +189,5 @@ It is licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)) and built on
 https://github.com/777genius/agent-notifications by 777genius.
 
 Third-party credits:
-[icons and logos](https://github.com/k97/agent-chime/blob/agent-chime/m1/desktop/THIRD_PARTY_NOTICES.md)
-and [sounds](https://github.com/k97/agent-chime/blob/agent-chime/m1/sounds/packs/CREDITS.md).
+[icons and logos](desktop/THIRD_PARTY_NOTICES.md)
+and [sounds](sounds/packs/CREDITS.md).
