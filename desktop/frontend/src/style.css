@@ -103,6 +103,20 @@ fieldset.seg { border: 0; margin: 0; padding: 3px; display: inline-flex; gap: 2p
 .seg label:has(:checked) { background: var(--raised); box-shadow: 0 0 0 1px var(--line), 0 1px 2px #0000001a; font-weight: 600; }
 .seg label:has(:focus-visible) { outline: 3px solid var(--primary); }
 
+/* Section bar of Routing: radios drawn as pills. The selected pill is --on-cta on --primary (AA in both themes; white on the dark --primary is not). */
+fieldset.pills { border: 0; margin: 0 0 20px; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.pills legend, .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.pills .i { width: 16px; height: 16px; }
+.pills label { position: relative; display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 16px; border-radius: 999px; background: var(--selected); font-weight: 500; cursor: pointer; transition: background-color var(--fast), color var(--fast); }
+.pills input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+.pills label:hover { background: var(--hover); }
+.pills label:has(:checked) { background: var(--primary); color: var(--on-cta); font-weight: 600; }
+.pills label:has(:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; } /* offset: a ring the colour of the selected pill would vanish */
+.dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex: none; }
+.pills label:has(:checked) .dot { background: var(--on-cta); }
+.scope { display: flex; align-items: center; gap: 8px; }
+.scope .select { min-width: 140px; }
+
 .master { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; padding: 14px 16px; background: var(--selected); border: 1px solid var(--line); border-radius: var(--r-l); margin-bottom: 20px; }
 .master .mc { display: flex; align-items: center; gap: 10px; }
 .ctl { display: grid; }
@@ -226,6 +240,8 @@ body.first nav { display: none; }
   .row { grid-template-columns: 20px 1fr 32px 32px 48px; }
   .row .select { grid-column: 2 / -1; grid-row: 2; margin-top: 8px; }
   .session .seg { grid-column: 1 / -1; }
+  .scope { flex: 1 1 100%; }
+  .scope .select { flex: 1; }
   .defs > div { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .iconbtn:active, .btn:active { scale: none; } }

@@ -109,7 +109,7 @@ function rescueDrag(bar: Element) {
 
 nav.id = "nav";
 nav.innerHTML = `<button class="side" data-act="sidebar" aria-label="Sidebar" aria-controls="nav">${icon("panel-left-linear")}</button>
-    ${navItem("sounds", "Sounds", "bell-linear", "bell-bold")}${navItem("sessions", "Sessions", "session-prompt")}${navItem("delivery", "Delivery", "cloud-linear")}${navItem("setup", "Preferences", "settings-linear", "settings-bold")}${navItem("about", "About", "info-circle-linear", "info-circle-bold")}
+    ${navItem("sounds", "Sounds", "bell-linear", "bell-bold")}${navItem("sessions", "Sessions", "session-prompt")}${navItem("delivery", "Routing", "tuning-2-linear", "tuning-2-bold")}${navItem("setup", "Preferences", "settings-linear", "settings-bold")}${navItem("about", "About", "info-circle-linear", "info-circle-bold")}
     <div class="foot small subtle"><button class="status" data-act="engine" id="engine-line"></button></div>`;
 
 // An icon with no bold form is the same selected or not.

@@ -53,6 +53,8 @@ The shots above were retaken after these answers. At first launch the three agen
 
 ## Delivery view and launch screen (2026-12-05)
 
+Note (2026-12-07): the Delivery screenshots below are stale. The screen is now called Routing, with Timing, Filters and Channels tabs and a "Settings for" menu; open `routing.html` for its sketch. The launch screen shots still stand. The answers below are kept as they were given; the two `tuning-2` icons were approved later and are now the Routing sidebar icon.
+
 Open `index.html` and choose Delivery, or tick "Starting screen". These are macOS WebKit renders with invented data.
 
 ![Delivery, All tab, light](shots/delivery-all-light.png)

@@ -87,6 +87,8 @@ await import("../src/main.ts");
 await settle();
 assert.equal(screen.removed, false, "the screen shows while the first load runs");
 assert.equal(asked, 4, "the agents are read at once, not after the engine probe");
+assert.match(nav.innerHTML, /data-view="delivery"[^>]*aria-label="Routing"/, "the Delivery screen is the Routing item");
+assert.doesNotMatch(nav.innerHTML, /aria-label="Delivery"/);
 installs.no(new Error("the engine probe failed"));
 await settle();
 assert.equal(screen.removed, false, "one load of two is not the end");
