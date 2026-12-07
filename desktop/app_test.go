@@ -720,13 +720,31 @@ func helperApp(t *testing.T, id string) string {
 	return app
 }
 
+// engineFiles lays out empty engine files under one folder and returns their paths.
+func engineFiles(t *testing.T) func(rel string) string {
+	t.Helper()
+	dir := t.TempDir()
+	return func(rel string) string {
+		path := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, nil, 0o700)); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+}
+
 // Who wrote the shared record is decided once, from the record's helper, else
 // from the first consumer's engine answering the probe.
 func TestOriginalInstalled(t *testing.T) {
 	type consumers = map[string]installruntime.Consumer
 	ours, theirs := helperApp(t, helperID), helperApp(t, "com.777genius.agent-notifications")
 	missing := filepath.Join(t.TempDir(), "Gone.app")
-	opencode := consumers{"opencode-notifications": {Commands: []string{"/rt/bin/e", "opencode-event"}}}
+	const eng = "claude-notifications-darwin-arm64"
+	exe := engineFiles(t)
+	rt, o, g := exe("rt/bin/e"), exe("o"), exe("g")
+	root := func(rel string) string { return filepath.Dir(filepath.Dir(exe(rel + "/bin/" + eng))) }
+	cx, prep, c200, c151 := root("cx"), root("c/runtime"), root("cache/2.0.0"), root("cache/1.51.6")
+	opencode := consumers{"opencode-notifications": {Commands: []string{rt, "opencode-event"}}}
 	for _, tc := range []struct {
 		name   string
 		l      installruntime.Ledger
@@ -738,17 +756,17 @@ func TestOriginalInstalled(t *testing.T) {
 		{"record with no consumers", installruntime.Ledger{RuntimeRoot: "/rt", Native: &installruntime.NativeRecord{Path: theirs}}, "", false, nil},
 		{"helper ours", installruntime.Ledger{Consumers: opencode, Native: &installruntime.NativeRecord{Path: ours}}, "", false, nil},
 		{"helper the original's", installruntime.Ledger{Consumers: opencode, Native: &installruntime.NativeRecord{Path: theirs}}, "agent-chime-engine 1", true, nil},
-		{"helper plist unreadable, probe ours", installruntime.Ledger{Consumers: opencode, Native: &installruntime.NativeRecord{Path: missing}}, "agent-chime-engine 1", false, []string{"/rt/bin/e"}},
-		{"helper plist unreadable, probe fails", installruntime.Ledger{Consumers: opencode, Native: &installruntime.NativeRecord{Path: missing}}, "", true, []string{"/rt/bin/e"}},
-		{"no helper, probe ours", installruntime.Ledger{Consumers: opencode}, "agent-chime-engine 1", false, []string{"/rt/bin/e"}},
-		{"no helper, probe unknown command", installruntime.Ledger{Consumers: opencode}, "", true, []string{"/rt/bin/e"}},
-		{"no helper, probe answers something else", installruntime.Ledger{Consumers: opencode}, "agent-chime-engine 2", true, []string{"/rt/bin/e"}},
+		{"helper plist unreadable, probe ours", installruntime.Ledger{Consumers: opencode, Native: &installruntime.NativeRecord{Path: missing}}, "agent-chime-engine 1", false, []string{rt}},
+		{"helper plist unreadable, probe fails", installruntime.Ledger{Consumers: opencode, Native: &installruntime.NativeRecord{Path: missing}}, "", true, []string{rt}},
+		{"no helper, probe ours", installruntime.Ledger{Consumers: opencode}, "agent-chime-engine 1", false, []string{rt}},
+		{"no helper, probe unknown command", installruntime.Ledger{Consumers: opencode}, "", true, []string{rt}},
+		{"no helper, probe answers something else", installruntime.Ledger{Consumers: opencode}, "agent-chime-engine 2", true, []string{rt}},
 		{"no helper, Codex probed under its runtime root", installruntime.Ledger{RuntimeRoot: "/other",
-			Consumers: consumers{"codex:/h/hooks.json": {RuntimeRoot: "/cx", Commands: []string{"sh -c x"}}}}, "agent-chime-engine 1", false,
-			[]string{filepath.Join("/cx", "bin", "claude-notifications-darwin-arm64")}},
+			Consumers: consumers{"codex:/h/hooks.json": {RuntimeRoot: cx, Commands: []string{"sh -c x"}}}}, "agent-chime-engine 1", false,
+			[]string{filepath.Join(cx, "bin", eng)}},
 		{"no helper, first consumer by name", installruntime.Ledger{Consumers: consumers{
-			"sibling": {Registration: "accepted-peer"}, "opencode-notifications": {Commands: []string{"/o"}}, "gemini-notifications": {Commands: []string{"/g"}}}},
-			"agent-chime-engine 1", false, []string{"/g"}},
+			"sibling": {Registration: "accepted-peer"}, "opencode-notifications": {Commands: []string{o}}, "gemini-notifications": {Commands: []string{g}}}},
+			"agent-chime-engine 1", false, []string{g}},
 		// Only the Codex, OpenCode and Gemini CLI engines are ever run: other commands are not ours to run.
 		// Agent Chime never writes other consumers, and its desktop records carry its helper: fail safe.
 		{"no helper, no agent engine recorded", installruntime.Ledger{Consumers: consumers{"sibling": {Registration: "accepted-peer"}, "x": {Commands: []string{"/x"}}}}, "agent-chime-engine 1", true, nil},
@@ -757,16 +775,16 @@ func TestOriginalInstalled(t *testing.T) {
 		{"helper unreadable, only Qoder", installruntime.Ledger{Consumers: consumers{"qoder-notifications": {Commands: []string{"/q"}}}, Native: &installruntime.NativeRecord{Path: missing}}, "agent-chime-engine 1", true, nil},
 		{"no helper, only an MCP client's command", installruntime.Ledger{Consumers: consumers{"agentnotify-mcp:x": {Commands: []string{"/bin/rm", "-rf", "/"}}}}, "agent-chime-engine 1", true, nil},
 		{"no helper, an MCP client's command before OpenCode", installruntime.Ledger{Consumers: consumers{"agentnotify-mcp:x": {Commands: []string{"/bin/rm", "-rf", "/"}},
-			"opencode-notifications": {Commands: []string{"/o"}}}}, "", true, []string{"/o"}},
+			"opencode-notifications": {Commands: []string{o}}}}, "", true, []string{o}},
 		{"no helper, agent engine recorded with a relative path", installruntime.Ledger{Consumers: consumers{"gemini-notifications": {Commands: []string{"relative"}}}}, "agent-chime-engine 1", true, nil},
 		// Claude Code's consumer and the runtime prepared before it: the engine under their runtime root.
 		{"helper plist unreadable, only the runtime preparation, probe ours", installruntime.Ledger{Native: &installruntime.NativeRecord{Path: missing},
-			Consumers: consumers{"agent-chime-runtime-preparation": {RuntimeRoot: "/c/runtime"}}}, "agent-chime-engine 1", false,
-			[]string{filepath.Join("/c/runtime", "bin", "claude-notifications-darwin-arm64")}},
-		{"no helper, only Claude Code, probe ours", installruntime.Ledger{Consumers: consumers{"claude-hooks": {RuntimeRoot: "/cache/2.0.0"}}}, "agent-chime-engine 1", false,
-			[]string{filepath.Join("/cache/2.0.0", "bin", "claude-notifications-darwin-arm64")}},
-		{"no helper, only Claude Code, probe unknown command", installruntime.Ledger{Consumers: consumers{"claude-hooks": {RuntimeRoot: "/cache/1.51.6"}}}, "", true,
-			[]string{filepath.Join("/cache/1.51.6", "bin", "claude-notifications-darwin-arm64")}},
+			Consumers: consumers{"agent-chime-runtime-preparation": {RuntimeRoot: prep}}}, "agent-chime-engine 1", false,
+			[]string{filepath.Join(prep, "bin", eng)}},
+		{"no helper, only Claude Code, probe ours", installruntime.Ledger{Consumers: consumers{"claude-hooks": {RuntimeRoot: c200}}}, "agent-chime-engine 1", false,
+			[]string{filepath.Join(c200, "bin", eng)}},
+		{"no helper, only Claude Code, probe unknown command", installruntime.Ledger{Consumers: consumers{"claude-hooks": {RuntimeRoot: c151}}}, "", true,
+			[]string{filepath.Join(c151, "bin", eng)}},
 		{"no helper, only Claude Code with no runtime root", installruntime.Ledger{Consumers: consumers{"claude-hooks": {Commands: []string{"/x"}}}}, "agent-chime-engine 1", true, nil},
 	} {
 		var calls [][]string
@@ -779,6 +797,42 @@ func TestOriginalInstalled(t *testing.T) {
 			probed = append(probed, c[0])
 		}
 		if got != tc.want || !slices.Equal(probed, tc.probed) {
+			t.Errorf("%s: original %v, probed %q; want %v, %q", tc.name, got, probed, tc.want, tc.probed)
+		}
+	}
+	// Stable engines decide first; Claude Code's (Claude may delete its folder)
+	// and the leftover preparation's come last. An engine file that is gone is
+	// skipped; with none left, the record stays the original's.
+	gone := filepath.Join(t.TempDir(), "gone")
+	for _, tc := range []struct {
+		name   string
+		l      installruntime.Ledger
+		probes map[string]string // what each engine prints for the probe
+		want   bool
+		probed []string
+	}{
+		{"Claude Code's engine gone, OpenCode ours", installruntime.Ledger{Consumers: consumers{"claude-hooks": {RuntimeRoot: gone}, "opencode-notifications": {Commands: []string{o}}}},
+			map[string]string{o: "agent-chime-engine 1"}, false, []string{o}},
+		{"Codex engine gone, Gemini CLI ours", installruntime.Ledger{Consumers: consumers{"codex:/h/hooks.json": {RuntimeRoot: gone}, "gemini-notifications": {Commands: []string{g}}}},
+			map[string]string{g: "agent-chime-engine 1"}, false, []string{g}},
+		{"Claude Code's engine gone, preparation ours", installruntime.Ledger{Consumers: consumers{"claude-hooks": {RuntimeRoot: gone}, "agent-chime-runtime-preparation": {RuntimeRoot: prep}}},
+			map[string]string{filepath.Join(prep, "bin", eng): "agent-chime-engine 1"}, false, []string{filepath.Join(prep, "bin", eng)}},
+		{"preparation ours, OpenCode the original's", installruntime.Ledger{Consumers: consumers{"agent-chime-runtime-preparation": {RuntimeRoot: prep}, "opencode-notifications": {Commands: []string{o}}}},
+			map[string]string{filepath.Join(prep, "bin", eng): "agent-chime-engine 1", o: "hello"}, true, []string{o}},
+		{"Claude Code ours, Gemini CLI the original's", installruntime.Ledger{Consumers: consumers{"claude-hooks": {RuntimeRoot: c200}, "gemini-notifications": {Commands: []string{g}}}},
+			map[string]string{filepath.Join(c200, "bin", eng): "agent-chime-engine 1", g: "hello"}, true, []string{g}},
+		{"every engine gone", installruntime.Ledger{Consumers: consumers{"claude-hooks": {RuntimeRoot: gone}, "opencode-notifications": {Commands: []string{filepath.Join(gone, "e")}}}},
+			map[string]string{}, true, nil},
+	} {
+		var probed []string
+		run := func(_ context.Context, bin string, _ []string, args ...string) (string, error) {
+			probed = append(probed, bin)
+			if out, ok := tc.probes[bin]; ok && slices.Equal(args, []string{"test-notification", "--probe"}) {
+				return out + "\n", nil
+			}
+			return "", errors.New("unknown command")
+		}
+		if got := originalInstalled(tc.l, "darwin", "arm64", run); got != tc.want || !slices.Equal(probed, tc.probed) {
 			t.Errorf("%s: original %v, probed %q; want %v, %q", tc.name, got, probed, tc.want, tc.probed)
 		}
 	}
@@ -812,13 +866,14 @@ func TestActionsOpenCodeGemini(t *testing.T) {
 	app.controlRoot = observertest.OpenCode(t, false)
 	wantActions(t, app, "opencode", Actions{SetUp: "repair", Remove: true, Folder: opencode, Found: true})
 	wantActions(t, app, "gemini", Actions{SetUp: "setup", Folder: gemini, Found: true})
-	app.controlRoot, _ = observertest.Gemini(t, "", "/engine", "gemini-event")
+	geminiEngine := engineFiles(t)("engine") // a recorded engine that is gone is skipped
+	app.controlRoot, _ = observertest.Gemini(t, "", geminiEngine, "gemini-event")
 	wantActions(t, app, "gemini", Actions{SetUp: "repair", Remove: true, Folder: gemini, Found: true})
 	// A newer engine under the recorded runtime is never replaced.
 	var calls [][]string
 	app.run = fakeEngine(&calls, "agent-chime-engine 1", "claude-notifications v99.0.0")
 	wantActions(t, app, "gemini", Actions{Remove: true, Reason: newerReason, Folder: gemini, Found: true})
-	if !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, []string{"/engine", "--version"}) }) {
+	if !slices.ContainsFunc(calls, func(c []string) bool { return slices.Equal(c, []string{geminiEngine, "--version"}) }) {
 		t.Fatalf("the recorded engine was not asked: %q", calls)
 	}
 	app.run = fakeEngine(nil, "agent-chime-engine 1", "claude-notifications v0.0.1")

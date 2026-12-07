@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/xml"
+	"errors"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -88,10 +91,12 @@ func originalHere(l installruntime.Ledger, pending bool, readErr error, home, go
 // originalInstalled reports whether the record was written by the original
 // installation, which Agent Chime then leaves alone for every agent. A record
 // with no consumer is no one's. Its helper's identifier decides; with none, or
-// one that cannot be read, the first agent engine recorded (the prepared
-// runtime, Claude Code, Codex, OpenCode, Gemini CLI) answering the probe does.
-// One that does not answer as ours, or cannot be found, is the original's, and
-// so is a record with no agent engine: Agent Chime writes no other consumers,
+// one that cannot be read, the first agent engine recorded answering the probe
+// does: Codex, Gemini CLI and OpenCode first, as their engines stay put; then
+// Claude Code, whose folder Claude may delete; then the prepared runtime, an
+// entry a failed setup can leave behind. An engine file that is gone is
+// skipped. One that does not answer as ours is the original's, and so is a
+// record with no agent engine left: Agent Chime writes no other consumers,
 // and its desktop records carry its helper.
 func originalInstalled(l installruntime.Ledger, goos, goarch string, run engine.Runner) bool {
 	if len(l.Consumers) == 0 {
@@ -102,7 +107,8 @@ func originalInstalled(l installruntime.Ledger, goos, goarch string, run engine.
 			return id != helperID
 		}
 	}
-	for _, id := range slices.Sorted(maps.Keys(l.Consumers)) {
+	late := func(id string) int { return slices.Index([]string{claudeConsumerID, preparationConsumerID}, id) }
+	for _, id := range slices.SortedFunc(maps.Keys(l.Consumers), func(a, b string) int { return cmp.Or(late(a)-late(b), strings.Compare(a, b)) }) {
 		c, bin := l.Consumers[id], ""
 		switch {
 		// Codex's commands are shell lines; each of these keeps its engine under its own root.
@@ -118,6 +124,9 @@ func originalInstalled(l installruntime.Ledger, goos, goarch string, run engine.
 			continue
 		}
 		if !filepath.IsAbs(bin) { // a relative one would be found from the working directory
+			continue
+		}
+		if _, err := os.Stat(bin); errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		out, err := ask(run, bin, "test-notification", "--probe")
