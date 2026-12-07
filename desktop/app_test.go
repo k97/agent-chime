@@ -1378,8 +1378,14 @@ func TestRemoveOurClaudeNextToTheOriginal(t *testing.T) {
 	if _, err := app.SetUp("claude"); err == nil || err.Error() != otherReason {
 		t.Fatalf("SetUp = %v", err)
 	}
+	// The settings file and sessions are shared with the original's plugin.
+	path := sharedSettings(t, "claude")
+	seedSessions(t, app, "claude")
 	if _, err := app.Remove("claude"); err != nil {
 		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || !strings.Contains(string(data), `"volume":0.5`) || len(sessionNames(t, app)) != 3 {
+		t.Fatalf("Remove forgot what it shares: %s, %v", data, err)
 	}
 	for _, c := range calls {
 		if strings.Contains(strings.Join(c, " "), "@claude-notifications-go") {

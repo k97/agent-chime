@@ -336,3 +336,28 @@ func TestConcurrentWriters(t *testing.T) {
 	require.Equal(t, Quiet, s.Level("claude", "a"))
 	t.Logf("uncontended Level %s", time.Since(began))
 }
+
+func TestForgetProviderRemovesOnlyThatProvider(t *testing.T) {
+	var nilStore *Store
+	n, err := nilStore.ForgetProvider("codex")
+	require.NoError(t, err)
+	require.Zero(t, n)
+	s, root := newStore(t)
+	n, err = s.ForgetProvider("codex")
+	require.NoError(t, err)
+	require.Zero(t, n)
+	require.NoDirExists(t, root, "an absent store stays absent")
+
+	require.NoError(t, s.SetDefaultLevel(Quiet))
+	require.NoError(t, s.Seen("codex", "a", Info{Name: "a"}))
+	require.NoError(t, s.SetLevel("codex", "b", MuteAll)) // level file only
+	require.NoError(t, s.Seen("claude", "c", Info{Name: "c"}))
+	n, err = s.ForgetProvider("codex")
+	require.NoError(t, err)
+	require.Equal(t, 2, n)
+	list, err := s.List(ListLimit)
+	require.NoError(t, err)
+	require.Len(t, list, 1)
+	require.Equal(t, "c", list[0].Name)
+	require.Equal(t, Quiet, s.DefaultLevel())
+}
