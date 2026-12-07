@@ -235,20 +235,43 @@ jobs:
           done
           # Last, so it also proves that nothing above changed the signed app.
           codesign --verify --deep --strict --verbose=2 bin/agent-chime.app
-      # Claude Code's plugin hooks download these from the engine release v<plugin version>. Its own
-      # folder, never $RUNNER_TEMP/release: the update manifest and the app's upload read that one.
+      # Claude Code's plugin hooks and /claude-notifications-go:init download these from the engine
+      # release v<plugin version>. Its own folder, never $RUNNER_TEMP/release: the update manifest and
+      # the app's upload read that one.
       - name: Collect the engine files
         run: |
           engine=bin/agent-chime.app/Contents/Resources/engine/bin
           out="$RUNNER_TEMP/engine"
+          version="$(plutil -extract version raw -o - ../.claude-plugin/plugin.json)"
+          flags="-O2 -g -mmacosx-version-min=12.0" # as build/darwin/engine-bundle.sh
           mkdir "$out"
           for arch in arm64 amd64; do
             cp "$engine/claude-notifications-darwin-$arch" "$out/"
+            # The wizard's package wraps the signed engine published beside it. The work folder is outside
+            # $out, or the engine/* upload would take the unpacked tree. The root module is one level up.
+            (cd .. && GOTOOLCHAIN=go1.26.0 go run ./cmd/build-portable-package -version "$version" -os darwin -arch "$arch" \
+              -executable "$out/claude-notifications-darwin-$arch" -output "$out/agent-notify-portable-darwin-$arch.zip" \
+              -workdir "$RUNNER_TEMP/portable-darwin-$arch")
+            want="$(shasum -a 256 "$out/claude-notifications-darwin-$arch" | awk '{print $1}')"
+            got="$(unzip -p "$out/agent-notify-portable-darwin-$arch.zip" bin/claude-notifications | shasum -a 256 | awk '{print $1}')"
+            if ! [[ $got =~ ^[0-9a-f]{64}$ ]] || [ "$got" != "$want" ]; then
+              echo "::error::The $arch portable package does not hold the signed engine"; exit 1
+            fi
+            # Optional utilities install.sh downloads; ad-hoc signed by the linker, like the original's.
+            for util in sound-preview list-devices list-sounds; do
+              (cd .. && GOTOOLCHAIN=go1.26.0 GOOS=darwin GOARCH=$arch CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=12.0 \
+                CGO_CFLAGS="$flags" CGO_LDFLAGS="$flags" go build -trimpath -ldflags="-s -w" -o "$out/$util-darwin-$arch" "./cmd/$util")
+              vt=arm64; [ "$arch" = amd64 ] && vt=x86_64
+              minos="$(vtool -arch "$vt" -show-build "$out/$util-darwin-$arch" | awk '$1 == "minos" {print $2}')"
+              if [ "$minos" != 12.0 ]; then
+                echo "::error::$util-darwin-$arch needs macOS '$minos'; the floor is 12.0"; exit 1
+              fi
+            done
           done
           # -y keeps symlinks, -X drops extra attributes; ditto -k would change what install.sh unpacks.
           (cd "$engine" && zip -qryX "$out/ClaudeNotifier.app.zip" ClaudeNotifier.app ClaudeNotifier.app.managed-runtime.json)
-          # Inside the folder, so names are bare: install.sh reads exactly "<hash>  <name>".
-          (cd "$out" && shasum -a 256 claude-notifications-darwin-arm64 claude-notifications-darwin-amd64 ClaudeNotifier.app.zip > checksums.txt)
+          # Every published file, inside the folder, so names are bare: install.sh reads exactly "<hash>  <name>".
+          (cd "$out" && shasum -a 256 * > checksums.txt && shasum -a 256 -c checksums.txt)
       - uses: actions/upload-artifact@v7
         with:
           name: agent-chime-darwin-universal
