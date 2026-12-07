@@ -15,6 +15,8 @@ import (
 
 type setupCodexOptions struct {
 	codexHome      string
+	controlRoot    string
+	remove         bool
 	pluginRoot     string
 	print          bool
 	dryRun         bool
@@ -34,6 +36,14 @@ func runSetupCodex(args []string) {
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "setup-codex: %v\n", err)
 		os.Exit(1)
+	}
+
+	if opts.remove {
+		if err := removeSetupCodex(opts, os.Stdout); err != nil {
+			fmt.Fprintf(os.Stderr, "setup-codex: %v\n", err)
+			os.Exit(1)
+		}
+		return
 	}
 
 	pluginRoot := opts.pluginRoot
@@ -57,9 +67,10 @@ func runSetupCodex(args []string) {
 	}
 
 	result, err := codexsetup.Run(codexsetup.Options{
-		CodexHome:  opts.codexHome,
-		PluginRoot: pluginRoot,
-		DryRun:     opts.dryRun,
+		CodexHome:   opts.codexHome,
+		ControlRoot: opts.controlRoot,
+		PluginRoot:  pluginRoot,
+		DryRun:      opts.dryRun,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "setup-codex: %v\n", err)
@@ -135,6 +146,28 @@ func runSetupCodex(args []string) {
 	}
 }
 
+// removeSetupCodex unregisters the hooks this install wrote and keeps all
+// other hooks. It fails when the shared record does not know the hooks, so an
+// uninstall script can report "left in place" instead of claiming success.
+func removeSetupCodex(opts setupCodexOptions, out io.Writer) error {
+	res, err := codexsetup.Run(codexsetup.Options{CodexHome: opts.codexHome, ControlRoot: opts.controlRoot, Remove: true})
+	if err != nil {
+		return err
+	}
+	if codexsetup.HasManagedHooks(res.CodexHome) {
+		return errors.New("these Codex hooks were set up by another installation, so they were left in place")
+	}
+	fmt.Fprintln(out, "Codex notifications removed.")
+	fmt.Fprintf(out, "  hooks file:  %s\n", res.HooksPath)
+	if res.BackupPath != "" {
+		fmt.Fprintf(out, "  backup:      %s\n", res.BackupPath)
+	}
+	if res.ForeignKept > 0 {
+		fmt.Fprintf(out, "  preserved:   %d hook handler(s) from other tools\n", res.ForeignKept)
+	}
+	return nil
+}
+
 func parseSetupCodexOptions(args []string) (setupCodexOptions, error) {
 	var opts setupCodexOptions
 	opts.configure = true
@@ -147,7 +180,7 @@ func parseSetupCodexOptions(args []string) (setupCodexOptions, error) {
 		case "--dry-run":
 			opts.dryRun = true
 		case "--remove":
-			return opts, fmt.Errorf("unknown option: --remove")
+			opts.remove = true
 		case "--agent-notify":
 			explicit = true
 			opts.configure = true
@@ -160,6 +193,12 @@ func parseSetupCodexOptions(args []string) (setupCodexOptions, error) {
 			}
 			i++
 			opts.codexHome = args[i]
+		case "--control-root":
+			if i+1 >= len(args) {
+				return opts, fmt.Errorf("--control-root requires a path")
+			}
+			i++
+			opts.controlRoot = args[i]
 		case "--plugin-root":
 			if i+1 >= len(args) {
 				return opts, fmt.Errorf("--plugin-root requires a path")
@@ -174,6 +213,15 @@ func parseSetupCodexOptions(args []string) (setupCodexOptions, error) {
 		return opts, fmt.Errorf("--agent-notify and --skip-agent-notify are mutually exclusive")
 	}
 	opts.explicitNotify = explicit
+	if opts.remove {
+		// Removal only reads the Codex home and the shared record; it never configures MCP.
+		for flag, set := range map[string]bool{"--print": opts.print, "--dry-run": opts.dryRun, "--agent-notify": explicit, "--plugin-root": opts.pluginRoot != ""} {
+			if set {
+				return opts, fmt.Errorf("--remove and %s are mutually exclusive", flag)
+			}
+		}
+		opts.configure = false
+	}
 	if opts.print && opts.dryRun {
 		return opts, fmt.Errorf("--print and --dry-run are mutually exclusive")
 	}
