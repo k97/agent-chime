@@ -1,0 +1,42 @@
+---
+name: releasing-agent-chime
+description: Use when releasing, tagging or publishing a new Agent Chime desktop version (chime-v tags), running a signed dry run on a chime-dryrun branch, or checking that a published release reaches the in-app updater.
+---
+
+# Releasing Agent Chime
+
+## Overview
+
+A `chime-v<version>` tag builds a signed, notarised **draft**; publishing the draft ships the update to every installed app. The workflow cannot show its own mistakes before the tag, so every release starts with a dry run whose artifact you inspect **without opening the app**.
+
+Stop for the owner's yes at each **[owner]** step. Everything else you may do.
+
+## Steps
+
+1. **Bump** on a clean, up-to-date main: the version in `desktop/version.go`, `desktop/build/config.yml`, `desktop/build/darwin/Info.plist` and `desktop/frontend/src/about.ts` (`TestVersionCopies` keeps them equal); in `desktop/CHANGELOG.md` turn `[Unreleased]` into `[<version>] - <date>` above a new empty `[Unreleased]`. One local commit; run the Verification commands in `desktop/AGENTS.md`. Pre-release *versions* such as `0.1.0-alpha.5` are fine; it is the GitHub pre-release *flag* that must stay off.
+2. **Dry run** that exact commit, so the artifact is what you tag: `git push origin <sha>:refs/heads/chime-dryrun/<name>`. Wait for `desktop release` to pass (only the `macos` job runs; the release job never runs for a branch). Never skip it: workflow mistakes surface only here.
+3. **Check the artifact** (`gh run download <run> -n agent-chime-darwin-universal`, also `-n agent-chime-engine` when the engine changed). Do not launch it on your own profile.
+   - `codesign --verify --strict --deep --verbose=2 <app>` passes; `spctl -a -vv <app>` says `Notarized Developer ID`; `xcrun stapler validate` on the disk image.
+   - The bundle holds the engine, helper, hook wrappers, sounds and `Contents/Resources/uninstall.sh` (mode 755); `agent-chime-uninstall.sh` beside it is identical to `desktop/build/darwin/uninstall.sh`.
+   - The run log shows `main.gaSecret=***`. Release builds use `-trimpath`, so the binary cannot prove it.
+   - Engine artifact, if any: `shasum -a 256 -c checksums.txt` is all OK.
+4. Delete the branch: `git push origin --delete chime-dryrun/<name>`.
+5. **[owner]** Push main, then `git tag chime-v<version>` on the bump commit and push the tag. The workflow refuses a tag that differs from `version.go`.
+6. Wait for both jobs. The draft has the disk image, zip, `manifest.json` and `agent-chime-uninstall.sh`, with only an auto-generated link as notes.
+7. **[owner]** Publish: `gh release edit chime-v<version> --notes-file <changelog section> --draft=false --latest`. **Never `--prerelease`**: the updater reads only `releases/latest`.
+8. **Verify what the updater sees**: `gh api repos/{owner}/{repo}/releases/latest --jq .tag_name` is the new tag; download `releases/latest/download/manifest.json` and the zip; the manifest's version equals the new one, and its size and sha512 equal the downloaded zip's.
+9. **[owner]** In-app update from the previous version (About > Check for updates). It replaces the owner's installed app.
+
+## Engine releases
+
+The release job also drafts `v<plugin version>` when that tag is new. It must stay `--prerelease --latest=false`, or it takes Latest from the app and updates break. Ask the owner before publishing it, and whether the `claude-marketplace` branch should move to the release commit.
+
+## Common mistakes
+
+| Mistake | Effect |
+|---|---|
+| Tag without a dry run | A broken workflow path (steps run in `desktop/`) fails the release itself |
+| "Run passed" taken as the check | Missing script or bad signature ships |
+| Publishing as pre-release, or engine as Latest | Installed apps never see the update |
+| Draft notes left as the generated link | The release page has no notes |
+| Dry-run branch left behind | Each push re-runs a signed build |
