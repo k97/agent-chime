@@ -36,7 +36,10 @@ new_case() { # sets T H APP ROOT LOG and the stubs
 	cat >"$T/bin/engine" <<'STUB'
 #!/bin/sh
 echo "engine $*" >>"$LOG"
-case "$*" in *setup-codex*) [ -n "${ENGINE_OLD:-}" ] && { echo "unknown option: --remove"; exit 1; } ;; esac
+case "$*" in
+*setup-codex*) [ -n "${ENGINE_OLD:-}" ] && { echo "unknown option: --remove"; exit 1; } ;;
+*"consumer claude-hooks"*) [ -z "${ENGINE_FAIL_RUNTIME:-}" ] || exit 1 ;;
+esac
 exit 0
 STUB
 	cat >"$T/bin/claude" <<'STUB'
@@ -55,13 +58,26 @@ STUB
 	cat >"$T/bin/trash" <<'STUB'
 #!/bin/sh
 if [ -n "${STRAY_PIDFILE:-}" ] && kill -0 "$(cat "$STRAY_PIDFILE")" 2>/dev/null; then echo "trash stray-alive $1" >>"$LOG"; else echo "trash $1" >>"$LOG"; fi
-mv "$1" "$T/trash/$(basename "$1")"
+d="$T/trash/$(basename "$1")"; n=0
+while [ -e "$d" ]; do n=$((n + 1)); d="$T/trash/$(basename "$1") $n"; done
+mv "$1" "$d"
 STUB
 	chmod +x "$T"/bin/*
-	unset ENGINE_OLD CLAUDE_LIST CLAUDE_UNINSTALL_FAIL STRAY_PIDFILE
+	unset ENGINE_OLD ENGINE_FAIL_RUNTIME CLAUDE_LIST CLAUDE_UNINSTALL_FAIL STRAY_PIDFILE
+}
+
+mkplist() { # mkplist <bundle> <id>
+	mkdir -p "$1/Contents"
+	printf '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>%s</string></dict></plist>' "$2" >"$1/Contents/Info.plist"
+}
+
+plugins() { # plugins <id>: Claude's record of installed plugins
+	mkdir -p "$H/.claude/plugins"
+	printf '{"version":2,"plugins":{"%s":[{"scope":"user"}]}}' "$1" >"$H/.claude/plugins/installed_plugins.json"
 }
 
 plant_app() { # an app that carries the stub engine
+	mkplist "$APP" io.github.k97.agent-chime
 	mkdir -p "$APP/Contents/Resources/engine/bin"
 	cp "$T/bin/engine" "$APP/Contents/Resources/engine/bin/$ENGINE_NAME"
 }
@@ -70,12 +86,19 @@ plant_home() {
 	mkdir -p "$H/Library/WebKit/io.github.k97.agent-chime" "$H/Library/Caches/io.github.k97.agent-chime" \
 		"$H/Library/Caches/agent-chime" "$H/Library/Application Support/agent-chime" \
 		"$ROOT/native/A.app" "$ROOT/native/B.app" "$H/.claude/plugins/cache/agent-chime/p/1"
-	printf '{"RuntimeRoot":"%s","Consumers":{"claude-hooks":{"RuntimeRoot":"%s"}}}' \
-		"$H/.claude/plugins/cache/agent-chime/p/1" "$H/.claude/plugins/cache/agent-chime/p/1" >"$ROOT/ownership.json"
+	mkplist "$ROOT/native/A.app" io.github.k97.agent-chime.notifier
+	touch "$H/Library/Caches/agent-chime/m1" "$H/Library/Application Support/agent-chime/m2" "$H/.claude/plugins/cache/agent-chime/m3"
+	ledger "$H/.claude/plugins/cache/agent-chime/p/1" "$ROOT/native/A.app"
+}
+
+ledger() { # ledger <claude runtime root> <helper bundle>
+	mkdir -p "$ROOT"
+	printf '{"RuntimeRoot":"%s","Native":{"Path":"%s"},"Consumers":{"claude-hooks":{"RuntimeRoot":"%s"}}}' "$1" "$2" "$1" >"$ROOT/ownership.json"
 }
 
 run() { # run <args...>: runs the script on the case's home; sets OUT and RC
-	OUT=$(env PATH="$T/bin:$PATH" AGENT_CHIME_HOME="$H" AGENT_CHIME_APP="$APP" AGENT_CHIME_LSREGISTER="$T/bin/lsregister" \
+	[ -z "${CLAUDE_LIST:-}" ] || plugins "$CLAUDE_LIST"
+	OUT=$(env -u CODEX_HOME -u CLAUDE_CONFIG_DIR PATH="$T/bin:$PATH" AGENT_CHIME_HOME="$H" AGENT_CHIME_APP="$APP" AGENT_CHIME_LSREGISTER="$T/bin/lsregister" \
 		AGENT_CHIME_TRASH="${TRASH_SEAM-$T/bin/trash}" bash "$SCRIPT" "$@" </dev/null 2>&1)
 	RC=$?
 }
@@ -90,7 +113,7 @@ check "empty home: exits 0" test "$RC" = 0
 check "empty home: says nothing was found" has <(echo "$OUT") "nothing was found"
 
 new_case; plant_app; plant_home
-CLAUDE_LIST="claude-notifications-go@agent-chime  enabled" run --yes
+CLAUDE_LIST="claude-notifications-go@agent-chime" run --yes
 PATHS=("$APP" "$H/Library/WebKit/io.github.k97.agent-chime" "$H/Library/Caches/io.github.k97.agent-chime"
 	"$H/Library/Caches/agent-chime" "$H/Library/Application Support/agent-chime" "$ROOT" "$H/.claude/plugins/cache/agent-chime")
 check "full: exits 0" test "$RC" = 0
@@ -108,18 +131,20 @@ check "full: preparation consumer removed" has "$LOG" "agent-chime-runtime-prepa
 
 new_case; mkdir -p "$H/rt/bin" "$ROOT"
 cp "$T/bin/engine" "$H/rt/bin/$ENGINE_NAME"
-printf '{"RuntimeRoot":"%s"}' "$H/rt" >"$ROOT/ownership.json"
+mkplist "$ROOT/native/A.app" io.github.k97.agent-chime.notifier
+printf '{"RuntimeRoot":"%s","Native":{"Path":"%s"},"Consumers":{"x":{}}}' "$H/rt" "$ROOT/native/A.app" >"$ROOT/ownership.json"
 run --yes
 check "standalone: removes hooks via engine from RuntimeRoot" bash -c 'grep -q "setup-opencode remove" "$1" && grep -q "setup-gemini remove" "$1" && grep -q "setup-codex --remove" "$1"' _ "$LOG"
 check "standalone: control root trashed" trashed "$ROOT"
 
 new_case; plant_app; plant_home; mkdir -p "$T/other"; cp "$T/bin/claude" "$T/other/claude"
-CLAUDE_LIST="claude-notifications-go@agent-chime" env PATH=/usr/bin:/bin AGENT_CHIME_HOME="$H" AGENT_CHIME_APP="$APP" \
+plugins claude-notifications-go@agent-chime
+env -u CODEX_HOME -u CLAUDE_CONFIG_DIR PATH=/usr/bin:/bin AGENT_CHIME_HOME="$H" AGENT_CHIME_APP="$APP" \
 	AGENT_CHIME_LSREGISTER="$T/bin/lsregister" AGENT_CHIME_TRASH="$T/bin/trash" bash "$SCRIPT" --yes --claude "$T/other/claude" >/dev/null 2>&1 </dev/null
 check "--claude: the given binary is used" has "$LOG" "claude plugin uninstall claude-notifications-go@agent-chime"
 
 new_case; plant_app; plant_home
-CLAUDE_LIST="claude-notifications-go@claude-notifications-go enabled" run --yes
+CLAUDE_LIST="claude-notifications-go@claude-notifications-go" run --yes
 check "original claude plugin kept: no uninstall call" lacks "$LOG" "plugin uninstall"
 check "original claude plugin kept: no marketplace call" lacks "$LOG" "marketplace"
 
@@ -156,7 +181,7 @@ check "stray process is stopped before trash" bash -c 'grep -q "^trash " "$1" &&
 check "stray process: app trashed" trashed "$APP"
 
 new_case; plant_app; plant_home
-OUT=$(env PATH="$T/bin:$PATH" AGENT_CHIME_HOME="$H" AGENT_CHIME_APP="$APP" AGENT_CHIME_LSREGISTER="$T/bin/lsregister" \
+OUT=$(env -u CODEX_HOME -u CLAUDE_CONFIG_DIR PATH="$T/bin:$PATH" AGENT_CHIME_HOME="$H" AGENT_CHIME_APP="$APP" AGENT_CHIME_LSREGISTER="$T/bin/lsregister" \
 	AGENT_CHIME_TRASH="$T/bin/trash" bash "$SCRIPT" </dev/null 2>&1); RC=$?
 check "no --yes on a non-tty stdin: aborts without changes" bash -c '[ "$1" != 0 ] && [ -d "$2" ] && ! grep -qE "^(engine|lsreg|trash|claude plugin (un|marketplace))" "$3"' _ "$RC" "$ROOT" "$LOG"
 
@@ -170,10 +195,56 @@ check "--help: prints usage, changes nothing" bash -c 'echo "$1" | grep -q "^usa
 
 new_case; plant_app; plant_home
 mkdir -p "$H/.Trash/agent-chime.app"
-TRASH_SEAM="" run --yes
-check "default trash: mv into .Trash, unique name on a clash" bash -c '
+CLAUDE_LIST="claude-notifications-go@agent-chime" TRASH_SEAM="" run --yes
+check "default trash: app moved, unique name on a clash" bash -c '
 	[ ! -e "$1" ] && [ -d "$2/.Trash/agent-chime.app" ] && [ "$(ls "$2/.Trash" | grep -c "^agent-chime.app")" = 2 ]' _ "$APP" "$H"
+check "default trash: the three agent-chime folders stay separate" bash -c '
+	[ "$(ls "$1/.Trash" | grep -c "^agent-chime \?[0-9]*$")" = 3 ] &&
+	[ "$(ls "$1"/.Trash/agent-chime*/m1 2>/dev/null | wc -l)" -eq 1 ] && [ "$(ls "$1"/.Trash/agent-chime*/m2 2>/dev/null | wc -l)" -eq 1 ] &&
+	[ "$(ls "$1"/.Trash/agent-chime*/m3 2>/dev/null | wc -l)" -eq 1 ]' _ "$H"
 unset TRASH_SEAM
+
+# --- original detection fails closed ---
+kept() { bash -c '[ -d "$1/native/A.app" ] && [ -f "$1/ownership.json" ] && ! grep -qE "setup-(opencode|gemini|codex)" "$2"' _ "$ROOT" "$LOG"; }
+
+new_case; plant_app; plant_home; mkplist "$ROOT/native/A.app" com.example.original.notifier
+run --yes
+check "foreign helper id, no plugins: shared folder and hooks kept" kept
+
+new_case; plant_app; plant_home
+run --yes --original
+check "--original forces the keep path" kept
+
+new_case; plant_app; plant_home; ledger "$H/.claude/plugins/cache/agent-chime/p/1" "$ROOT/native/Missing.app"
+run --yes
+check "consumers but no readable helper: fails closed and says why" bash -c '[ -f "$1/ownership.json" ] && grep -q "no readable helper" <<<"$2"' _ "$ROOT" "$OUT"
+
+new_case; plant_app; plant_home; mkdir -p "$H/.codex"
+printf '{"hooks":{"Stop":[{"hooks":[{"command":"%s/.codex/claude-notifications-go/bin/x"}]}]}}' "$H" >"$H/.codex/hooks.json"
+run --yes
+check "codex hooks without a codex: consumer keep the path" kept
+
+new_case; plant_app; plant_home; mkdir -p "$H/.codex"
+printf '{"hooks":{"Stop":[{"hooks":[{"command":"%s/.codex/claude-notifications-go/bin/x"}]}]}}' "$H" >"$H/.codex/hooks.json"
+printf '{"RuntimeRoot":"r","Native":{"Path":"%s"},"Consumers":{"codex:/h/hooks.json":{},"claude-hooks":{"RuntimeRoot":"r"}}}' "$ROOT/native/A.app" >"$ROOT/ownership.json"
+run --yes
+check "codex hooks with a codex: consumer: not treated as the original" bash -c '! [ -d "$1/ownership.json" ] && [ ! -e "$1" ] && grep -q "setup-codex" "$2"' _ "$ROOT" "$LOG"
+
+new_case; plant_app; plant_home; mkplist "$APP" com.example.other
+run --yes
+check "--app with another bundle id: left alone" bash -c '[ -d "$1" ] && ! grep -q "lsreg -u $1" "$2" && grep -q "not an Agent Chime bundle" <<<"$3"' _ "$APP" "$LOG" "$OUT"
+
+new_case; plant_app; plant_home
+ENGINE_FAIL_RUNTIME=1 CLAUDE_LIST="claude-notifications-go@agent-chime" run --yes
+check "runtime removal fails: Claude removal stops, cache kept" bash -c '! grep -q "plugin uninstall" "$1" && [ -d "$2/.claude/plugins/cache/agent-chime" ]' _ "$LOG" "$H"
+
+new_case; plant_app; plant_home
+OUT=$(env -u CODEX_HOME -u CLAUDE_CONFIG_DIR AGENT_CHIME_HOME=/ bash "$SCRIPT" </dev/null 2>&1); RC=$?
+check "home of / : refuses" test "$RC" = 2
+
+new_case; plant_app; plant_home
+run --yes
+check "summary notes copies from other folders are not stopped" has <(echo "$OUT") "other folders are not stopped"
 
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]
