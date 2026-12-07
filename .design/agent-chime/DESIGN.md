@@ -36,6 +36,8 @@ The `:root` block of the mockup is the source; Task 6 copies it into `style.css`
 | Sidebar | Full (icons and labels) or an icon rail, switched by a `panel-left-linear` button (`aria-expanded`) and remembered like the last view; below 720 px the rail is forced and the button hidden |
 | Volume | `<input type="range">` with `accent-color` |
 | Agent tabs, quiet levels | Radio group styled as a segmented control (the web view has no native one) |
+| Routing section tabs | Timing, Filters and Channels: radios in a `<fieldset class="pills">` (legend "Section", `name="delivery-section"`) drawn as icon pills, the selected one filled. Not an ARIA tablist. A pill carries a dot, with a screen-reader label, when the chosen agent has an override on it |
+| Settings for menu | Routing's agent picker, in place of agent tabs: a native `<select name="delivery-agent" data-act="scope">`, first option "All agents". Drawn only once the installed engines are known |
 | Choose file… | Native open dialog through Wails |
 | Title and Send test | Row that expands under the event; a native menu cannot hold a text field |
 | Number | `<input type="number">` with the unit written after it |
@@ -48,11 +50,11 @@ The `:root` block of the mockup is the source; Task 6 copies it into `style.css`
 ## Overrides
 
 On an agent tab an overridden control carries "Only <agent> · Use default" beneath its label.
-The mockup shows this on an event row of Sounds and on Delivery fields; volume and the master
-switches use the same line. On Delivery any field of an agent tab can carry it, whether a switch,
+The mockup shows this on an event row of Sounds and on Routing fields; volume and the master
+switches use the same line. On Routing any field of a chosen agent can carry it, whether a switch,
 number or menu, and it sits below the field's caption when there is one. "Use default" removes the
-agent's value, so the row shows the value of `All` again. Mute rules and webhooks are on `All`
-only and have no override.
+agent's value, so the row shows the value of `All agents` again. Mute rules and webhooks are on
+`All agents` only and have no override. With Claude Code, Codex or Qoder chosen, Routing says the mute rules are set for all agents; with any agent that reads the shared settings file chosen, it says the same of webhooks. Pi has no mute-rules line, and with its own settings file it says "Pi uses its own settings file; webhooks are set there."
 
 ## Icons
 
@@ -67,7 +69,8 @@ idle and Bold when selected. Credit line, shown in the app and in third-party no
 | Sounds | `bell-linear` / `bell-bold` |
 | Preferences | `settings-linear` / `settings-bold` |
 | Sessions (M2) | `chat-round-line-linear` / `-bold` |
-| Delivery | `cloud-linear`, idle and selected. `tuning-2-linear` / `-bold` are wanted but not yet approved for download |
+| Routing | `tuning-2-linear` / `tuning-2-bold` |
+| Routing section tabs | `clock-circle-linear` (Timing), `filter-linear` (Filters), `plain-linear` (Channels) |
 | About | `info-circle-linear` / `info-circle-bold` |
 | task_complete | `check-circle-linear` |
 | review_complete | `eye-linear` |
@@ -77,8 +80,8 @@ idle and Bold when selected. Credit line, shown in the app and in third-party no
 | session_limit_reached | `hourglass-linear` |
 | api_error | `danger-triangle-linear` |
 | api_error_overloaded | `cloud-linear` |
-| agent_error ("Agent error", Delivery webhook events) | `danger-triangle-linear` |
-| agent_stopping ("Agent stopped", Delivery webhook events) | `check-circle-linear` |
+| agent_error ("Agent error", Routing webhook events) | `danger-triangle-linear` |
+| agent_stopping ("Agent stopped", Routing webhook events) | `check-circle-linear` |
 | Play, row menu | `play-bold`, `menu-dots-bold` |
 | Notices, states | `info-circle-linear`, `check-circle-bold`, `danger-triangle-linear` |
 | Volume, check again, open settings | `volume-loud-linear`, `refresh-linear`, `square-top-down-linear` |

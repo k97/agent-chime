@@ -16,7 +16,7 @@ Code's own `claude` command. When the original agent-notifications installation
 is on the Mac, Agent Chime leaves its whole setup as it is and does not set up
 or remove any agent; the one exception is that it can still remove its own
 Claude Code plugin and marketplace. The app edits the
-engine's notification settings (Sounds, and Delivery for when and where they
+engine's notification settings (Sounds, and Routing for when and where they
 are sent), previews sounds, sends a test notification and shows the state of
 each engine install. OpenCode, Cursor CLI, Gemini CLI and Antigravity, when set up, get
 their own tabs of switches; they play only the system sound. With only those
@@ -29,8 +29,8 @@ Zellij focus, judge mode, webhook headers and payload fields, retries, the rate
 limit and circuit breaker, per-agent webhooks, and `debug.benchmark`.
 **Preferences > Settings file > Open** opens the file in a text editor (on
 Linux, the default app for JSON files), and so does **Open settings file** on
-Delivery. Opening changes nothing and never creates the file: Sounds or
-Delivery creates it the first time it is opened, and until then there is none.
+Routing. Opening changes nothing and never creates the file: Sounds or
+Routing creates it the first time it is opened, and until then there is none.
 
 ## Prerequisites
 

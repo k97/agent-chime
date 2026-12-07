@@ -9,12 +9,12 @@ One window, no URLs. Views are switched from a sidebar.
 
 - Sounds (default view) — M1
 - Sessions — M2
-- Delivery — when to notify, mute rules and webhooks
+- Routing (view key `delivery`) — when to notify, mute rules and webhooks, in Timing, Filters and Channels tabs
 - Preferences — M1 as a status panel, M3 as install and update
 - About and credits — M3
 - Library — M3; its place in the sidebar is decided when it ships
 
-Sidebar order: Sounds, Sessions, Delivery, Preferences, About.
+Sidebar order: Sounds, Sessions, Routing, Preferences, About.
 
 While the app starts, a launch screen fills the window: the app icon, the name and a progress bar.
 It is not a view and has no sidebar.
@@ -22,9 +22,10 @@ It is not a view and has no sidebar.
 ## Navigation Model
 
 - **Primary:** left sidebar, six items at most. A view appears only once its milestone ships.
-- **Secondary:** agent tabs at the top of Sounds (`All agents`, then each installed agent) and of
-  Delivery (`All`; Claude Code and Codex only when installed; Qoder and Pi only when registered).
-  Mute rules and webhooks are on Delivery's `All` tab only.
+- **Secondary:** agent tabs at the top of Sounds (`All agents`, then each installed agent). Routing
+  has a "Settings for" menu instead (`All agents`; Claude Code and Codex only when installed; Qoder
+  and Pi only when registered) and three pill tabs, Timing, Filters and Channels; a tab the chosen
+  agent has no rows on is not drawn. Mute rules (Filters) and webhooks (Channels) are on `All agents` only.
 - **Utility:** footer of the sidebar: settings file path, engine status.
 - **Narrow window:** sidebar collapses to icons below 720 px. No mobile layout.
 
@@ -40,10 +41,10 @@ It is not a view and has no sidebar.
 1. Live and recent sessions with their level.
 2. Default level for new sessions.
 
-### Delivery
-1. When to notify: only the controls that the tab's agent obeys on this system.
-2. On `All`: the settings only Claude Code, Codex and Qoder share, then mute rules, then webhooks.
-3. "Only <agent>" and "Use default" on an agent tab, as on Sounds.
+### Routing
+1. Timing ("How long it waits"), Filters ("What gets through") and Channels ("On this computer"): only the controls that the chosen agent obeys on this system.
+2. On `All agents`: mute rules under Filters and webhooks under Channels, with a pointer row to Claude Code's extra filters.
+3. "Only <agent>" and "Use default" once an agent is chosen, as on Sounds; a tab holding one of that agent's overrides carries a dot.
 4. "Open settings file" for everything without a control.
 
 ### Preferences
@@ -87,8 +88,8 @@ It is not a view and has no sidebar.
 
 | Component | Used on | Behavior differences |
 | --- | --- | --- |
-| Agent tabs | Sounds, Delivery | Unsupported controls are not rendered |
-| Event row | Sounds, Delivery webhooks | Webhooks shows only the on/off switch |
+| Agent tabs, Settings for menu | Sounds (tabs), Routing (menu) | Unsupported controls are not rendered |
+| Event row | Sounds, Routing webhooks | Webhooks shows only the on/off switch |
 | Level switch | Sessions, Preferences default | Same four values |
 | Inline notice | All | Conflicts, missing engine, platform limits |
 

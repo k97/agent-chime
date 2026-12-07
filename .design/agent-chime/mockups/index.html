@@ -406,6 +406,7 @@ const views = {
     const group = (title, rows) => `<h2>${title}</h2><div class="group">${rows.map(field).join("")}</div>`;
     return `<div class="head"><h1>Delivery</h1>${seg("dtab", "Agent", dtabs, tab)}</div>
       <div aria-live="polite">${conflict()}</div>
+      <p class="intro small subtle">This is the first Delivery sketch. The page now called Routing is drawn in <a href="routing.html">routing.html</a>.</p>
       ${all ? `<p class="intro small subtle">Gemini CLI, Cursor CLI and OpenCode ignore these and always notify at once.</p>` : ""}
       ${group("When to notify", all ? list.filter(f => !sharedOnly.includes(f[0])) : list)}
       ${all ? group("Claude Code, Codex and Qoder", list.filter(f => sharedOnly.includes(f[0]))) + muteRules() + webhooks() : ""}

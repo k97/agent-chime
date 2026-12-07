@@ -1,4 +1,4 @@
-// The Delivery page below its heading: only the fields the view holds, and on All the mute rules.
+// The Delivery page below its heading: the section bar, then the shown section's fields the view holds; on All the mute rules and webhooks.
 // No imports, so node can run checks/delivery.check.ts; esc and the chevron repeat esc.ts and icons.ts.
 
 /** A mute rule as stored: a missing or null condition matches anything, and gitBranch "" means no branch. */
@@ -12,9 +12,13 @@ export type DeliveryView = {Path: string; Revision: string; Agent: string; Field
 export type Draft = {status: string; branch: string; name: string; folder: string};
 /** The tab on screen. mac picks the macOS captions; refused is the number field whose entry was not saved;
  *  typed holds text being typed, by field, drawn instead of the stored value (never the address: addressTyped says one is);
- *  eventsOpen is the webhook events fold; glyph draws an event's icon; openIcon is the one on Open settings file. */
+ *  eventsOpen is the webhook events fold; glyph draws an event's icon; openIcon is the one on Open settings file;
+ *  section is the one asked for (the first drawn shows when it is not drawn); sectionIcon draws a section's icon;
+ *  scopes are the agents the menu offers. */
 export type Seen = {agent: string; name: string; observers: {Agent: string; SharedFile: boolean}[]; mac?: boolean; draft?: Draft; refused?: string;
-    typed?: Record<string, string>; addressTyped?: boolean; eventsOpen?: boolean; glyph?: (status: string) => string; openIcon?: string};
+    typed?: Record<string, string>; addressTyped?: boolean; eventsOpen?: boolean; glyph?: (status: string) => string; openIcon?: string;
+    section?: string; sectionIcon?: (s: string) => string; scopes?: string[]};
+export type Section = "timing" | "filters" | "channels";
 
 export const emptyDraft: Draft = {status: "", branch: "any", name: "", folder: ""};
 
@@ -32,7 +36,14 @@ const labels: Record<string, string> = {
     agentStartedAlerts: "Alert for turns you didn't type",
     teamMode: "Agent teams",
 };
-const sharedOnly = ["subagentAlerts", "questionCooldownAfterTask", "questionCooldownAfterAny"]; // their own group on All
+/** The section each field is drawn on. Go and the frontend ship together, so every key has one (a check holds it). */
+export const sectionOf: Record<string, Section> = {
+    delaySeconds: "timing", questionCooldownAfterTask: "timing", questionCooldownAfterAny: "timing",
+    onlyWhenUnfocused: "filters", muteWhenDisplaySleeps: "filters", subagentAlerts: "filters", textReplyAlerts: "filters", agentStartedAlerts: "filters", teamMode: "filters",
+    clickToFocus: "channels", replaceBanner: "channels", terminalBell: "channels",
+};
+const sectionFor = (key: string): Section => sectionOf[key] ?? "filters"; // a key Go adds before this map knows it is still drawn
+const sections: [Section, string, string][] = [["timing", "Timing", "How long it waits"], ["filters", "Filters", "What gets through"], ["channels", "Channels", "On this computer"]];
 /** The number fields, in seconds, and the most each takes. */
 export const limits: Record<string, number> = {delaySeconds: 25, questionCooldownAfterTask: Number.MAX_SAFE_INTEGER, questionCooldownAfterAny: Number.MAX_SAFE_INTEGER};
 const teamModes: [string, string][] = [["always", "Notify as usual"], ["wait-all", "Wait until all are idle"], ["never", "Stay silent"]];
@@ -50,7 +61,7 @@ const hookCopy = "Claude Code, Codex and Qoder send everything above. Pi, Gemini
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]!);
 const notice = (html: string) => `<p class="notice"><span>${html}</span></p>`;
 const chevron = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 9L12 15L5 9"/></svg>`;
-const menu = (attrs: string, options: [string, string][], value: string) => `<span class="select"><select ${attrs}>${options.map(([v, label]) =>
+export const menu = (attrs: string, options: [string, string][], value: string) => `<span class="select"><select ${attrs}>${options.map(([v, label]) =>
     `<option value="${esc(v)}"${v === value ? " selected" : ""}>${label}</option>`).join("")}</select>${chevron}</span>`;
 
 /** The rule the add row describes, or null while it has no condition or a blank branch name. */
@@ -67,9 +78,11 @@ function caption(key: string, s: Seen) {
     const all = !s.agent;
     if (key === "onlyWhenUnfocused" && s.mac) return "Ghostty is matched exactly. Other terminals are matched by window title and need Screen Recording permission.";
     if (key === "delaySeconds") return `0 to 25 seconds. A notification that no longer fits the agent's time limit is skipped. Webhooks are not delayed${all ? ", except Pi's: Pi waits the same time before its webhook and may drop it" : ""}.`;
-    if (key === "clickToFocus") return all ? "Not Qoder." : "The notification tool server follows the All tab."; // its hooks obey the agent's own value
-    if (key === "questionCooldownAfterAny" && (all || s.agent === "codex")) return "Codex's own input prompts are never held.";
-    return "";
+    if (key === "clickToFocus") return all ? "Not Qoder." : "The notification tool server follows All agents."; // its hooks obey the agent's own value
+    // Pi has none of these three fields, so All's caption says so.
+    const notPi = all && ["subagentAlerts", "questionCooldownAfterTask", "questionCooldownAfterAny"].includes(key) ? "Not Pi." : "";
+    if (key === "questionCooldownAfterAny" && (all || s.agent === "codex")) return `Codex's own input prompts are never held.${notPi && " " + notPi}`;
+    return notPi;
 }
 
 // Label, caption, warning and override note on the left, the control on the right; every note is tied to the control.
@@ -159,15 +172,35 @@ function webhook(w: Webhook, s: Seen) {
 // Qoder's Config is empty, so its flag is always false though it reads the shared file.
 const openable = (s: Seen) => s.agent !== "pi" || s.observers.some(o => o.Agent === "pi" && o.SharedFile);
 
+/** The sections drawn for the view, in order: those holding a field; on All also Filters (mute rules) and Channels when there is a webhook. */
+export function sectionsFor(view: DeliveryView, agent: string): Section[] {
+    const fields = view.Fields ?? [];
+    return sections.map(([id]) => id).filter(id => fields.some(f => sectionFor(f.Key) === id)
+        || (!agent && (id === "filters" || (id === "channels" && !!view.Webhook))));
+}
+
 export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
     if (!view) return `<p class="subtle" role="status">Loading settings…</p>`;
-    const all = !seen.agent, fields = view.Fields ?? [];
-    const shared = (f: Field) => all && sharedOnly.includes(f.Key);
-    const group = (title: string, list: Field[]) => list.length ? `<h2>${title}</h2><div class="group">${list.map(f => field(f, seen)).join("")}</div>` : "";
+    const all = !seen.agent, fields = view.Fields ?? [], drawn = sectionsFor(view, seen.agent);
+    const shown = drawn.find(id => id === seen.section) ?? drawn[0]; // undefined when none is drawn
+    const group = (title: string, list: Field[], more = "") => list.length ? `<h2>${title}</h2><div class="group">${list.map(f => field(f, seen)).join("")}${more}</div>` : "";
+    // On an agent scope, a section holding some of that agent's overrides says how many.
+    const dot = (id: string) => {
+        const n = all ? 0 : fields.filter(f => f.Overridden && sectionFor(f.Key) === id).length;
+        return n ? `<span class="dot" aria-hidden="true"></span><span class="sr">, ${n} setting${n === 1 ? "" : "s"} only for ${esc(seen.name)}</span>` : "";
+    };
+    const bar = drawn.length ? `<fieldset class="pills"><legend>Section</legend>${sections.filter(([id]) => drawn.includes(id)).map(([id, label]) =>
+        `<label><input type="radio" name="delivery-section" value="${id}"${id === shown ? " checked" : ""}>${seen.sectionIcon?.(id) ?? ""}${label}${dot(id)}</label>`).join("")}</fieldset>` : "";
+    const pointer = all && seen.scopes?.includes("claude") ? `<div class="frow" data-key="more"><span><span class="name">Claude Code has more filters.</span></span><button class="btn" data-act="show-claude">Show Claude Code</button></div>` : "";
+    const toAll = (what: string) => `<h2>${what}</h2><p class="sub small subtle">${what} are set for all agents. <button class="linkbtn" data-act="show-all">Switch to All agents</button></p>`;
     const top = all ? `<p class="intro small subtle">Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once.</p>`
         + seen.observers.filter(o => others[o.Agent] && !o.SharedFile).map(o => notice(`${others[o.Agent]} uses another settings file, so changes here don't reach it.`)).join("") : "";
-    return top + group("When to notify", fields.filter(f => !shared(f))) + group("Claude Code, Codex and Qoder", fields.filter(shared))
-        + (all ? rules(view.Rules ?? [], seen.draft ?? emptyDraft) : "") + (all && view.Webhook ? webhook(view.Webhook, seen) : "")
+    const body = !shown ? "" : group(sections.find(([id]) => id === shown)![2], fields.filter(f => sectionFor(f.Key) === shown), shown === "filters" ? pointer : "")
+        + (all && shown === "filters" ? rules(view.Rules ?? [], seen.draft ?? emptyDraft) : "")
+        + (all && shown === "channels" && view.Webhook ? webhook(view.Webhook, seen) : "")
+        + (shown === "filters" && ["claude", "codex", "qoder"].includes(seen.agent) ? toAll("Mute rules") : "")
+        + (shown === "channels" && !all ? openable(seen) ? toAll("Webhooks") : `<h2>Webhooks</h2><p class="sub small subtle">Pi uses its own settings file; webhooks are set there.</p>` : "");
+    return bar + top + body
         + (openable(seen) ? `<p class="footnote"><button class="btn" data-act="open-file">${seen.openIcon ?? ""}Open settings file</button></p>` : "")
         + `<p class="small subtle footnote">An older engine may ignore some of these.</p>`;
 }

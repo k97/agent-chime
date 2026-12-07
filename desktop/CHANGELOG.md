@@ -21,6 +21,7 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ### Changed
 
+- The Delivery page is now Routing: Timing, Filters and Channels tabs and a Settings for menu; nothing you saved changes.
 - The app in Finder and `/Applications` is now named **Agent Chime** (was `agent-chime`).
   Copies updated in place keep the old name; the uninstaller falls back to it when
   `Agent Chime.app` is missing.

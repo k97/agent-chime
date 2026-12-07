@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Routing mockup</title>
+<style>
+  /* Tokens copied from index.html (Agent Chime, DESIGN.md). Throwaway mockup: no app code reads this file. */
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#ffffff, #1e1e1f);
+    --subtle: light-dark(#f3f4f5, #121212);
+    --raised: light-dark(#ffffff, #2a2b2b);
+    --desk: light-dark(#e5e7e9, #000000);
+    --text: light-dark(#050505, #ffffff);
+    --text-subtle: light-dark(#65696e, #b0b4ba);
+    --border: light-dark(#b0b4ba, #4e5053);
+    --line: light-dark(#00000024, #ffffff24);
+    --hover: light-dark(#0000000d, #ffffff12);
+    --selected: light-dark(#00000014, #ffffff1f);
+    --primary: light-dark(#0061fe, #488eff);
+    --on-primary: #ffffff;
+    --primary-on-surface: light-dark(#0057e0, #5f9dff);
+    --warn-surface: light-dark(#fbe8ae, #4d3f14);
+    --warn-text: light-dark(#755f1a, #fad24b);
+    --alert-text: light-dark(#c0154c, #fb9d83);
+    --r-s: 6px; --r-m: 8px; --r-l: 12px;
+    --fast: .2s cubic-bezier(.4, 0, .6, 1);
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px 48px; background: var(--desk); color: var(--text);
+         font: 400 14px/22px -apple-system, "Segoe UI Variable", "Segoe UI", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  h1 { font-size: 22px; line-height: 28px; font-weight: 600; margin: 0; }
+  p { margin: 0; text-wrap: pretty; }
+  button, select, input { font: inherit; }
+  :focus-visible { outline: 3px solid var(--primary); outline-offset: 1px; }
+  input[type="checkbox"] { accent-color: var(--primary); }
+  .subtle { color: var(--text-subtle); }
+  .small { font-size: 12px; line-height: 20px; }
+  .i { width: 20px; height: 20px; flex: none; }
+
+  .bench { max-width: 920px; margin: 0 auto 16px; display: flex; flex-wrap: wrap; gap: 16px; align-items: center; }
+  .bench label { display: flex; gap: 6px; align-items: center; }
+  .window { max-width: 920px; margin: 0 auto; background: var(--bg); border-radius: var(--r-l); overflow: hidden; border: 1px solid var(--line);
+            box-shadow: 0 8px 32px #0000001f; display: grid; grid-template: "title title" 36px "side main" 640px / 220px 1fr; }
+  .titlebar { grid-area: title; display: grid; place-items: center; background: var(--subtle); border-bottom: 1px solid var(--line); font-weight: 600; font-size: 13px; }
+
+  nav { grid-area: side; background: var(--subtle); border-right: 1px solid var(--line); padding: 12px; display: flex; flex-direction: column; gap: 4px; }
+  nav button { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; border: 0; background: none; color: inherit; border-radius: var(--r-m); text-align: left; cursor: pointer; transition: background-color var(--fast); }
+  nav button:hover { background: var(--hover); }
+  nav button[aria-current="page"] { background: var(--selected); font-weight: 600; }
+
+  main { grid-area: main; overflow-y: auto; scrollbar-gutter: stable; padding: 24px 28px; min-width: 0; }
+  .head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 16px; }
+  .scope { display: flex; align-items: center; gap: 8px; }
+  .scope select { min-height: 32px; padding: 0 8px; border-radius: var(--r-s); border: 1px solid var(--border); background: var(--bg); color: inherit; }
+
+  /* Tabs: one tablist, two looks. Pill follows the Spades Audio reference; segmented is the style Sounds already uses. */
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 20px; }
+  .tabs button { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 16px; border: 0; border-radius: 999px;
+                 background: var(--selected); color: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color var(--fast), color var(--fast); }
+  .tabs button:hover { background: var(--hover); }
+  .tabs button[aria-selected="true"] { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+  .tabs button[aria-selected="true"] .dot { background: var(--on-primary); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .tabs.seg { display: inline-flex; gap: 2px; padding: 3px; background: var(--subtle); border-radius: calc(var(--r-m) + 3px); }
+  .tabs.seg button { min-height: 32px; border-radius: var(--r-m); background: none; font-size: 13px; }
+  .tabs.seg button:hover { background: var(--hover); }
+  .tabs.seg button[aria-selected="true"] { background: var(--raised); color: inherit; box-shadow: 0 0 0 1px var(--line), 0 1px 2px #0000001a; }
+
+  h2 { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-subtle); margin: 24px 0 6px; padding: 0 17px; }
+  h2:first-child { margin-top: 0; }
+  .group { border: 1px solid var(--line); border-radius: var(--r-l); overflow: hidden; }
+  .group > * + * { border-top: 1px solid var(--line); }
+  .frow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 16px; min-height: 56px; }
+  .frow > span:not(.num) { display: grid; flex: 1 1 160px; min-width: 0; }
+  .name { display: block; font-weight: 500; }
+  .note { font-size: 12px; line-height: 20px; color: var(--primary-on-surface); }
+  .note.bad { color: var(--alert-text); }
+  .linkbtn { border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; }
+  input.toggle { margin: 0; cursor: pointer; }
+  .no-switch input.toggle { width: 18px; height: 18px; }
+  input[type="number"], input[type="password"], input[type="text"] { min-width: 0; min-height: 32px; padding: 0 10px; border-radius: var(--r-s); border: 1px solid var(--border); background: var(--bg); color: inherit; }
+  input[type="number"] { width: 72px; font-variant-numeric: tabular-nums; }
+  .frow select { min-height: 32px; min-width: 140px; padding: 0 8px; border-radius: var(--r-s); border: 1px solid var(--border); background: var(--bg); color: inherit; }
+  .num { display: flex; align-items: center; gap: 8px; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 14px; border-radius: var(--r-m); border: 1px solid var(--border); background: var(--raised); color: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .notice { display: flex; gap: 10px; align-items: flex-start; background: var(--warn-surface); border-radius: var(--r-m); padding: 10px 14px; margin-bottom: 16px; }
+  .notice .i { color: var(--warn-text); margin-top: 1px; }
+  .allonly { display: flex; gap: 10px; align-items: center; padding: 14px 16px; color: var(--text-subtle); }
+  .allonly button { color: var(--primary-on-surface); font-weight: 600; }
+  .footnote { margin-top: 24px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .events summary { padding: 17px 16px; font-weight: 500; cursor: pointer; }
+  .events summary:hover { background: var(--hover); }
+  .events summary:focus-visible { outline-offset: -3px; }
+  .events > .frow { border-top: 1px solid var(--line); }
+  .addrule { justify-content: flex-start; align-items: flex-end; }
+  .addrule label { display: grid; gap: 2px; flex: 1 1 130px; min-width: 0; }
+  .addrule :is(select, input) { width: 100%; }
+
+  @media (max-width: 720px) {
+    .window { grid-template-columns: 64px 1fr; }
+    nav .label { display: none; }
+    main { padding: 16px 12px; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<!-- Icons: Solar by 480 Design, CC BY 4.0. Only icons already vendored in solar-icons.json. -->
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none"><symbol id="bell-linear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M18.7491 9.70957V9.00496C18.7491 5.13623 15.7274 2 12 2C8.27256 2 5.25087 5.13623 5.25087 9.00496V9.70957C5.25087 10.5552 5.00972 11.3818 4.5578 12.0854L3.45036 13.8095C2.43882 15.3843 3.21105 17.5249 4.97036 18.0229C9.57274 19.3257 14.4273 19.3257 19.0296 18.0229C20.789 17.5249 21.5612 15.3843 20.5496 13.8095L19.4422 12.0854C18.9903 11.3818 18.7491 10.5552 18.7491 9.70957Z"/><path d="M7.5 19C8.15503 20.7478 9.92246 22 12 22C14.0775 22 15.845 20.7478 16.5 19"/></g></symbol><symbol id="chat-round-line-linear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M22 12C22 17.5228 17.5228 22 12 22C10.4003 22 8.88837 21.6244 7.54753 20.9565C7.19121 20.7791 6.78393 20.72 6.39939 20.8229L4.17335 21.4185C3.20701 21.677 2.32295 20.793 2.58151 19.8267L3.17712 17.6006C3.28001 17.2161 3.22094 16.8088 3.04346 16.4525C2.37562 15.1116 2 13.5997 2 12C2 6.47715 6.47715 2 12 2C17.5228 2 22 6.47715 22 12Z"/><path d="M8 10.5H16"/><path d="M8 14H13.5"/></g></symbol><symbol id="settings-linear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><circle cx="12" cy="12" r="3"/><path d="M12.0005 2C12.9324 2 13.3983 2 13.7658 2.15224C14.2559 2.35523 14.6452 2.74458 14.8482 3.23463C14.9409 3.45833 14.9772 3.71848 14.9914 4.09794C15.0122 4.65566 15.2982 5.17191 15.7816 5.45096C16.2649 5.73002 16.855 5.71959 17.3484 5.4588C17.6841 5.28136 17.9276 5.18269 18.1676 5.15109C18.6935 5.08185 19.2254 5.22436 19.6462 5.54727C19.9618 5.78945 20.1948 6.19297 20.6607 7C21.1267 7.80703 21.3596 8.21055 21.4116 8.60497C21.4808 9.13087 21.3383 9.66273 21.0154 10.0835C20.868 10.2757 20.6608 10.4371 20.3392 10.6392C19.8667 10.9361 19.5626 11.4418 19.5626 11.9999C19.5626 12.558 19.8666 13.0639 20.3392 13.3608C20.6607 13.5628 20.8679 13.7243 21.0153 13.9164C21.3382 14.3372 21.4807 14.8691 21.4115 15.395C21.3595 15.7894 21.1266 16.1929 20.6606 16.9999C20.1947 17.807 19.9617 18.2105 19.6461 18.4527C19.2253 18.7756 18.6934 18.9181 18.1675 18.8488C17.9275 18.8172 17.6841 18.7186 17.3484 18.5412C16.8549 18.2804 16.2648 18.2699 15.7815 18.549C15.2982 18.8281 15.0122 19.3443 14.9914 19.902C14.9772 20.2815 14.9409 20.5417 14.8482 20.7654C14.6452 21.2554 14.2559 21.6448 13.7658 21.8478C13.3983 22 12.9324 22 12.0005 22C11.0686 22 10.6027 22 10.2351 21.8478C9.74505 21.6448 9.35571 21.2554 9.15272 20.7654C9.06006 20.5417 9.0238 20.2815 9.0096 19.9021C8.98874 19.3443 8.70273 18.8281 8.21939 18.549C7.73605 18.27 7.14596 18.2804 6.65253 18.5412C6.31681 18.7186 6.07338 18.8173 5.83333 18.8489C5.30743 18.9181 4.77557 18.7756 4.35475 18.4527C4.03913 18.2106 3.80616 17.807 3.34022 17C2.87428 16.193 2.64131 15.7894 2.58938 15.395C2.52015 14.8691 2.66266 14.3373 2.98557 13.9165C3.13297 13.7244 3.34013 13.5629 3.66167 13.3608C4.13424 13.0639 4.43832 12.5581 4.43835 12C4.43838 11.4419 4.13429 10.936 3.66167 10.639C3.34019 10.437 3.13305 10.2756 2.98566 10.0835C2.66276 9.66266 2.52025 9.1308 2.58948 8.60491C2.64141 8.21048 2.87438 7.80697 3.34032 6.99993C3.80626 6.1929 4.03923 5.78938 4.35485 5.5472C4.77567 5.22429 5.30753 5.08178 5.83342 5.15102C6.07349 5.18262 6.31693 5.2813 6.65268 5.45876C7.14608 5.71954 7.73612 5.72996 8.21943 5.45093C8.70274 5.17189 8.98875 4.65568 9.0096 4.09799C9.02379 3.7185 9.06005 3.45834 9.15272 3.23463C9.35571 2.74458 9.74505 2.35523 10.2351 2.15224C10.6027 2 11.0686 2 12.0005 2Z"/></g></symbol><symbol id="info-circle-linear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path d="M12 17V11"/><path stroke-linejoin="round" d="M12 8H12.0001"/></g></symbol><symbol id="square-top-down-linear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path stroke-linejoin="round" d="M13 11L22 2M22 7.34375V2H16.6562"/><path d="M22 12C22 16.714 22 19.0711 20.5355 20.5355C19.0711 22 16.714 22 12 22C7.28595 22 4.92893 22 3.46447 20.5355C2 19.0711 2 16.714 2 12C2 7.28595 2 4.92893 3.46447 3.46447C4.92893 2 7.28595 2 12 2"/></g></symbol><symbol id="clock-circle-linear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><circle cx="12" cy="12" r="10"/><path stroke-linejoin="round" d="M12 8V12L14.5 14.5"/></g></symbol><symbol id="filter-linear" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5" d="M5 3H19C20.4142 3 21.1213 3 21.5607 3.4122C22 3.8244 22 4.48782 22 5.81466V6.50448C22 7.54232 22 8.06124 21.7404 8.49142C21.4808 8.9216 21.0065 9.18858 20.058 9.72255L17.145 11.3624C16.5085 11.7206 16.1903 11.8998 15.9625 12.0976C15.488 12.5095 15.1959 12.9935 15.0636 13.5872C15 13.8722 15 14.2058 15 14.8729V17.5424C15 19.4519 15 20.4066 14.3321 20.8244C13.6641 21.2422 12.7248 20.875 10.8462 20.1406C9.95128 19.7907 9.50385 19.6158 9.25192 19.2613C9 18.9067 9 18.452 9 17.5424L9 14.8729C9 14.2058 9 13.8722 8.93644 13.5872C8.80408 12.9935 8.51199 12.5095 8.03751 12.0976C7.80967 11.8998 7.49146 11.7206 6.85504 11.3624L3.94202 9.72255C2.99347 9.18858 2.5192 8.9216 2.2596 8.49142C2 8.06124 2 7.54232 2 6.50448V5.81466C2 4.48782 2 3.8244 2.43934 3.4122C2.87868 3 3.58579 3 5 3Z"/></symbol><symbol id="plain-linear" viewBox="0 0 24 24"><g fill="none"><path stroke="currentColor" stroke-width="1.5" d="m18.636 15.67l1.716-5.15c1.5-4.498 2.25-6.747 1.062-7.934s-3.436-.438-7.935 1.062L8.33 5.364C4.7 6.574 2.885 7.18 2.37 8.067a2.72 2.72 0 0 0 0 2.73c.515.888 2.33 1.493 5.96 2.704c.584.194.875.291 1.119.454c.236.158.439.361.597.597c.163.244.26.535.454 1.118c1.21 3.63 1.816 5.446 2.703 5.962a2.72 2.72 0 0 0 2.731 0c.887-.516 1.492-2.331 2.703-5.962Z"/><path fill="currentColor" d="M16.212 8.848a.75.75 0 0 0-1.055-1.066zm-5.55 5.488l5.55-5.488l-1.055-1.066l-5.55 5.488z"/></g></symbol><symbol id="tuning-2-linear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.5"><path d="M9.5 14C11.1569 14 12.5 15.3431 12.5 17C12.5 18.6568 11.1569 20 9.5 20C7.84315 20 6.5 18.6568 6.5 17C6.5 15.3431 7.84315 14 9.5 14Z"/><path d="M14.5 3.99998C12.8431 3.99998 11.5 5.34312 11.5 6.99998C11.5 8.65683 12.8431 9.99998 14.5 9.99998C16.1569 9.99998 17.5 8.65683 17.5 6.99998C17.5 5.34312 16.1569 3.99998 14.5 3.99998Z"/><path d="M15 16.9585L22 16.9585"/><path d="M9 6.9585L2 6.9585"/><path d="M2 16.9585L4 16.9585"/><path d="M22 6.9585L20 6.9585"/></g></symbol><symbol id="tuning-2-bold" viewBox="0 0 24 24"><path fill="currentColor" d="M9.25 14C10.9069 14 12.25 15.3431 12.25 17C12.25 18.6569 10.9069 20 9.25 20C7.59315 20 6.25 18.6569 6.25 17C6.25 15.3431 7.59315 14 9.25 14Z"/><path fill="currentColor" d="M14.25 4C12.5931 4 11.25 5.34315 11.25 7C11.25 8.65685 12.5931 10 14.25 10C15.9069 10 17.25 8.65685 17.25 7C17.25 5.34315 15.9069 4 14.25 4Z"/><path fill="currentColor" d="M8.75 6.20852C9.16421 6.20852 9.5 6.54431 9.5 6.95852C9.5 7.37273 9.16421 7.70852 8.75 7.70852L1.75 7.70852C1.33579 7.70852 1 7.37273 1 6.95852C1 6.54431 1.33579 6.20852 1.75 6.20852H8.75Z"/><path fill="currentColor" d="M14.75 16.2085C14.3358 16.2085 14 16.5443 14 16.9585C14 17.3727 14.3358 17.7085 14.75 17.7085H21.75C22.1642 17.7085 22.5 17.3727 22.5 16.9585C22.5 16.5443 22.1642 16.2085 21.75 16.2085H14.75Z"/><path fill="currentColor" d="M1 16.9585C1 16.5443 1.33579 16.2085 1.75 16.2085H3.75C4.16421 16.2085 4.5 16.5443 4.5 16.9585C4.5 17.3727 4.16421 17.7085 3.75 17.7085H1.75C1.33579 17.7085 1 17.3727 1 16.9585Z"/><path fill="currentColor" d="M21.75 6.20852C22.1642 6.20852 22.5 6.54431 22.5 6.95852C22.5 7.37273 22.1642 7.70852 21.75 7.70852L19.75 7.70852C19.3358 7.70852 19 7.37273 19 6.95852C19 6.54431 19.3358 6.20852 19.75 6.20852H21.75Z"/></symbol></svg>
+
+<div class="bench" aria-label="Mockup controls">
+  <strong>Mockup states:</strong>
+  <label>Tab style <select id="s-style"><option value="pill">Pill</option><option value="seg">Segmented</option></select></label>
+  <label>System <select id="s-os"><option value="mac">macOS</option><option value="win">Windows</option></select></label>
+  <label>Appearance <select id="s-theme"><option value="">System</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+</div>
+
+<div class="window">
+  <div class="titlebar">Agent Chime</div>
+  <nav aria-label="Views">
+    <button type="button"><svg class="i"><use href="#bell-linear"/></svg><span class="label">Sounds</span></button>
+    <button type="button"><svg class="i"><use href="#chat-round-line-linear"/></svg><span class="label">Sessions</span></button>
+    <!-- Working name. tuning-2 (bold when selected) replaces the cloud the design used for Delivery. -->
+    <button type="button" aria-current="page"><svg class="i"><use href="#tuning-2-bold"/></svg><span class="label">Routing</span></button>
+    <button type="button"><svg class="i"><use href="#settings-linear"/></svg><span class="label">Preferences</span></button>
+    <button type="button"><svg class="i"><use href="#info-circle-linear"/></svg><span class="label">About</span></button>
+  </nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+
+<script>
+document.documentElement.classList.toggle("no-switch", !("switch" in HTMLInputElement.prototype));
+const AGENTS = [["all", "All agents"], ["claude", "Claude Code"], ["codex", "Codex"], ["qoder", "Qoder"], ["pi", "Pi"]];
+const NAME = Object.fromEntries(AGENTS);
+const TABS = [["timing", "Timing", "clock-circle-linear"], ["filters", "Filters", "filter-linear"], ["channels", "Channels", "plain-linear"]];
+// key, label, kind, tab, agents that obey it, systems, default. Same table as the Delivery plan (2026-12-05).
+const A = "all claude codex qoder pi", C = "all claude codex qoder", MW = "mac win";
+const F = [
+  ["onlyWhenUnfocused", "Only when the terminal isn't in front", "bool", "filters", A, MW, false],
+  ["delaySeconds", "Wait before notifying", "num", "timing", C, MW, 0],
+  ["muteWhenDisplaySleeps", "No sound while the displays sleep", "bool", "filters", A, "mac", false],
+  ["questionCooldownAfterTask", "Hold questions after a finished task", "num", "timing", C, MW, 12],
+  ["questionCooldownAfterAny", "Hold questions after any notification", "num", "timing", C, MW, 7],
+  ["subagentAlerts", "Alert when a subagent finishes", "bool", "filters", C, MW, false],
+  ["textReplyAlerts", "Alert for replies that used no tools", "bool", "filters", "claude", MW, true],
+  ["agentStartedAlerts", "Alert for turns you didn't type", "bool", "filters", "claude", MW, true],
+  ["teamMode", "Agent teams", "menu", "filters", "claude", MW, "always"],
+  ["clickToFocus", "Click a notification to return to the terminal", "bool", "channels", "all claude codex pi", "mac", true],
+  ["replaceBanner", "Replace a chat's previous notification", "bool", "channels", A, "mac", false],
+  ["terminalBell", "Ring the terminal bell", "bool", "channels", A, "win", true],
+];
+const CAP = {
+  delaySeconds: "0 to 25 seconds. Webhooks are not delayed.",
+  onlyWhenUnfocused: "Ghostty is matched exactly. Other terminals need Screen Recording permission.",
+  clickToFocus: "Not Qoder.",
+};
+const NOT_PI = ["subagentAlerts", "questionCooldownAfterTask", "questionCooldownAfterAny"]; // the rows the old "Claude Code, Codex and Qoder" heading covered
+const TEAM = [["always", "Notify as usual"], ["wait-all", "Wait until all are idle"], ["never", "Stay silent"]];
+const EVENTS = [["task_complete", "Task complete"], ["question", "Question"], ["permission_request", "Permission request"]];
+
+// All agents holds the defaults; an agent holds only what it overrides (here Codex waits 5 seconds).
+const state = {tab: "timing", scope: "all", os: "mac", focus: null, note: {}, hookAddress: false,
+  vals: {all: Object.fromEntries(F.map(f => [f[0], f[6]])), claude: {}, codex: {delaySeconds: 5}, qoder: {}, pi: {}},
+  rules: [{status: "Question", folder: "~/scratch"}], draft: {status: "", folder: ""}};
+const $ = s => document.querySelector(s), main = $("#main");
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]);
+const icon = n => `<svg class="i" aria-hidden="true"><use href="#${n}"/></svg>`;
+const eff = k => state.vals[state.scope][k] ?? state.vals.all[k];
+const mine = (f, scope = state.scope) => f[4].split(" ").includes(scope) && f[5].split(" ").includes(state.os);
+const rowsOf = tab => F.filter(f => f[3] === tab && mine(f));
+// A tab the chosen agent has no rows on is not drawn; the shown tab falls back to the first one that is.
+const shown = () => TABS.filter(t => rowsOf(t[0]).length);
+const overrides = tab => state.scope === "all" ? 0 : rowsOf(tab).filter(f => f[0] in state.vals[state.scope]).length;
+const MUTE = ["claude", "codex", "qoder"]; // the agents that obey mute rules
+
+function row(f) {
+  const [key, label, kind, , , , def] = f, id = `f-${key}`, v = eff(key), over = state.scope !== "all" && key in state.vals[state.scope];
+  const notes = [CAP[key] && (state.scope === "all" || key === "delaySeconds") ? ["small subtle", CAP[key]] : null,
+    state.scope === "all" && NOT_PI.includes(key) ? ["small subtle", "Not Pi."] : null,
+    state.note[key] ? ["note bad", state.note[key]] : null,
+    over ? ["note", `Only ${NAME[state.scope]} · <button class="linkbtn" data-use="${key}" aria-label="Use default for ${esc(label)}">Use default</button>`] : null].filter(Boolean);
+  const control = kind === "menu" ? `<select id="${id}" data-key="${key}">${TEAM.map(([o, t]) => `<option value="${o}"${o === v ? " selected" : ""}>${t}</option>`).join("")}</select>`
+    : kind === "num" ? `<span class="num"><input type="number" id="${id}" data-key="${key}" min="0"${key === "delaySeconds" ? ' max="25"' : ""} step="1" value="${v}" aria-label="${esc(label)}, seconds"><span class="small subtle" aria-hidden="true">seconds</span></span>`
+    : `<input type="checkbox" switch class="toggle" id="${id}" data-key="${key}"${v ? " checked" : ""}>`;
+  return `<div class="frow"><span><label class="name" for="${id}">${label}</label>${notes.map(([c, h]) => `<span class="${c}">${h}</span>`).join("")}</span>${control}</div>`;
+}
+const group = (title, list, extra = "") => list.length ? `<h2>${title}</h2><div class="group">${list.map(row).join("")}${extra}</div>` : "";
+const more = `<div class="allonly">${icon("info-circle-linear")}<span>Claude Code has more filters.</span><button class="linkbtn" data-claude>Show Claude Code</button></div>`;
+const forAll = what => `<div class="group"><div class="allonly">${icon("info-circle-linear")}<span>${what} are set for all agents.</span><button class="linkbtn" data-all>Switch to All agents</button></div></div>`;
+
+function rules() {
+  const sel = (act, opts, v) => `<select data-act="${act}">${opts.map(([o, t]) => `<option value="${esc(o)}"${o === v ? " selected" : ""}>${t}</option>`).join("")}</select>`;
+  const ok = state.draft.status || state.draft.folder.trim();
+  return `<h2>Mute rules</h2><div class="group">${state.rules.map((r, i) => `<div class="frow"><span><span class="name">${r.status || "Any event"}</span><span class="small subtle">Any branch · ${r.folder ? "Folder " + esc(r.folder) : "Any folder"}</span></span>
+    <button class="btn" data-rm="${i}" aria-label="Remove rule: ${r.status || "Any event"}, ${esc(r.folder || "any folder")}">Remove</button></div>`).join("")}
+    <div class="frow addrule"><label class="small">Event${sel("d-status", [["", "Any"], ...EVENTS.map(([, t]) => [t, t])], state.draft.status)}</label>
+    <label class="small">Folder<input type="text" data-act="d-folder" value="${esc(state.draft.folder)}" placeholder="Any" autocapitalize="off" spellcheck="false"></label>
+    <button class="btn" data-act="rule-add"${ok ? "" : " disabled"}>Add</button></div></div>
+    <p class="small subtle" style="padding:8px 17px 0">Claude Code, Codex and Qoder only.</p>`;
+}
+function webhooks() {
+  const why = state.hookAddress ? "" : "Enter the webhook address before turning webhooks on.";
+  return `<h2>Webhooks</h2><div class="group">
+    <div class="frow"><span><label class="name" for="h-preset">Service</label></span><select id="h-preset"><option>Slack</option><option>Discord</option><option>Telegram</option><option>Custom</option></select></div>
+    <div class="frow"><span><label class="name" for="h-url">Address</label></span><input type="password" id="h-url" data-act="h-url" placeholder="https://…" autocomplete="off" spellcheck="false"></div>
+    <div class="frow"><span><label class="name" for="h-on">Enabled</label><span class="small subtle">${why}</span></span><input type="checkbox" switch class="toggle" id="h-on"${why ? " disabled" : ""}></div>
+    <details class="events"><summary>Choose events</summary>${EVENTS.map(([k, t]) => `<div class="frow"><span><label class="name" for="h-${k}">${t}</label></span><input type="checkbox" switch class="toggle" id="h-${k}" checked></div>`).join("")}</details></div>
+    <p class="small subtle" style="padding:8px 17px 0">Claude Code, Codex and Qoder send everything above. Pi, Gemini CLI and Cursor CLI send fewer options. OpenCode keeps its own settings.</p>`;
+}
+
+function panel() {
+  const all = state.scope === "all", of = rowsOf;
+  if (state.tab === "timing") return group("How long it waits", of("timing"));
+  if (state.tab === "filters") return group("What gets through", of("filters"), all ? more : "") + (all ? rules() : MUTE.includes(state.scope) ? `<h2>Mute rules</h2>${forAll("Mute rules")}` : "");
+  return group("On this computer", of("channels")) + (all ? webhooks() : `<h2>Webhooks</h2>${forAll("Webhooks")}`);
+}
+function render() {
+  const style = $("#s-style").value, tabs = shown();
+  if (!tabs.some(t => t[0] === state.tab)) state.tab = tabs[0][0];
+  main.innerHTML = `<div class="head"><h1>Routing</h1><label class="scope small subtle">Settings for
+      <select id="scope" aria-label="Settings for">${AGENTS.map(([k, t]) => `<option value="${k}"${k === state.scope ? " selected" : ""}>${t}</option>`).join("")}</select></label></div>
+    <div class="tabs${style === "seg" ? " seg" : ""}" role="tablist" aria-label="Routing sections">${tabs.map(([k, t, ic]) => {
+      const n = overrides(k);
+      return `<button role="tab" id="t-${k}" aria-selected="${k === state.tab}" aria-controls="panel" tabindex="${k === state.tab ? 0 : -1}" data-tab="${k}">${icon(ic)}${t}${n ? `<span class="dot" aria-hidden="true"></span><span class="sr">, ${n} setting${n > 1 ? "s" : ""} only for ${NAME[state.scope]}</span>` : ""}</button>`; }).join("")}</div>
+    ${state.scope === "all" ? `<p class="notice" role="note">${icon("info-circle-linear")}<span>Gemini CLI, Cursor CLI and OpenCode ignore these and always notify at once.</span></p>` : ""}
+    <div id="panel" role="tabpanel" aria-labelledby="t-${state.tab}">${panel()}</div>
+    <p class="footnote"><button class="btn" data-act="open-file">${icon("square-top-down-linear")}Open settings file</button><span class="small subtle">For everything without a control here.</span></p>`;
+  if (state.focus) { document.getElementById(state.focus)?.focus(); state.focus = null; }
+}
+
+main.addEventListener("click", e => {
+  const t = e.target.closest("[data-tab],[data-use],[data-all],[data-claude],[data-rm],[data-act]"); if (!t) return;
+  if (t.dataset.tab) { state.tab = t.dataset.tab; state.focus = "t-" + state.tab; render(); }
+  else if (t.dataset.use) { delete state.vals[state.scope][t.dataset.use]; state.focus = "f-" + t.dataset.use; render(); }
+  else if ("claude" in t.dataset) { state.scope = "claude"; state.focus = "scope"; render(); }
+  else if ("all" in t.dataset) { state.scope = "all"; state.focus = "scope"; render(); }
+  else if (t.dataset.rm) { state.rules.splice(+t.dataset.rm, 1); render(); }
+  else if (t.dataset.act === "rule-add") { state.rules.push({...state.draft}); state.draft = {status: "", folder: ""}; state.focus = "scope"; render(); }
+});
+main.addEventListener("keydown", e => { // arrow keys move between tabs, as a tablist should
+  const tabs = shown(), i = tabs.findIndex(t => t[0] === state.tab), step = {ArrowRight: 1, ArrowLeft: -1}[e.key];
+  if (!step || !e.target.matches("[role=tab]")) return;
+  state.tab = tabs[(i + step + tabs.length) % tabs.length][0]; state.focus = "t-" + state.tab; render();
+});
+main.addEventListener("change", e => {
+  const el = e.target;
+  if (el.id === "scope") { state.scope = el.value; state.note = {}; state.focus = "scope"; return render(); }
+  if (el.dataset.act === "d-status") { state.draft.status = el.value; state.focus = el.id; return render(); }
+  const key = el.dataset.key; if (!key) return;
+  let v = el.type === "checkbox" ? el.checked : el.value;
+  if (el.type === "number") { // a bad number is not saved: show the stored value again with the range
+    const max = key === "delaySeconds" ? 25 : Infinity, n = Number(v);
+    if (!Number.isInteger(n) || n < 0 || n > max) { state.note[key] = `Not saved. Use a whole number from 0 to ${max === Infinity ? "any size" : max}.`; state.focus = el.id; return render(); }
+    v = n;
+  }
+  delete state.note[key]; state.vals[state.scope][key] = v; state.focus = el.id; render();
+});
+main.addEventListener("input", e => {
+  if (e.target.dataset.act === "d-folder") { state.draft.folder = e.target.value; main.querySelector("[data-act=rule-add]").disabled = !(state.draft.status || e.target.value.trim()); }
+  if (e.target.dataset.act === "h-url") { state.hookAddress = !!e.target.value; const on = $("#h-on"); on.disabled = !state.hookAddress; on.closest(".frow").querySelector(".small").textContent = state.hookAddress ? "" : "Enter the webhook address before turning webhooks on."; }
+});
+$("#s-style").onchange = render;
+$("#s-os").onchange = e => { state.os = e.target.value; render(); };
+$("#s-theme").onchange = e => e.target.value ? document.documentElement.dataset.theme = e.target.value : delete document.documentElement.dataset.theme;
+render();
+</script>
+</body>
+</html>

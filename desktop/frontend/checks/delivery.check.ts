@@ -26,7 +26,7 @@ const defaults: Record<string, unknown> = {delaySeconds: 0, questionCooldownAfte
     clickToFocus: true, terminalBell: true, textReplyAlerts: true, agentStartedAlerts: true};
 
 const calls: unknown[][] = [];
-let rev = 1, refuse = "", openRefused = "";
+let rev = 1, refuse = "", openRefused = "", loadFails = false;
 let gate: Promise<unknown> = Promise.resolve(); // a save waits here before it is written: a slow disk
 const stored: Record<string, unknown> = {}; // what the file holds for all agents
 const overridden: Record<string, Set<string>> = {claude: new Set(["teamMode"])};
@@ -65,7 +65,7 @@ const current = (revision: string, apply = () => {}) => {
 Object.assign(globalThis, {
     HTMLElement: class {},
     App: {
-        LoadDelivery: async (a: string) => (calls.push(["LoadDelivery", a]), deliveryView(a)),
+        LoadDelivery: async (a: string) => { calls.push(["LoadDelivery", a]); if (loadFails) throw new Error("The settings file could not be read."); return deliveryView(a); },
         SaveDelivery: async (a: string, revision: string, changes: any[]) => {
             calls.push(["SaveDelivery", a, revision, changes]);
             await gate;
@@ -99,7 +99,7 @@ registerHooks({
         return next(/^\.\/[a-z]+$/i.test(specifier) ? `${specifier}.ts` : specifier, context);
     },
 });
-const {deliveryHTML} = await import("../src/deliveryrows.ts");
+const {deliveryHTML, sectionsFor, sectionOf} = await import("../src/deliveryrows.ts");
 const delivery = await import("../src/delivery.ts");
 const sounds = await import("../src/sounds.ts");
 
@@ -116,6 +116,8 @@ const control = (act: string, key: string, more: object) => ({dataset: {act}, na
 const draft = (act: string, value: string) => ({dataset: {act}, name: "", value, closest: () => null}) as any;
 const button = (act: string, key = "") => ({dataset: {act}, ...(key ? at(key) : {closest: () => null})}) as any;
 const tab = (value: string) => delivery.change(ctx, {dataset: {}, name: "delivery-agent", value, closest: () => null} as any, "change");
+// Like a click on a section pill. It clears the notice and a refused number's note, as any action does: set it before the action under test.
+const showSection = (value: string) => delivery.change(ctx, {dataset: {}, name: "delivery-section", value, closest: () => null} as any, "change");
 const drawn = (html: string) => [...html.matchAll(/data-key="([^"]*)"/g)].map(m => m[1]);
 
 // With a volume change pending on Sounds, opening Delivery saves it first, then reads.
@@ -129,7 +131,13 @@ assert.deepEqual(calls.map(c => c[0]), ["Save", "LoadDelivery"]);
 
 // Tabs: All, Claude Code and Codex when installed, Qoder and Pi when registered.
 let html = delivery.render(ctx);
-assert.deepEqual([...html.matchAll(/name="delivery-agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "qoder", "pi"]);
+assert.match(html, /<h1>Routing<\/h1>/);
+// The agent menu: one select, All agents first; the old radios are gone.
+assert.ok(html.includes('<label class="scope">Settings for <span class="select"><select name="delivery-agent" data-act="scope">'));
+const agentMenu = html.match(/<select name="delivery-agent"[\s\S]*?<\/select>/)![0];
+assert.deepEqual([...agentMenu.matchAll(/<option value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "qoder", "pi"]);
+assert.match(agentMenu, /^<select name="delivery-agent" data-act="scope"><option value="" selected>All agents<\/option>/);
+assert.doesNotMatch(html, /type="radio" name="delivery-agent"/);
 assert.match(html, /Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once\./);
 assert.match(html, /An older engine may ignore some of these\./);
 
@@ -137,34 +145,84 @@ assert.match(html, /An older engine may ignore some of these\./);
 // The webhook rows, by the events they carry. The first eight are Claude Code's; Qoder and Cursor CLI add the last two.
 const hookKeys = (events = hookEvents.slice(0, 8), middle: string[] = []) => ["webhook.preset", "webhook.url", ...middle, "webhook.enabled", ...events.map(e => `webhook.event.${e}`)];
 const page = (agent: string, mac = true, observers: any[] = []) => ({agent, name: agent ? {claude: "Claude Code", codex: "Codex", qoder: "Qoder", pi: "Pi"}[agent]! : "All", observers, mac, openIcon: "<i-open/>"});
+// Every section drawn for the view, one after another: for assertions about rows or text on several sections.
+const whole = (view: any, s: any) => sectionsFor(view, s.agent).map(section => deliveryHTML(view, {...s, section})).join("");
+const rowsOn = (agent: string, section: string, os = "darwin") => drawn(deliveryHTML(deliveryView(agent, os), {...page(agent, os === "darwin"), section}));
+
+// Sections: Timing, Filters and Channels, each drawn alone; a section with no rows for the agent is not drawn.
+assert.deepEqual(rowsOn("", "timing"), ["delaySeconds", "questionCooldownAfterTask", "questionCooldownAfterAny"]);
+assert.deepEqual(rowsOn("", "filters"), ["onlyWhenUnfocused", "muteWhenDisplaySleeps", "subagentAlerts", "rule0", "draft"]);
+assert.deepEqual(rowsOn("", "channels"), ["clickToFocus", "replaceBanner", ...hookKeys()]);
+assert.deepEqual(rowsOn("", "channels", "windows"), ["terminalBell", ...hookKeys()]);
+// Independent of sectionOf: the Filters rows for Claude Code, in order.
+assert.deepEqual(rowsOn("claude", "filters"), ["onlyWhenUnfocused", "muteWhenDisplaySleeps", "subagentAlerts", "textReplyAlerts", "agentStartedAlerts", "teamMode"]);
+for (const os of ["darwin", "windows"]) {
+    for (const agent of Object.keys(keys[os])) {
+        const view = deliveryView(agent, os), drawnOn = sectionsFor(view, agent);
+        for (const key of keys[os][agent]) {
+            assert.ok(sectionOf[key], `${key} has a section`);
+            // Only drawn sections: rowsOn falls back to the first drawn one for any other.
+            for (const section of drawnOn) assert.equal(rowsOn(agent, section, os).includes(key), section === sectionOf[key], `${os} ${agent} ${key} on ${section}`);
+            assert.ok(drawnOn.includes(sectionOf[key]), `${os} ${agent} ${key} drawn`);
+        }
+    }
+}
+assert.deepEqual(sectionsFor(deliveryView("pi"), "pi"), ["filters", "channels"]);
+assert.deepEqual(sectionsFor(deliveryView("pi", "windows"), "pi"), ["filters", "channels"]);
+assert.deepEqual(rowsOn("qoder", "channels", "windows"), ["terminalBell"]);
+assert.deepEqual(rowsOn("qoder", "channels"), ["replaceBanner"]);
+// Pi has no Timing: asked for it, Filters is shown and checked, and nothing else is.
+html = deliveryHTML(deliveryView("pi"), {...page("pi"), section: "timing"});
+assert.match(html, /name="delivery-section" value="filters" checked/);
+assert.equal(html.match(/name="delivery-section" value="[a-z]+" checked/g)!.length, 1);
+assert.deepEqual(drawn(html), ["onlyWhenUnfocused", "muteWhenDisplaySleeps"]);
+// The bar is one group of radios, one checked (switches elsewhere also carry checked), under the legend Section.
+for (const agent of ["", "claude", "pi"]) {
+    const view = deliveryView(agent);
+    html = deliveryHTML(view, {...page(agent), section: "channels"});
+    assert.equal(html.match(/name="delivery-section"/g)!.length, sectionsFor(view, agent).length, agent);
+    assert.equal(html.match(/name="delivery-section" value="[a-z]+" checked/g)!.length, 1, agent);
+    assert.match(html, /<fieldset class="pills"><legend>Section<\/legend>/);
+}
+assert.deepEqual([...deliveryHTML(deliveryView(""), page("")).matchAll(/name="delivery-section" value="([a-z]+)"[^>]*>([^<]*)<\/label>/g)].map(m => [m[1], m[2]]),
+    [["timing", "Timing"], ["filters", "Filters"], ["channels", "Channels"]]);
+// Headings: one per section; the old groups are gone.
+for (const [section, heading] of [["timing", "How long it waits"], ["filters", "What gets through"], ["channels", "On this computer"]]) {
+    html = deliveryHTML(deliveryView(""), {...page(""), section});
+    assert.ok(html.includes(`<h2>${heading}</h2>`), section);
+    assert.ok(!html.includes("When to notify") && !html.includes("Claude Code, Codex and Qoder</h2>"), section);
+}
+assert.ok(!whole(deliveryView(""), page("")).includes("When to notify"));
+// Still loading: only the status line, no bar.
+assert.equal(deliveryHTML(null, {...page(""), section: "filters"}), `<p class="subtle" role="status">Loading settings…</p>`);
 for (const os of ["darwin", "windows"]) {
     for (const agent of ["", "claude", "codex", "qoder", "pi"]) {
-        html = deliveryHTML(deliveryView(agent, os), page(agent, os === "darwin"));
-        assert.deepEqual(drawn(html), [...keys[os][agent], ...(agent ? [] : ["rule0", "draft", ...hookKeys()])], `${os} ${agent}`);
+        html = whole(deliveryView(agent, os), page(agent, os === "darwin"));
+        assert.deepEqual(drawn(html).sort(), [...keys[os][agent], ...(agent ? [] : ["rule0", "draft", ...hookKeys()])].sort(), `${os} ${agent}`);
         assert.equal(html.includes("Ghostty is matched exactly. Other terminals are matched by window title and need Screen Recording permission."), os === "darwin", `${os} ${agent}`);
-        assert.equal(html.includes("Mute rules"), !agent);
+        assert.equal(html.includes("Claude Code, Codex and Qoder only."), !agent); // the All-only line under the Mute rules heading
+        assert.equal(html.includes("<h2>Mute rules</h2>"), !agent || ["claude", "codex", "qoder"].includes(agent), `${os} ${agent}`); // agent scopes: a pointer to All, not Pi
         assert.match(html, /An older engine may ignore some of these\.<\/p>$/);
     }
 }
-html = deliveryHTML(deliveryView("qoder"), page("qoder"));
+html = whole(deliveryView("qoder"), page("qoder"));
 assert.doesNotMatch(html, /data-key="clickToFocus"/);
-html = deliveryHTML(deliveryView(""), page(""));
-assert.match(html, /<h2>When to notify<\/h2><div class="group">(?:(?!<h2>).)*data-key="replaceBanner"(?:(?!<h2>).)*<h2>Claude Code, Codex and Qoder<\/h2><div class="group"><div class="frow" data-key="subagentAlerts"/s);
+html = whole(deliveryView(""), page(""));
 assert.match(html, /Not Qoder\./);
 assert.match(html, /Webhooks are not delayed, except Pi's: Pi waits the same time before its webhook and may drop it\./);
 assert.match(html, /Codex's own input prompts are never held\./);
 assert.match(html, /Claude Code, Codex and Qoder only\./);
 assert.match(html, /Branch main · Folder scratch/);
 assert.doesNotMatch(html, /Only All|Use default/);
-html = deliveryHTML(deliveryView("claude"), page("claude"));
-const toolServer = "The notification tool server follows the All tab.";
-assert.match(html, /id="c-clickToFocus">The notification tool server follows the All tab\.</);
-for (const agent of ["codex", "pi"]) assert.ok(deliveryHTML(deliveryView(agent), page(agent)).includes(toolServer), agent);
-assert.ok(!deliveryHTML(deliveryView(""), page("")).includes(toolServer) && !deliveryHTML(deliveryView("qoder"), page("qoder")).includes(toolServer));
+html = whole(deliveryView("claude"), page("claude"));
+const toolServer = "The notification tool server follows All agents.";
+assert.match(html, /id="c-clickToFocus">The notification tool server follows All agents\.</);
+for (const agent of ["codex", "pi"]) assert.ok(whole(deliveryView(agent), page(agent)).includes(toolServer), agent);
+assert.ok(!whole(deliveryView(""), page("")).includes(toolServer) && !whole(deliveryView("qoder"), page("qoder")).includes(toolServer));
 assert.match(html, /0 to 25 seconds\. A notification that no longer fits the agent's time limit is skipped\. Webhooks are not delayed\.</);
 assert.doesNotMatch(html, /Not Qoder|Codex's own input prompts/);
 for (const text of ["Notify as usual", "Wait until all are idle", "Stay silent"]) assert.ok(html.includes(`>${text}</option>`), text);
-assert.match(deliveryHTML(deliveryView("codex"), page("codex")), /Codex's own input prompts are never held\./);
+assert.match(whole(deliveryView("codex"), page("codex")), /Codex's own input prompts are never held\./);
 
 // The note and Use default of an override are tied to the control and name the setting.
 assert.match(html, /<span class="note" id="o-teamMode">Only Claude Code · <button class="linkbtn" data-act="inherit" aria-label="Use default for Agent teams">Use default<\/button><\/span>/);
@@ -180,12 +238,69 @@ assert.doesNotMatch(html, /(Qoder|OpenCode) uses another settings file/);
 assert.doesNotMatch(other([seen("pi"), seen("cursor")]), /another settings file/);
 assert.doesNotMatch(deliveryHTML(deliveryView("pi"), {...page("pi"), observers: [seen("pi", false)]}), /another settings file/);
 
+// Per-agent copy. "Not Pi." closes three captions on All and nowhere else.
+const count = (h: string, text: string) => h.split(text).length - 1;
+const viewAll = deliveryView("");
+html = whole(viewAll, page(""));
+assert.equal(count(html, "Not Pi."), 3);
+for (const key of both) assert.match(html, new RegExp(`id="c-${key}">[^<]*Not Pi\\.<`), key);
+assert.match(html, /id="c-questionCooldownAfterAny">Codex's own input prompts are never held\. Not Pi\.</);
+for (const agent of ["claude", "codex", "qoder", "pi"]) assert.ok(!whole(deliveryView(agent), page(agent)).includes("Not Pi."), agent);
+// The pointer row ends the first Filters group on All, when the menu offers Claude Code.
+const scoped = {...page(""), scopes: ["", "claude", "qoder", "pi"]};
+const pointer = `<div class="frow" data-key="more"><span><span class="name">Claude Code has more filters.</span></span><button class="btn" data-act="show-claude">Show Claude Code</button></div>`;
+html = deliveryHTML(viewAll, {...scoped, section: "filters"});
+assert.ok(html.includes(`${pointer}</div><h2>Mute rules</h2>`), "after the last row, before Mute rules");
+assert.ok(html.indexOf(`data-key="subagentAlerts"`) < html.indexOf(pointer));
+for (const [label, s] of [["no claude in the menu", {...scoped, scopes: ["", "qoder", "pi"], section: "filters"}], ["no menu", {...page(""), section: "filters"}],
+    ["timing", {...scoped, section: "timing"}], ["channels", {...scoped, section: "channels"}]] as const)
+    assert.ok(!deliveryHTML(viewAll, s).includes(`data-key="more"`) && !deliveryHTML(viewAll, s).includes("show-claude"), label);
+for (const agent of ["claude", "codex", "qoder", "pi"]) assert.ok(!whole(deliveryView(agent), {...page(agent), scopes: scoped.scopes}).includes("show-claude"), agent);
+// Mute rules on an agent scope are a line, with the way to All; Pi has none.
+for (const agent of ["claude", "codex", "qoder"]) {
+    html = deliveryHTML(deliveryView(agent), {...page(agent), section: "filters"});
+    assert.ok(html.includes(`<h2>Mute rules</h2><p class="sub small subtle">Mute rules are set for all agents. <button class="linkbtn" data-act="show-all">Switch to All agents</button></p>`), agent);
+    assert.ok(!html.includes(`data-key="rule0"`) && !html.includes("Claude Code, Codex and Qoder only."), agent);
+}
+assert.ok(!whole(deliveryView("pi"), page("pi")).includes("Mute rules"));
+// Webhooks on an agent scope: a heading and the line that applies.
+const sharedLine = `<h2>Webhooks</h2><p class="sub small subtle">Webhooks are set for all agents. <button class="linkbtn" data-act="show-all">Switch to All agents</button></p>`;
+for (const agent of ["claude", "codex", "qoder", "pi"]) {
+    html = deliveryHTML(deliveryView(agent), {...page(agent, true, [seen("pi")]), section: "channels"});
+    assert.ok(html.includes(sharedLine), agent);
+    assert.ok(html.includes(`data-act="open-file"`), agent); // the file is the shared one
+    assert.ok(!html.includes("Pi uses its own settings file"), agent);
+}
+html = deliveryHTML(deliveryView("pi"), {...page("pi", true, [seen("pi", false)]), section: "channels"});
+assert.ok(html.includes(`<h2>Webhooks</h2><p class="sub small subtle">Pi uses its own settings file; webhooks are set there.</p>`));
+assert.ok(!html.includes("show-all") && !html.includes("Webhooks are set for all agents.") && !html.includes(`data-act="open-file"`));
+// On All neither line, nor a link to All.
+assert.ok(!whole(viewAll, page("")).includes("show-all"));
+// The dot: an agent's overridden fields, counted on the section that draws them.
+const bar = (h: string, section: string) => h.match(new RegExp(`<label><input type="radio" name="delivery-section" value="${section}"[^>]*>(.*?)</label>`))![1];
+const dot = (n: number) => `<span class="dot" aria-hidden="true"></span><span class="sr">, ${n} setting${n === 1 ? "" : "s"} only for Claude Code</span>`;
+html = deliveryHTML(deliveryView("claude"), {...page("claude"), section: "timing"});
+assert.equal(count(html, `class="dot"`), 1);
+assert.equal(bar(html, "filters"), `Filters${dot(1)}`);
+assert.equal(bar(html, "timing"), "Timing");
+assert.equal(bar(html, "channels"), "Channels");
+const several = {...deliveryView("claude"), Fields: deliveryView("claude").Fields.map(f => ({...f, Overridden: ["teamMode", "textReplyAlerts", "questionCooldownAfterTask"].includes(f.Key)}))};
+html = deliveryHTML(several, {...page("claude"), section: "channels"});
+assert.equal(count(html, `class="dot"`), 2);
+assert.equal(bar(html, "filters"), `Filters${dot(2)}`);
+assert.equal(bar(html, "timing"), `Timing${dot(1)}`);
+assert.equal(bar(html, "channels"), "Channels");
+// The same overridden fields under All draw no dot (the twin is the claude scope above, which draws two); under Codex the dot names Codex.
+for (const section of ["timing", "filters", "channels"]) assert.ok(!deliveryHTML(several, {...page(""), section}).includes(`class="dot"`), `All ${section}`);
+assert.equal(count(deliveryHTML(several, {...page("codex"), section: "timing"}), `, 2 settings only for Codex`), 1);
+
 // A switch saves its key and value, at the revision read.
 calls.length = 0;
 delivery.change(ctx, control("field", "replaceBanner", {checked: true, value: "on"}), "change");
 await settle();
 assert.deepEqual(sent("SaveDelivery"), [["SaveDelivery", "", "r2", [{Key: "replaceBanner", Value: true, Inherit: false}]]]);
 // Numbers are sent as numbers; one out of range is not saved, and the field shows the stored value with the range.
+showSection("timing"); // before the refusals: a switch clears their note
 calls.length = 0;
 delivery.change(ctx, control("field", "questionCooldownAfterTask", {value: "30"}), "change");
 for (const value of ["26", "", "-1", "2.5"]) delivery.change(ctx, control("field", "delaySeconds", {value}), "change");
@@ -197,7 +312,7 @@ assert.match(html, /id="w-delaySeconds">Not saved\. Use a whole number from 0 to
 
 // A number being typed survives a redraw from a save that finishes meanwhile. The redrawn field starts with
 // the typed text, so the browser sends no change on leaving it: focusout, or Enter, saves it, and only once.
-const shown = (key: string) => delivery.render(ctx).match(new RegExp(`id="d-${key}"[^>]* value="([^"]*)"`))![1];
+const shown = (key: string) => (showSection(sectionOf[key]), delivery.render(ctx)).match(new RegExp(`id="d-${key}"[^>]* value="([^"]*)"`))![1];
 const number = (key: string, value: string, type: string) => delivery.change(ctx, control("field", key, {value}), type);
 const redraw = async () => (delivery.change(ctx, control("field", "replaceBanner", {checked: true}), "change"), await settle());
 number("questionCooldownAfterTask", "20", "input");
@@ -231,8 +346,8 @@ for (const value of ["99", ""]) {
     number("delaySeconds", value, "focusout");
     await settle();
     assert.equal(sent("SaveDelivery").length, 0, value);
+    assert.match(delivery.render(ctx), /Not saved\. Use a whole number from 0 to 25\./, value); // before shown(), whose switch clears it
     assert.equal(shown("delaySeconds"), "0", value);
-    assert.match(delivery.render(ctx), /Not saved\. Use a whole number from 0 to 25\./, value);
 }
 // Typed on one tab, never shown on another, nor back on the first after leaving it.
 delivery.change(ctx, control("field", "delaySeconds", {value: "5"}), "input");
@@ -244,11 +359,13 @@ await settle();
 assert.equal(shown("delaySeconds"), "0");
 
 // The add row's text is matched exactly by the engine: the system must not correct or capitalise it.
+showSection("filters");
 delivery.change(ctx, control("d-branch", "draft", {value: "name"}), "change");
 for (const act of ["d-name", "d-folder"]) assert.match(delivery.render(ctx), new RegExp(`<input type="text" data-act="${act}" [^>]*autocorrect="off" autocapitalize="off" spellcheck="false"`), act);
 delivery.change(ctx, control("d-branch", "draft", {value: "any"}), "change");
 
 // A stored delay above 25 is shown as stored, with a note, and drawing it saves nothing.
+showSection("timing");
 stored.delaySeconds = 40;
 calls.length = 0;
 delivery.open(ctx);
@@ -261,7 +378,12 @@ assert.match(html, /id="d-delaySeconds"[^>]* value="40"/);
 assert.match(html, /The file says 40 seconds\. Use 25 or less\./);
 
 // Mute rules: Add needs a condition, and a branch name that is not blank.
-const addable = () => !/data-act="rule-add" disabled/.test(delivery.render(ctx));
+const addable = () => {
+    showSection("filters");
+    const h = delivery.render(ctx);
+    assert.match(h, /data-act="rule-add"/); // the add row is drawn, so "not disabled" means something
+    return !/data-act="rule-add" disabled/.test(h);
+};
 assert.equal(addable(), false);
 delivery.change(ctx, control("d-branch", "draft", {value: "name"}), "change");
 assert.match(delivery.render(ctx), /data-act="d-name"/);
@@ -310,13 +432,20 @@ const typeIn = (key: string, value: string, type = "input") => delivery.change(c
 const toggled = (key: string, checked: boolean) => delivery.change(ctx, hookEl(key, {checked}), "change");
 const saves = () => sent("SaveDelivery").map(c => (c[3] as any[]).map(x => [x.Key, x.Value]));
 const reload = async () => (delivery.open(ctx), await settle());
+// The Channels section as drawn now. The switch clears a notice: use delivery.render(ctx) to read one.
+const hooksHTML = () => {
+    showSection("channels");
+    const h = delivery.render(ctx);
+    assert.match(h, /data-key="webhook\.preset"/); // the webhook group is drawn, so what is missing from it is really missing
+    return h;
+};
 const copy = "Claude Code, Codex and Qoder send everything above. Pi, Gemini CLI and Antigravity send without your custom headers or payload fields. Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers. Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up. OpenCode keeps its own settings.";
 
-// Agent tabs draw no webhook group, whatever their view holds.
-for (const agent of ["claude", "codex", "qoder", "pi"]) assert.doesNotMatch(deliveryHTML({...deliveryView(agent), Webhook: webhookView()}, page(agent)), /<h2>Webhooks|webhook\./, agent);
+// Agent tabs draw no webhook rows, whatever their view holds; they draw a Webhooks heading and one line (below).
+for (const agent of ["claude", "codex", "qoder", "pi"]) assert.doesNotMatch(whole({...deliveryView(agent), Webhook: webhookView()}, page(agent)), /webhook\./, agent);
 
 // The group: service menu, address, Enabled, then the events inside a native details, closed at first.
-html = delivery.render(ctx);
+html = hooksHTML();
 assert.match(html, /<h2>Webhooks<\/h2>/);
 for (const [value, label] of [["slack", "Slack"], ["discord", "Discord"], ["telegram", "Telegram"], ["lark", "Lark"], ["custom", "Custom"]])
     assert.ok(html.includes(`<option value="${value}"${value === "slack" ? " selected" : ""}>${label}</option>`), label);
@@ -342,7 +471,7 @@ assert.deepEqual([switchBox.disabled, whyBox.textContent], [false, ""]);
 typeIn("webhook.url", "  ");
 assert.deepEqual([switchBox.disabled, whyBox.textContent], [true, "Enter the webhook address before turning webhooks on."], "blank is nothing typed");
 typeIn("webhook.url", addr);
-html = delivery.render(ctx);
+html = hooksHTML();
 assert.ok(!dis(tag(html, "h-enabled")) && !html.includes("Enter the webhook address"));
 assert.doesNotMatch(tag(html, "h-url"), /\svalue=/);
 assert.ok(!html.includes(token), "the typed address is not in the page");
@@ -367,7 +496,7 @@ typeIn("webhook.url", addr, "change");
 await settle();
 assert.equal(sent("SaveDelivery").length, 0);
 assert.equal(shownAddress(), "");
-html = delivery.render(ctx);
+html = hooksHTML();
 assert.ok(html.includes('placeholder="https://hooks.example.invalid/…"') && !html.includes(token));
 // Turning off sends the switch alone.
 calls.length = 0;
@@ -386,7 +515,7 @@ await settle();
 assert.deepEqual(saves(), [[["webhook.url", second]]]);
 assert.equal(shownAddress(), "");
 // An address already stored makes Enabled available at once, and enabling then sends the service and the switch.
-assert.ok(!dis(tag(delivery.render(ctx), "h-enabled")));
+assert.ok(!dis(tag(hooksHTML(), "h-enabled")));
 calls.length = 0;
 toggled("webhook.enabled", true);
 await settle();
@@ -407,7 +536,7 @@ calls.length = 0;
 delivery.change(ctx, hookEl("webhook.preset", {value: "telegram"}), "change");
 await settle();
 assert.deepEqual(saves(), [], "pending, not saved");
-html = delivery.render(ctx);
+html = hooksHTML();
 assert.ok(html.includes('<option value="telegram" selected>Telegram</option>'), "the menu shows the pending service");
 assert.deepEqual(drawn(html).filter(k => k.startsWith("webhook.")).slice(0, 4), ["webhook.preset", "webhook.url", "webhook.chatId", "webhook.enabled"]);
 assert.match(html, /id="h-preset-why">Telegram also needs a chat ID\.</);
@@ -420,7 +549,7 @@ assert.match(tag(html, "h-chat"), /autocorrect="off" autocapitalize="off" spellc
 typeIn("webhook.chatId", "-100200");
 assert.deepEqual([switchBox.disabled, whyBox.textContent, presetWhyBox.textContent], [false, "", ""]);
 await redraw();
-html = delivery.render(ctx);
+html = hooksHTML();
 assert.match(html, /id="h-chat"[^>]* value="-100200"/, "typed chat ID kept over a redraw");
 assert.ok(html.includes('<option value="telegram" selected>Telegram</option>'), "and so is the pending service");
 calls.length = 0;
@@ -429,8 +558,8 @@ typeIn("webhook.chatId", "-100200", "focusout");
 typeIn("webhook.chatId", "-100200", "change");
 await settle();
 assert.deepEqual(saves(), [[["webhook.preset", "telegram"], ["webhook.chatId", "-100200"]]], "saved once, with the service");
-assert.match(delivery.render(ctx), /id="h-chat"[^>]* value="-100200"/, "now as the file has it");
-assert.doesNotMatch(delivery.render(ctx), /Telegram also needs a chat ID\./);
+assert.match(hooksHTML(), /id="h-chat"[^>]* value="-100200"/, "now as the file has it");
+assert.doesNotMatch(hooksHTML(), /Telegram also needs a chat ID\./);
 // Chat ID typed and not yet left: the first enable carries it.
 await reload();
 calls.length = 0;
@@ -442,7 +571,7 @@ toggled("webhook.enabled", false);
 await settle();
 delivery.change(ctx, hookEl("webhook.preset", {value: "custom"}), "change");
 await settle();
-html = delivery.render(ctx);
+html = hooksHTML();
 assert.doesNotMatch(html, /id="h-chat"/);
 assert.ok(html.includes('<option value="json" selected>JSON</option>') && html.includes(">Text</option>"));
 calls.length = 0;
@@ -452,12 +581,12 @@ assert.deepEqual(saves(), [[["webhook.format", "text"]]]);
 
 // The same while webhooks are already on: they stay switchable off, and a blank chat ID never saves.
 const pending = async (preset = "telegram") => { calls.length = 0; delivery.change(ctx, hookEl("webhook.preset", {value: preset}), "change"); await settle(); };
-const chatRow = () => /id="h-chat"/.test(delivery.render(ctx));
+const chatRow = () => /id="h-chat"/.test(hooksHTML());
 Object.assign(hook, {enabled: true, preset: "slack", format: "json", chat: "", url: addr});
 await reload();
 await pending();
 assert.deepEqual(saves(), []);
-html = delivery.render(ctx);
+html = hooksHTML();
 assert.ok(chatRow() && !dis(tag(html, "h-enabled")), "on: the chat ID row is drawn and the switch stays usable");
 assert.match(html, /id="h-preset-why">Telegram also needs a chat ID\.</);
 for (const blank of ["", "   "]) { // blank is nothing typed
@@ -487,7 +616,7 @@ await pending();
 assert.ok(chatRow());
 await pending("slack");
 assert.deepEqual(saves(), []);
-assert.ok(!chatRow() && !delivery.render(ctx).includes('<option value="telegram" selected'));
+assert.ok(!chatRow() && !hooksHTML().includes('<option value="telegram" selected'));
 await pending();
 await pending("discord");
 assert.deepEqual(saves(), [[["webhook.preset", "discord"]]]);
@@ -499,12 +628,12 @@ await pending();
 typeIn("webhook.chatId", "-1");
 await pending("slack");
 await pending();
-assert.ok(chatRow() && /id="h-chat"(?![^>]* value="-1")/.test(delivery.render(ctx)), "the old entry went with the pending service");
+assert.ok(chatRow() && /id="h-chat"(?![^>]* value="-1")/.test(hooksHTML()), "the old entry went with the pending service");
 await redraw(); // a save ends while the chat ID is blank: the service stays pending, and so does the row
-assert.ok(chatRow() && delivery.render(ctx).includes('<option value="telegram" selected>Telegram</option>'));
+assert.ok(chatRow() && hooksHTML().includes('<option value="telegram" selected>Telegram</option>'));
 typeIn("webhook.chatId", "-2");
 await redraw(); // ... and while one is being typed
-assert.ok(chatRow() && /id="h-chat"[^>]* value="-2"/.test(delivery.render(ctx)));
+assert.ok(chatRow() && /id="h-chat"[^>]* value="-2"/.test(hooksHTML()));
 // A conflict reload and a tab change clear it, and nothing typed is saved after.
 rev++; // an edit outside the app
 calls.length = 0;
@@ -525,7 +654,7 @@ assert.deepEqual(saves(), []);
 Object.assign(hook, {enabled: false, preset: "slack", chat: "", url: addr});
 await reload();
 await pending();
-assert.ok(dis(tag(delivery.render(ctx), "h-enabled")));
+assert.ok(dis(tag(hooksHTML(), "h-enabled")));
 typeIn("webhook.chatId", "-3");
 calls.length = 0;
 toggled("webhook.enabled", true);
@@ -545,7 +674,7 @@ calls.length = 0;
 typeIn("webhook.url", second, "focusout");
 await settle();
 assert.deepEqual(saves(), [[["webhook.url", second]]]);
-html = delivery.render(ctx);
+html = hooksHTML();
 assert.ok(chatRow() && html.includes('<option value="telegram" selected>Telegram</option>'), "still pending after the address saved");
 assert.match(html, /id="h-preset-why">Telegram also needs a chat ID\.</);
 calls.length = 0;
@@ -564,9 +693,11 @@ refuse = refusedText;
 calls.length = 0;
 typeIn("webhook.url", second, "focusout");
 await settle();
-assert.match(delivery.render(ctx), /The save was refused\./);
+html = delivery.render(ctx); // not hooksHTML(): its switch would clear the notice; Channels is already shown
+assert.match(html, /data-key="webhook\.url"/);
+assert.match(html, /The save was refused\./);
+assert.ok(!html.includes(token), "the address never reaches the notice or the page");
 assert.equal(shownAddress(), second, "the address is still in the field");
-assert.ok(!delivery.render(ctx).includes(token));
 typeIn("webhook.url", second, "focusout");
 await settle();
 assert.deepEqual(saves(), [[["webhook.url", second]], [["webhook.url", second]]]);
@@ -577,7 +708,7 @@ refuse = refusedText;
 calls.length = 0;
 typeIn("webhook.chatId", "-100800", "focusout");
 await settle();
-html = delivery.render(ctx);
+html = hooksHTML();
 assert.ok(chatRow() && /id="h-chat"[^>]* value="-100800"/.test(html) && html.includes('<option value="telegram" selected>Telegram</option>'), "chat ID and service kept");
 typeIn("webhook.chatId", "-100800", "focusout");
 await settle();
@@ -613,12 +744,12 @@ for (const [preset, option] of [["", '<option value="" selected></option>'], ["t
     hook.preset = preset;
     hook.format = preset ? "xml" : "";
     await reload();
-    html = delivery.render(ctx);
+    html = hooksHTML();
     assert.ok(html.includes(option), `preset ${preset}`);
     assert.ok(!/<option value="(slack|discord|telegram|lark|custom)" selected/.test(html), `preset ${preset}`);
     hook.preset = "custom";
     await reload();
-    assert.ok(delivery.render(ctx).includes(hook.format ? '<option value="xml" selected>xml</option>' : '<option value="" selected></option>'), `format ${hook.format}`);
+    assert.ok(hooksHTML().includes(hook.format ? '<option value="xml" selected>xml</option>' : '<option value="" selected></option>'), `format ${hook.format}`);
 }
 hook.preset = "slack";
 hook.format = "json";
@@ -627,18 +758,18 @@ hook.format = "json";
 const variableNote = "The address uses a variable. It must be set where the agent runs.";
 hook.variable = true;
 await reload();
-html = delivery.render(ctx);
+html = hooksHTML();
 assert.ok(html.includes(variableNote));
 assert.match(tag(html, "h-url"), /aria-describedby="h-url-var"/);
 assert.match(html, /id="h-url-var"[^>]*>The address uses a variable/);
 hook.variable = false;
 await reload();
-assert.ok(!delivery.render(ctx).includes(variableNote));
+assert.ok(!hooksHTML().includes(variableNote));
 
 // Events: one switch each; a switch whose event is off is disabled and says so, tied to it.
 hook.off.add("plan_ready");
 await reload();
-html = delivery.render(ctx);
+html = hooksHTML();
 assert.ok(dis(tag(html, "h-ev-plan_ready")));
 assert.match(tag(html, "h-ev-plan_ready"), /aria-describedby="h-off-plan_ready"/);
 assert.match(html, /id="h-off-plan_ready"[^>]*>This event is off\.</);
@@ -649,9 +780,9 @@ calls.length = 0;
 toggled("webhook.event.question", false);
 await settle();
 assert.deepEqual(saves(), [[["webhook.event.question", false]]]);
-assert.ok(!/id="h-ev-question"[^>]* checked/.test(delivery.render(ctx)));
+assert.ok(!/id="h-ev-question"[^>]* checked/.test(hooksHTML()));
 // Agent error is for Qoder, Agent stopped for Cursor CLI on the shared file.
-const rowsFor = (observers: any[]) => drawn(deliveryHTML(deliveryView(""), page("", true, observers))).filter(k => k.startsWith("webhook.event."));
+const rowsFor = (observers: any[]) => drawn(deliveryHTML(deliveryView(""), {...page("", true, observers), section: "channels"})).filter(k => k.startsWith("webhook.event."));
 assert.deepEqual(rowsFor([]), hookKeys().filter(k => k.startsWith("webhook.event.")));
 assert.deepEqual(rowsFor([seen("qoder")]).slice(8), ["webhook.event.agent_error"]);
 assert.deepEqual(rowsFor([seen("cursor")]).slice(8), ["webhook.event.agent_stopping"]);
@@ -660,33 +791,41 @@ assert.deepEqual(rowsFor([seen("qoder"), seen("cursor")]).slice(8), ["webhook.ev
 
 // The fold: closed at first, and once opened it stays open across redraws, tabs and views.
 delivery.rendered(root);
-assert.doesNotMatch(delivery.render(ctx), /<details class="events" open>/);
+assert.doesNotMatch(hooksHTML(), /<details class="events" open>/);
 foldBox.open = true;
 foldBox.ontoggle();
 await redraw();
-assert.match(delivery.render(ctx), /<details class="events" open>/);
+assert.match(hooksHTML(), /<details class="events" open>/);
 tab("claude");
 await settle();
 tab("");
 await settle();
-assert.match(delivery.render(ctx), /<details class="events" open>/);
+assert.match(hooksHTML(), /<details class="events" open>/);
 foldBox.open = false;
 foldBox.ontoggle();
-assert.doesNotMatch(delivery.render(ctx), /<details class="events" open>/);
+assert.doesNotMatch(hooksHTML(), /<details class="events" open>/);
 
 // A conflict drops what was typed: neither shown afterwards nor saved over the new file.
+// Telegram is stored, so the Chat ID row is drawn before and after the reload and the typed ID could show.
+Object.assign(hook, {preset: "telegram", chat: ""});
+await reload();
 typeIn("webhook.url", `${addr}-3`);
 typeIn("webhook.chatId", "-100999");
+assert.match(hooksHTML(), /id="h-chat"[^>]* value="-100999"/, "typed chat ID drawn before the conflict");
 rev++; // an edit outside the app
 calls.length = 0;
 delivery.change(ctx, control("field", "replaceBanner", {checked: true}), "change");
 await settle();
 assert.equal(shownAddress(), "");
-assert.doesNotMatch(delivery.render(ctx), /value="-100999"/);
+html = hooksHTML();
+assert.match(html, /id="h-chat"/, "the row is still drawn, so the next check can fail");
+assert.doesNotMatch(html, /value="-100999"/);
 typeIn("webhook.url", `${addr}-3`, "focusout");
 typeIn("webhook.chatId", "-100999", "focusout");
 await settle();
 assert.deepEqual(calls.map(c => c[0]), ["SaveDelivery", "LoadDelivery"]);
+Object.assign(hook, {preset: "slack", chat: ""});
+await reload();
 
 // Nothing the address held went to storage.
 assert.ok(!JSON.stringify(remembered).includes("secret") && !JSON.stringify(remembered).includes("hooks.example"));
@@ -694,14 +833,17 @@ assert.ok(!JSON.stringify(remembered).includes("secret") && !JSON.stringify(reme
 // Use default on an agent tab removes its override, and focus goes to the field.
 tab("claude");
 await settle();
+showSection("filters");
 html = delivery.render(ctx);
-assert.match(html, /value="claude" checked/);
+assert.match(html, /value="claude" selected/);
+assert.match(html, /Use default/); // teamMode's, on Filters: the check after the click can fail
 assert.equal(store.get("delivery-agent"), "claude");
 calls.length = 0;
 delivery.click(ctx, button("inherit", "teamMode"));
 assert.equal(ctx.focus, '[data-key="teamMode"] [data-act="field"]');
 await settle();
 assert.deepEqual(sent("SaveDelivery"), [["SaveDelivery", "claude", `r${rev - 1}`, [{Key: "teamMode", Inherit: true}]]]);
+showSection("filters");
 assert.doesNotMatch(delivery.render(ctx), /Use default/);
 // Edited and put back as it was: leaving it saves nothing, and Use default then shows the value All gives.
 overridden.claude.add("questionCooldownAfterTask");
@@ -722,6 +864,7 @@ assert.deepEqual(sent("SaveDelivery").map(c => c[3]), [[{Key: "questionCooldownA
 assert.equal(shown("questionCooldownAfterTask"), "12");
 
 // A save refused because the file changed reloads it and says the change was dropped; nothing is retried.
+showSection("filters"); // before the conflict: the switch would clear its notice
 rev++; // an edit outside the app
 calls.length = 0;
 number("questionCooldownAfterTask", "4", "input"); // being typed: dropped with the rest, never saved over the new file
@@ -801,6 +944,7 @@ for (const [agent, observers, want] of [["", [], true], ["claude", [], true], ["
     assert.match(html, /An older engine may ignore some of these\.<\/p>$/); // the footnote stays last
 }
 // A click sends nothing: the path is the app's to find. A refusal is shown as a notice.
+showSection("channels"); // before the click: the switch would clear its notice
 calls.length = 0;
 delivery.click(ctx, button("open-file"));
 await settle();
@@ -813,4 +957,108 @@ openRefused = "";
 delivery.click(ctx, button("reload")); // the next action clears the notice
 await settle();
 assert.doesNotMatch(delivery.render(ctx), /There is no settings file yet/);
+
+// Routing: the scope menu, the section switch, the two links and the fallback.
+calls.length = 0;
+tab("");
+await settle();
+assert.deepEqual(sent("LoadDelivery"), [["LoadDelivery", ""]]); // an agent change reads once, as before
+// A section switch reads and saves nothing, and draws the other section.
+showSection("filters");
+html = delivery.render(ctx);
+assert.ok(html.includes("<h2>Mute rules</h2>") && !html.includes("<h2>Webhooks</h2>"));
+calls.length = 0;
+showSection("channels");
+await settle();
+assert.deepEqual(calls, []);
+html = delivery.render(ctx);
+assert.ok(html.includes("<h2>Webhooks</h2>") && !html.includes("Mute rules"));
+// The add row's text and a chosen Telegram survive a switch; an agent change drops Telegram and keeps the text.
+showSection("filters");
+delivery.change(ctx, draft("d-folder", "keep-me"), "input");
+showSection("channels");
+delivery.change(ctx, hookEl("webhook.preset", {value: "telegram"}), "change");
+assert.match(hooksHTML(), /<option value="telegram" selected>/);
+showSection("filters");
+assert.match(delivery.render(ctx), /data-act="d-folder" value="keep-me"/);
+assert.match(hooksHTML(), /<option value="telegram" selected>/);
+tab("claude");
+await settle();
+tab("");
+await settle();
+assert.doesNotMatch(hooksHTML(), /<option value="telegram" selected>/);
+assert.match(html = hooksHTML(), /<option value="slack" selected>/);
+showSection("filters");
+assert.match(delivery.render(ctx), /data-act="d-folder" value="keep-me"/);
+delivery.change(ctx, draft("d-folder", ""), "input");
+// A number refused on one section is not left behind by a switch: the stored value shows, with no Not saved.
+showSection("timing");
+number("delaySeconds", "99", "input");
+number("delaySeconds", "99", "focusout");
+await settle();
+assert.match(delivery.render(ctx), /Not saved\. Use a whole number from 0 to 25\./);
+showSection("filters");
+showSection("timing");
+html = delivery.render(ctx);
+assert.match(html, new RegExp(`id="d-delaySeconds"[^>]* value="${stored.delaySeconds ?? 0}"`));
+assert.doesNotMatch(html, /Not saved/);
+// Nothing to switch before the agents are known, on an observer that is not managed, or when the read failed.
+const installs = ctx.installs;
+ctx.installs = null;
+html = delivery.render(ctx);
+assert.ok(!html.includes('data-act="scope"') && !html.includes('name="delivery-section"'));
+ctx.installs = installs;
+html = delivery.render(ctx);
+assert.ok(html.includes('data-act="scope"') && html.includes('name="delivery-section"'));
+const observers = ctx.observers;
+ctx.observers = observers.map((o: any) => o.Agent === "pi" ? {Agent: "pi", State: "unmanaged", Reason: "Pi is not set up here."} : o);
+tab("pi");
+await settle();
+html = delivery.render(ctx);
+assert.ok(html.includes("Pi is not set up here.") && html.includes('data-act="scope"') && !html.includes('name="delivery-section"'));
+ctx.observers = observers;
+loadFails = true;
+tab("qoder");
+await settle();
+html = delivery.render(ctx);
+assert.ok(html.includes("The settings file could not be read.") && html.includes('data-act="scope"') && !html.includes('name="delivery-section"'));
+loadFails = false;
+delivery.click(ctx, button("reload"));
+await settle();
+assert.ok(delivery.render(ctx).includes('name="delivery-section"'));
+// The in-page links choose the agent, read it once, remember it, and send focus back to the menu.
+tab("");
+await settle();
+showSection("filters");
+assert.ok(delivery.render(ctx).includes('data-act="show-claude"'));
+calls.length = 0;
+remembered.length = 0;
+ctx.focus = "";
+delivery.click(ctx, button("show-claude"));
+await settle();
+assert.deepEqual(sent("LoadDelivery"), [["LoadDelivery", "claude"]]);
+assert.deepEqual(remembered.filter(r => r[0] === "delivery-agent"), [["delivery-agent", "claude"]]);
+assert.equal(ctx.focus, '[data-act="scope"]');
+assert.match(delivery.render(ctx), /<option value="claude" selected>/);
+showSection("filters");
+assert.ok(delivery.render(ctx).includes('data-act="show-all"'));
+calls.length = 0;
+remembered.length = 0;
+ctx.focus = "";
+delivery.click(ctx, button("show-all"));
+await settle();
+assert.deepEqual(sent("LoadDelivery"), [["LoadDelivery", ""]]);
+assert.deepEqual(remembered.filter(r => r[0] === "delivery-agent"), [["delivery-agent", ""]]);
+assert.equal(ctx.focus, '[data-act="scope"]');
+assert.match(delivery.render(ctx), /<option value="" selected>/);
+// The section asked for is kept across agents: Pi has no Timing, so Filters shows there, and All shows Timing again.
+showSection("timing");
+tab("pi");
+await settle();
+html = delivery.render(ctx);
+assert.match(html, /name="delivery-section" value="filters" checked/);
+assert.doesNotMatch(html, /name="delivery-section" value="timing"/);
+tab("");
+await settle();
+assert.match(delivery.render(ctx), /name="delivery-section" value="timing" checked/);
 console.log("delivery ok");
