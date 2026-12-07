@@ -318,7 +318,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           version="$(plutil -extract version raw -o - ../.claude-plugin/plugin.json)"
-          if gh release view "v$version" > /dev/null 2>&1; then
+          # release list also shows drafts; a listing error fails the step (bash -e) instead of creating.
+          tags="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 100 --json tagName --jq '.[].tagName')"
+          if grep -qxF "v$version" <<< "$tags"; then
             echo "::notice::Release v$version already exists; the engine is unchanged, no engine release drafted"
             exit 0
           fi
