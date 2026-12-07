@@ -156,7 +156,7 @@ input[type="text"], input[type="password"] { flex: 1; min-width: 0; min-height: 
 h2 { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-subtle); margin: 24px 0 6px; padding: 0 17px; } /* 17px: group border + row padding */
 /* Related rows share one bordered group. */
 .group { border: 1px solid var(--line); border-radius: var(--r-l); overflow: hidden; }
-.group > * + .agent, .group > .frow + .frow, .group > .agent + .frow { border-top: 1px solid var(--line); }
+.group > .frow + .frow { border-top: 1px solid var(--line); }
 .frow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 16px; min-height: 56px; }
 .frow > span:not(.num, .select) { display: grid; flex: 1 1 160px; min-width: 0; } /* the control wraps below when narrow */
 .frow > .select { min-width: 140px; }
@@ -181,9 +181,6 @@ h2 + .sub { margin: 0 0 8px; }
 .banner { display: grid; gap: 4px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-l); overflow-wrap: anywhere; }
 .banner.warn { background: var(--warn-surface); border-color: transparent; }
 .banner.warn .subtle { color: var(--text); }
-.agent { display: grid; grid-template-columns: 140px 1fr 90px; gap: 16px; align-items: center; padding: 14px 16px; }
-.state { display: flex; gap: 6px; align-items: center; justify-self: end; font-weight: 600; font-size: 13px; }
-.ok { color: var(--ok-text); } .limited { color: var(--warn-text); }
 .start { display: flex; align-items: center; gap: 8px; }
 .start .select { min-width: 140px; }
 .session { display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 14px 16px; }
@@ -228,8 +225,6 @@ body.first nav { display: none; }
   .cols { display: none; }
   .row { grid-template-columns: 20px 1fr 32px 32px 48px; }
   .row .select { grid-column: 2 / -1; grid-row: 2; margin-top: 8px; }
-  .agent { grid-template-columns: 1fr auto; }
-  .agent > span:nth-child(2) { grid-column: 1 / -1; grid-row: 2; }
   .session .seg { grid-column: 1 / -1; }
   .defs > div { grid-template-columns: 1fr; }
 }

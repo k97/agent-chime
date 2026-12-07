@@ -43,7 +43,7 @@ const setup = await import("../src/setup.ts");
 
 const store = new Map<string, string>();
 const seen = (Agent: string, State = "managed") => ({Agent, State, Reason: State === "managed" ? "" : "off at setup", SharedFile: false});
-const ctx: any = {installs: [{Agent: "claude", State: "ready"}], observers: [seen("opencode"), seen("cursor")], observersError: "", path: "",
+const ctx: any = {installs: [{Agent: "claude", State: "ready"}], observers: [seen("opencode"), seen("cursor")], path: "",
     render() {}, check() {}, remember: (k: string, v?: string) => (v !== undefined && store.set(k, v), store.get(k) ?? null)};
 const settle = () => new Promise(done => setTimeout(done, 5));
 const input = (act: string, checked: boolean, status = "") => ({dataset: {act}, checked, name: "", closest: () => status ? {dataset: {key: status}} : null}) as any;
@@ -151,20 +151,12 @@ await settle();
 html = sounds.render(ctx);
 assert.match(html, /value="" checked/);
 assert.doesNotMatch(html, /value="opencode"/);
-// Preferences: a row per observer, a discovery failure as one line, and the Ollama note.
-ctx.observers = [seen("opencode"), seen("cursor", "no-consent")];
-ctx.observersError = "";
-html = setup.render(ctx);
-assert.match(html, /<strong>OpenCode<\/strong>(?:(?!class="agent").)*>Ready<\/span>/s);
-assert.match(html, /<strong>Cursor CLI<\/strong>(?:(?!class="agent").)*off at setup(?:(?!class="agent").)*>Limited<\/span>/s);
-assert.ok(html.includes("Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified."));
-ctx.observers = [];
-ctx.observersError = "could not be <read>";
-assert.match(setup.render(ctx), /<p class="frow subtle">could not be &lt;read&gt;<\/p>/);
+// Preferences keeps the Ollama note.
+assert.ok(setup.render(ctx).includes("Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified."));
 // Observers alone are not a ready engine: Sounds still needs Claude Code or Codex to play, so warn and name them.
 const engineLine = (installs: object[], observers: object[]) => setup.engine(installs as any, observers as any);
 for (const installs of [[], [{Agent: "claude", State: "absent"}, {Agent: "codex", State: "absent"}]]) {
-    Object.assign(ctx, {installs, observers: [seen("opencode")], observersError: ""});
+    Object.assign(ctx, {installs, observers: [seen("opencode")]});
     assert.match(setup.render(ctx), /<div class="banner warn" id="engine-banner"[^>]*><strong class="status"><svg(?:(?!<\/strong>).)*<\/svg>Engine: OpenCode only<\/strong>/s);
     const line = engineLine(installs, [seen("opencode"), seen("cursor", "no-consent")]);
     assert.equal(line.ok, false);
@@ -185,6 +177,7 @@ for (const state of ["managed", "no-consent"]) {
     assert.match(html, /<div class="master">/, state);
     assert.doesNotMatch(html, /No engine found/, state);
     assert.match(html, /Play and Send test need the Claude Code or Codex engine/, state);
+    assert.match(html, /Set up Claude Code or Codex in Preferences > Agents\./, state);
 }
 // A native Codex plugin installed without its engine, with OpenCode and no Claude Code engine.
 Object.assign(ctx, {installs: [{Agent: "claude", State: "absent"}, {Agent: "codex", State: "not-downloaded"}], observers: [seen("opencode")]});
@@ -192,9 +185,6 @@ Object.assign(ctx, {installs: [{Agent: "claude", State: "absent"}, {Agent: "code
     const line = setup.engine(ctx.installs, ctx.observers);
     assert.equal(line.ok, false);
     assert.match(line.html, /Engine: 1 ready, 1 limited$/);
-    html = setup.render(ctx);
-    assert.match(html, /<strong>Codex<\/strong>(?:(?!class="agent").)*>A Codex plugin is installed without its engine, so it may not notify you\.<(?:(?!class="agent").)*>Limited<\/span>/s);
-    assert.doesNotMatch(html, /<strong>Codex<\/strong>(?:(?!class="agent").)*Not installed/s);
     pick("");
     await settle();
     html = sounds.render(ctx);
@@ -249,10 +239,7 @@ assert.match(html, /Qoder plays only the five built-in sounds, so a sound pack c
 ctx.observers = [{...seen("pi"), SharedFile: true}];
 assert.match(sounds.render(ctx), /Pi follows these settings unless its own tab overrides them\./);
 
-ctx.observers = [seen("pi"), seen("qoder")];
-html = setup.render(ctx);
-for (const name of ["Pi", "Qoder"]) assert.match(html, new RegExp(`<strong>${name}</strong>(?:(?!class="agent").)*Uses the sounds, volume and titles on its Sounds tab\\.`, "s"), "Preferences names Pi and Qoder");
-assert.doesNotMatch(html, /default sound/, 'Preferences does not say "default sound" for them');
+assert.doesNotMatch(setup.render(ctx), /default sound|class="agent"/, "Preferences lists no engines");
 // Gemini CLI: a switches tab like Cursor's, read and saved as LoadCues("gemini"); never Load or SoundList.
 views.gemini = view("gemini", "g1");
 Object.assign(ctx, {installs: [{Agent: "claude", State: "ready"}], observers: [seen("gemini")], path: ""});
@@ -277,10 +264,7 @@ assert.ok(!sent("Load").length && !sent("SoundList").length);
 pick("");
 await settle();
 assert.match(sounds.render(ctx), /Gemini CLI follows these switches unless its own tab overrides them\. It ignores sound files, volume and titles\./);
-html = setup.render(ctx);
-assert.match(html, /<strong>Gemini CLI<\/strong>(?:(?!class="agent").)*Plays only your system's default sound\.(?:(?!class="agent").)*>Ready<\/span>/s);
 ctx.observers = [seen("gemini", "no-consent")];
 pick("gemini");
 assert.match(sounds.render(ctx), /data-url="https:\/\/github\.com\/k97\/agent-chime\/blob\/HEAD\/docs\/gemini-notifications\.md">Gemini CLI setup guide</, "an unmanaged tab links its guide");
-assert.match(setup.render(ctx), /<strong>Gemini CLI<\/strong>(?:(?!class="agent").)*off at setup(?:(?!class="agent").)*>Limited<\/span>/s);
 console.log("cue tabs ok");

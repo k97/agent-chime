@@ -8,19 +8,11 @@ import type {Ctx} from "./main";
 import * as picker from "./picker";
 
 const names: Record<string, string> = {claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", gemini: "Gemini CLI", pi: "Pi", qoder: "Qoder"};
-const states: Record<string, [build: string, text: string, label: string, ok: boolean]> = {
-    [State.Ready]: ["Agent Chime build", "Play and Send test work.", "Ready", true],
-    [State.NoHelper]: ["Agent Chime build", "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.", "Limited", false],
-    [State.Original]: ["Older engine", "This engine predates Send test. Sounds can be edited and played. Send test needs the Agent Chime build.", "Limited", false],
-    [State.Absent]: ["Not installed", "Sounds can be edited. Play and Send test need the engine.", "Not found", false],
-    [State.NotDownloaded]: ["Codex plugin", "A Codex plugin is installed without its engine, so it may not notify you.", "Limited", false],
-};
 const mac = navigator.userAgent.includes("Mac");
 let failure = "", copied = false, copyReset = 0;
 let busy = ""; // the action that is collecting diagnostics
 
-/** Whether Preferences shows the install as Ready. */
-const ready = (i: Install) => (states[i.State] ?? states[State.Absent])[3];
+const ready = (i: Install) => i.State === State.Ready;
 
 const managed = (o: Observer) => o.State === ObserverState.ObserverManaged;
 
@@ -40,21 +32,6 @@ export function engine(installs: Install[] | null, observers: Observer[] | null)
     return {html: `${icon("danger-triangle-linear")}Engine: ${good ? `${good} ready, ${present - good} limited` : "limited"}`, ok: false};
 }
 
-const row = (agent: string, about: string, label: string, ok: boolean) =>
-    `<div class="agent"><strong>${names[agent] ?? agent}</strong><span>${about}</span>
-      <span class="state ${ok ? "ok" : "limited"}">${icon(ok ? "check-circle-bold" : "danger-triangle-linear")}${label}</span></div>`;
-
-function agent(i: Install) {
-    const [build, text, label, ok] = states[i.State] ?? states[State.Absent];
-    return row(i.Agent, `${build}<br><span class="subtle">${text}</span>`, label, ok);
-}
-
-function observer(o: Observer) {
-    const ok = managed(o);
-    const about = o.Agent === "pi" || o.Agent === "qoder" ? "Uses the sounds, volume and titles on its Sounds tab." : "Plays only your system's default sound.";
-    return row(o.Agent, `<span class="subtle">${ok ? about : esc(o.Reason)}</span>`, ok ? "Ready" : "Limited", ok);
-}
-
 // aria-disabled, not disabled: a disabled button would drop keyboard focus while it works.
 const setting = (title: string, text: string, act: string, button: string, off = false) =>
     `<div class="frow"><span><span class="name">${title}</span>${text ? `<span class="small subtle">${text}</span>` : ""}</span>
@@ -69,8 +46,6 @@ export function render(ctx: Ctx): string {
       <div class="banner ${ok ? "" : "warn"}" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong>
         ${ctx.path ? `<span class="small subtle">Settings file: <span translate="no">${esc(ctx.path)}</span></span>` : ""}</div>
       ${picker.render(ctx, {first: false})}
-      <div class="group" aria-busy="${ctx.checking}">${ctx.installs ? ctx.installs.map(agent).join("") : `<p class="frow subtle" role="status">Looking for installed engines…</p>`}
-        ${(ctx.observers ?? []).map(observer).join("")}${ctx.observersError ? `<p class="frow subtle">${esc(ctx.observersError)}</p>` : ""}</div>
       <p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>
       <h2>System</h2>
       <div class="group">${setting("System notification settings", mac ? "Focus settings apply automatically." : "", "os", `${icon("square-top-down-linear")}Open`)}

@@ -22,7 +22,7 @@ const {icon} = await import("../src/icons.ts");
 
 // Preferences shows the picker's Agents group first, then the engines; the old Codex-only row is gone.
 let rendered = 0;
-const ctx = {installs: [{Agent: "claude", State: "absent"}, {Agent: "codex", State: "absent"}], observers: [], observersError: "", checking: false, path: "", render: () => rendered++, check() {}, remember: () => null};
+const ctx = {installs: [{Agent: "claude", State: "absent"}, {Agent: "codex", State: "absent"}], observers: [], checking: false, path: "", render: () => rendered++, check() {}, remember: () => null};
 const page = render(ctx as any);
 assert.equal(page.match(/<h2>Agents<\/h2>/g)!.length, 1, "one Agents heading; the engine rows have none");
 assert.ok(page.includes('aria-label="Agents"') && !page.includes("Engines</h2>"));

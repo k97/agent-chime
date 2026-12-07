@@ -248,8 +248,8 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
 function limitText(installs: Install[], canPlay: boolean, canTest: boolean, observers: boolean): string {
     // An observer agent (Cursor, Gemini CLI, OpenCode) is set up, but cannot play these sounds.
     if (!canPlay && installs.some(i => i.State === State.NotDownloaded)) return "Play and Send test need the engine, and the Codex plugin is installed without it. You can still edit sounds.";
-    if (!canPlay && observers) return "Play and Send test need the Claude Code or Codex engine, which isn't installed. You can still edit sounds (see Preferences).";
-    if (!canPlay) return "No engine found. You can edit sounds; Play and Send test need an engine (see Preferences).";
+    if (!canPlay && observers) return "Play and Send test need the Claude Code or Codex engine, which isn't installed. You can still edit sounds. Set up Claude Code or Codex in Preferences > Agents.";
+    if (!canPlay) return "No engine found. You can still edit sounds. Set up an agent in Preferences > Agents to play sounds and send tests.";
     if (canTest) return "";
     if (installs.some(i => i.State === State.NoHelper)) return "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.";
     if (agent) return `${agents[agent]} runs an older engine that predates Send test. You can edit and play sounds. Send test needs the Agent Chime build.`;

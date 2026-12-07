@@ -107,7 +107,7 @@ const store = new Map<string, string>();
 const remembered: unknown[][] = []; // everything that was ever sent to localStorage
 const seen = (Agent: string, SharedFile = true) => ({Agent, State: "managed", Reason: "", SharedFile});
 const ctx: any = {installs: [{Agent: "claude", State: "ready"}, {Agent: "codex", State: "absent"}],
-    observers: [seen("cursor"), seen("pi"), seen("qoder"), seen("opencode")], observersError: "", path: "",
+    observers: [seen("cursor"), seen("pi"), seen("qoder"), seen("opencode")], path: "",
     render() {}, check() {}, remember: (k: string, v?: string) => (remembered.push([k, v]), v !== undefined && store.set(k, v), store.get(k) ?? null)};
 const settle = () => new Promise(done => setTimeout(done, 5));
 const sent = (name: string) => calls.filter(c => c[0] === name);
