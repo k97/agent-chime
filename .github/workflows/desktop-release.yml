@@ -324,5 +324,5 @@ jobs:
             echo "::notice::Release v$version already exists; the engine is unchanged, no engine release drafted"
             exit 0
           fi
-          gh release create "v$version" --draft --latest=false --verify-tag --title "Engine v$version" \
+          gh release create "v$version" --draft --prerelease --latest=false --verify-tag --title "Engine v$version" \
             --notes "Engine files for the Claude Code plugin. Not an app release." "$RUNNER_TEMP"/engine/*
