@@ -18,7 +18,7 @@ Stop for the owner's yes at each **[owner]** step. Everything else you may do.
 3. **Check the artifact** (`gh run download <run> -n agent-chime-darwin-universal`, also `-n agent-chime-engine` when the engine changed). Do not launch it on your own profile.
    - `codesign --verify --strict --deep --verbose=2 <app>` passes; `spctl -a -vv <app>` says `Notarized Developer ID`; `xcrun stapler validate` on the disk image.
    - The bundle holds the engine, helper, hook wrappers, sounds and `Contents/Resources/uninstall.sh` (mode 755); `agent-chime-uninstall.sh` beside it is identical to `desktop/build/darwin/uninstall.sh`.
-   - The run log shows `main.gaSecret=***`. Release builds use `-trimpath`, so the binary cannot prove it.
+   - The run log shows `main.gaSecret=***`, which proves only that the flag was passed (`-trimpath` leaves the binary no proof). `TestLdflagsXNamesExist` proves the name exists.
    - Engine artifact, if any: `shasum -a 256 -c checksums.txt` is all OK.
 4. Delete the branch: `git push origin --delete chime-dryrun/<name>`.
 5. **[owner]** Push main, then `git tag chime-v<version>` on the bump commit and push the tag. The workflow refuses a tag that differs from `version.go`.
