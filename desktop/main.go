@@ -66,7 +66,7 @@ func main() {
 	}
 	bound.updates = updates
 	bound.usage = newUsage(release, gaSecret, os.Getenv)
-	// Sends nothing until the first-run notice is answered; then once per start while on.
+	// Once per start while counting is on (on by default; Preferences > Privacy turns it off).
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go bound.usage.launch() })
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
