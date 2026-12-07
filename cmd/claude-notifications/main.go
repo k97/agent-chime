@@ -261,6 +261,8 @@ func printUsage() {
 	fmt.Println("  setup-codex             Register Codex CLI hooks (macOS, Linux, Windows)")
 	fmt.Println("                          [--print] [--dry-run] [--codex-home <dir>] [--plugin-root <dir>]")
 	fmt.Println("                          [--agent-notify|--skip-agent-notify] [--navigation none]")
+	fmt.Println("                          --remove [--codex-home <dir>] [--control-root <dir>]")
+	fmt.Println("                          (--remove unregisters the hooks and keeps other tools' hooks)")
 	fmt.Println("                          [--allow-unknown-caller true|false --allow-caller-asserted true|false]")
 	fmt.Println("  setup-qoder             Install/update/remove/inspect/recover Qoder native plugin and channel consent")
 	fmt.Println("  setup-gemini            Install/update/remove/inspect/recover Gemini user hooks and channel consent")
