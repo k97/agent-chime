@@ -4,6 +4,7 @@ import {ObserverState, State, type Install, type Observer} from "../bindings/git
 import {icon} from "./icons";
 import {box, esc} from "./sounds";
 import {repo, version} from "./about";
+import {usageRow} from "./usagerows";
 import type {Ctx} from "./main";
 import * as picker from "./picker";
 
@@ -50,6 +51,8 @@ export function render(ctx: Ctx): string {
       <h2>System</h2>
       <div class="group">${setting("System notification settings", mac ? "Focus settings apply automatically." : "", "os", `${icon("square-top-down-linear")}Open`)}
         ${setting("Settings file", "Templates, webhook headers, terminal and other settings without a control here.", "file", `${icon("square-top-down-linear")}Open`)}</div>
+      <h2>Privacy</h2>
+      <div class="group">${usageRow(ctx.usage)}</div>
       <h2>Support</h2>
       <div class="group">
         ${setting("Copy diagnostics", "System, engine and settings details, with recent engine errors", "copy", copyLabel, !!busy)}
@@ -106,4 +109,19 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
     }
 }
 
-export const change = picker.change;
+/** The Preferences switch and the first-run notice; either answer closes the notice. */
+export async function setUsage(ctx: Ctx, on: boolean) {
+    failure = "";
+    try {
+        await App.SetUsage(on);
+    } catch (e) {
+        failure = esc(e instanceof Error ? e.message : String(e));
+    }
+    ctx.usage = await App.Usage();
+    ctx.render();
+}
+
+export function change(ctx: Ctx, t: HTMLInputElement, type: string) {
+    if (t.dataset.act === "usage") return type === "change" ? void setUsage(ctx, t.checked) : undefined;
+    picker.change(ctx, t, type);
+}

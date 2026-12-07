@@ -9,11 +9,13 @@ import * as delivery from "./delivery";
 import * as setup from "./setup";
 import * as picker from "./picker";
 import * as about from "./about";
+import {withUsageNotice, type UsageState} from "./usagerows";
 
 // Shared with the views, which never import this module (only its type).
 export interface Ctx {
     installs: Install[] | null; // null until the first check returns
     checking: boolean;
+    usage: UsageState | null; // null until read
     observers: Observer[] | null; // agents that only report events; null like installs
     observersError: string;
     path: string;
@@ -34,6 +36,7 @@ const nav = document.querySelector("nav")!, main = document.querySelector("main"
 const ctx: Ctx = {
     installs: null,
     checking: false,
+    usage: null,
     observers: null,
     observersError: "",
     path: "",
@@ -132,7 +135,7 @@ function render() {
     ctx.focus = undefined;
     replacing = true; // Chromium fires focusout on the removed field; that is not the user leaving it
     try {
-        main.innerHTML = ctx.first ? picker.render(ctx, {first: true}) : views[current].render(ctx);
+        main.innerHTML = ctx.first ? picker.render(ctx, {first: true}) : withUsageNotice(ctx.usage, views[current].render(ctx));
     } finally {
         replacing = false;
     }
@@ -189,6 +192,7 @@ nav.addEventListener("click", e => {
 });
 main.addEventListener("click", e => {
     const b = (e.target as Element).closest("button");
+    if (b?.closest(".usage-notice")) return void setup.setUsage(ctx, b.dataset.act === "usage-on");
     if (b && !b.disabled) (ctx.first ? picker : views[current]).click(ctx, b);
 });
 // Pressing a switch marked data-hold-focus leaves the field being typed in, so that field's text goes with the switch
@@ -214,6 +218,7 @@ setInterval(() => document.hidden || reloadSessions(), 5000);
 
 render();
 reloadSessions();
+void App.Usage().then(u => { ctx.usage = u; render(); });
 // The launch screen stays only while the first check runs, however it ends: no minimum time, no fade.
 check().finally(() => document.getElementById("launch")?.remove()); // the window is drawn first: probing the engines can take seconds
 

@@ -181,6 +181,8 @@ h2 + .sub { margin: 0 0 8px; }
 .banner { display: grid; gap: 4px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-l); overflow-wrap: anywhere; }
 .banner.warn { background: var(--warn-surface); border-color: transparent; }
 .banner.warn .subtle { color: var(--text); }
+.usage-notice { gap: 12px; margin-bottom: 20px; }
+.usage-notice .actions { display: flex; gap: 8px; justify-content: flex-end; }
 .start { display: flex; align-items: center; gap: 8px; }
 .start .select { min-width: 140px; }
 .session { display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 14px 16px; }

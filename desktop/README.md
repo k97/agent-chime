@@ -105,6 +105,26 @@ engines, so the other agents keep working after Claude Code deletes the plugin
 folder. The other two leave the original's plugin, if any, as it is. Your
 notification settings are kept.
 
+## Privacy
+
+Published releases count how many people use Agent Chime. Each time the app starts, it
+sends one `app_launch` event to Google Analytics with the app version, the operating
+system (macOS, Windows or Linux) and a random ID made by the app. It never sends file
+paths, folder or project names, titles, agent output, usernames or e-mail addresses, and
+it asks Google not to use the data for ads (`ad_user_data` and `ad_personalization`
+denied). Google receives your IP address with the request, as with any web request;
+Google says Analytics does not log or store IP addresses of EU, UK or Swiss users.
+
+- Counting is on by default. On first start a notice says so, with **Turn off** right
+  there; nothing is sent until you answer it.
+- Turn it off any time in **Preferences > Privacy > Send usage counts**. Off stops sending
+  and deletes the random ID. The choice and the ID are kept in `agent-chime/usage.json` in
+  your user config folder (`~/Library/Application Support` on macOS, `%AppData%` on Windows).
+- Development builds, test runs, CI and throwaway profiles send nothing: only a release
+  build that has the analytics secret (`GA_API_SECRET`, see below) sends, and only when
+  its home folder is not a temporary one and `CI` and `AGENT_CHIME_CLAUDE_ROOT` are unset.
+  The code is in `usage.go`.
+
 ## License
 
 GPL-3.0-or-later; see [`LICENSE`](../LICENSE).
@@ -126,6 +146,9 @@ Set up once:
 3. Add these repository secrets: `UPDATER_PRIVATE_KEY` (the contents of `updater.key`),
    `MACOS_CERTIFICATE_P12` (base64), `MACOS_CERTIFICATE_PASSWORD`, `MACOS_SIGN_IDENTITY`
    (a Developer ID Application identity), `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_PASSWORD`.
+   Optionally `GA_API_SECRET`: a Measurement Protocol API secret of the Google Analytics web
+   stream for usage counts (see Privacy). Without it releases send nothing. It ends up in
+   the shipped app, where anyone can read it; rotate it if the counts fill with junk.
 
 To ship: set the version in `version.go`, `build/config.yml`, `build/darwin/Info.plist`
 and `frontend/src/about.ts` (a test keeps them equal), then push a `chime-v<version>`

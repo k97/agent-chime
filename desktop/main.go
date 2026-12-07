@@ -65,6 +65,9 @@ func main() {
 		log.Printf("updates are off: %v", err)
 	}
 	bound.updates = updates
+	bound.usage = newUsage(release, gaSecret, os.Getenv)
+	// Sends nothing until the first-run notice is answered; then once per start while on.
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go bound.usage.launch() })
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            "Agent Chime",

@@ -32,6 +32,7 @@ type App struct {
 	mu          sync.Mutex
 	installs    []engine.Install    // nil until the first Installs call returns
 	updates     bool                // set before the app runs: this build can update itself
+	usage       *usageCounter       // set before the app runs, see usage.go
 	sessions    *sessionquiet.Store // nil means the user's own, see store
 	controlRoot string              // "" means installruntime.ControlRoot()
 	run         engine.Runner       // nil means engine.ExecRunner; tests never run an engine
