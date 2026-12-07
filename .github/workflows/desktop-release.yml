@@ -76,6 +76,8 @@ jobs:
           # environment into the release ldflags. Unset: the build sends nothing.
           GA_API_SECRET: ${{ secrets.GA_API_SECRET }}
         run: |
+          # The secret goes into -ldflags unescaped (build/darwin/Taskfile.yml): refuse anything a shell or the linker would change.
+          case "$GA_API_SECRET" in *[!A-Za-z0-9_-]*) echo "::error::GA_API_SECRET may only hold letters, digits, - and _"; exit 1;; esac
           actool="$(/usr/bin/actool --version | plutil -extract 'com\.apple\.actool\.version.short-bundle-version' raw -o - -)"
           if ! [ "${actool%%.*}" -ge 27 ] 2>/dev/null; then echo "::error::actool '$actool' cannot compile the app icon; it needs Xcode 27 or later"; exit 1; fi
           rm -f build/darwin/Assets.car # only a catalog compiled by this build may ship
