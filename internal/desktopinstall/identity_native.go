@@ -30,6 +30,11 @@ func identityFor(product DesktopProduct) (desktopIdentity, error) {
 			return desktopIdentity{"", "Cursor", "", "", "cursor-native-spool"}, nil
 		}
 		return desktopIdentity{}, errors.New("unqualified Cursor desktop product")
+	case AntigravityDesktop:
+		if runtime.GOOS == "darwin" {
+			return desktopIdentity{AntigravityConsumerID, "Antigravity", "", "", "antigravity-native-spool"}, nil
+		}
+		return desktopIdentity{}, errors.New("unqualified Antigravity desktop product")
 	default:
 		return desktopIdentity{}, errors.New("unknown notification desktop product")
 	}

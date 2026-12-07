@@ -31,7 +31,7 @@ func TestKey(t *testing.T) {
 	require.NoError(t, err)
 	sum := sha256.Sum256([]byte("claude\x00a"))
 	require.Equal(t, hex.EncodeToString(sum[:]), key)
-	for _, p := range []string{"claude", "codex", "qoder", "gemini", "cursor", "pi", "opencode"} {
+	for _, p := range []string{"claude", "codex", "qoder", "gemini", "cursor", "pi", "opencode", "antigravity"} {
 		_, err := Key(p, strings.Repeat("x", 1024))
 		require.NoError(t, err, p)
 	}

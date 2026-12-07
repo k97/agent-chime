@@ -12,10 +12,12 @@ const (
 	GeminiDesktop
 	CopilotVSCodeDesktop
 	CursorDesktop
+	AntigravityDesktop
 	OpenCodeToastAppID      = "Genius.AgentNotifications.OpenCode"
 	GeminiToastAppID        = "Genius.AgentNotifications.Gemini"
 	CopilotVSCodeToastAppID = "Genius.AgentNotifications.CopilotVSCode"
 	CursorToastAppID        = "Genius.AgentNotifications.Cursor"
 	OpenCodeConsumerID      = "opencode-notifications"
 	GeminiConsumerID        = "gemini-notifications"
+	AntigravityConsumerID   = "antigravity-notifications"
 )

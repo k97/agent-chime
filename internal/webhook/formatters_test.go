@@ -820,6 +820,7 @@ func TestAgentDisplayName(t *testing.T) {
 		{"claude", "claude", "Claude"},
 		{"codex", "codex", "Codex"},
 		{"gemini", "gemini", "Gemini CLI"},
+		{"antigravity", "antigravity", "Antigravity"},
 		{"qoder", "qoder", "Qoder"},
 		{"opencode", "opencode", "OpenCode"},
 		{

@@ -45,7 +45,7 @@ func editParts(pointer string, allowAgents bool) ([]string, error) {
 				return nil, &Error{Code: ConfigInvalid}
 			}
 			switch AgentID(parts[1]) {
-			case AgentClaude, AgentCodex, AgentQoder, AgentPi, AgentCursor, AgentGemini:
+			case AgentClaude, AgentCodex, AgentQoder, AgentPi, AgentCursor, AgentGemini, AgentAntigravity:
 			default:
 				return nil, &Error{Code: ConfigInvalid}
 			}

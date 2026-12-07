@@ -46,7 +46,7 @@ var (
 	errNoStore = errors.New("session store is unavailable")
 	errInvalid = errors.New("invalid session file")
 
-	providers   = []string{"claude", "codex", "qoder", "gemini", "cursor", "pi", "opencode"}
+	providers   = []string{"claude", "codex", "qoder", "gemini", "cursor", "pi", "opencode", "antigravity"}
 	keyPattern  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 	filePattern = regexp.MustCompile(`^([0-9a-f]{64})\.(seen|level)\.json$`)
 )

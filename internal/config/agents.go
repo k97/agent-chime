@@ -21,6 +21,7 @@ const (
 	AgentPi                    AgentID = "pi"
 	AgentCopilotVSCode         AgentID = "copilot-vscode"
 	AgentCursor                AgentID = "cursor"
+	AgentAntigravity           AgentID = "antigravity"
 	AssetRootPlaceholder               = "AGENT_NOTIFICATIONS_ROOT"
 	LegacyAssetRootPlaceholder         = "CLAUDE_PLUGIN_ROOT"
 )

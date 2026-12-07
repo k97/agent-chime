@@ -44,6 +44,8 @@ func agentDisplayName(source string) string {
 		return "OpenCode"
 	case config.AgentGemini:
 		return "Gemini CLI"
+	case config.AgentAntigravity:
+		return "Antigravity"
 	case config.AgentPi:
 		return "Pi"
 	case config.AgentQoder:
