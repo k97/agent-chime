@@ -2,6 +2,7 @@
 package setuptest
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -57,4 +58,26 @@ func copyFile(src, dst string, mode os.FileMode) error {
 		return err
 	}
 	return os.WriteFile(dst, data, mode.Perm())
+}
+
+// Record writes a shared record at control holding consumers, with runtime
+// root root ("" for none), as the engine would commit it. No file is owned.
+func Record(t testing.TB, control, root string, consumers map[string]installruntime.Consumer) {
+	t.Helper()
+	if consumers == nil {
+		consumers = map[string]installruntime.Consumer{}
+	}
+	data, err := json.Marshal(installruntime.Ledger{Schema: 1, ID: "test", Generation: 1, RuntimeRoot: root, Consumers: consumers, Files: map[string]installruntime.Identity{}})
+	if err == nil {
+		err = os.MkdirAll(control, 0o700)
+	}
+	if err == nil {
+		err = os.Chmod(control, 0o700) // the record refuses a control folder others can read
+	}
+	if err == nil {
+		err = os.WriteFile(filepath.Join(control, "ownership.json"), data, 0o600)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
 }

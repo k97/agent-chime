@@ -68,16 +68,24 @@ func install(ctx context.Context, run engine.Runner, e Env, command string, fold
 			r.Warnings = append(r.Warnings, note)
 		}
 	}
-	if out, err := runEngine(ctx, run, e.Engine, "config", "init", "--json"); err != nil {
-		var printed struct{ ErrorCode config.Code }
-		for _, line := range strings.Split(out, "\n") {
-			if json.Unmarshal([]byte(line), &printed) == nil && printed.ErrorCode != "" {
-				break
-			}
-		}
-		r.SettingsProblem = settingsProblem(printed.ErrorCode)
-	}
+	r.SettingsProblem = initSettings(ctx, run, e.Engine)
 	return r, nil
+}
+
+// initSettings creates the settings file if missing, and says in words what
+// went wrong, "" when nothing did.
+func initSettings(ctx context.Context, run engine.Runner, bin string) string {
+	out, err := runEngine(ctx, run, bin, "config", "init", "--json")
+	if err == nil {
+		return ""
+	}
+	var printed struct{ ErrorCode config.Code }
+	for _, line := range strings.Split(out, "\n") {
+		if json.Unmarshal([]byte(line), &printed) == nil && printed.ErrorCode != "" {
+			break
+		}
+	}
+	return settingsProblem(printed.ErrorCode)
 }
 
 // legacySettings is Codex's refusal before it changes anything.
@@ -114,12 +122,18 @@ func controlRoot(e Env) (string, error) {
 	return installruntime.ControlRoot()
 }
 
-// runEngine runs the engine; a failure reads as its own last line of output,
-// without the command name, and keeps the process error as its cause.
+// runEngine runs the engine; see runPlain.
 func runEngine(ctx context.Context, run engine.Runner, bin string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, engineTimeout)
+	return runPlain(ctx, run, engineTimeout, "The engine", bin, nil, args...)
+}
+
+// runPlain runs bin, named who in its errors, for at most limit. A failure
+// reads as its own last line of output, without the command name, and keeps
+// the process error as its cause.
+func runPlain(ctx context.Context, run engine.Runner, limit time.Duration, who, bin string, env []string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	out, err := run(ctx, bin, nil, args...)
+	out, err := run(ctx, bin, env, args...)
 	if err == nil {
 		return out, nil
 	}
@@ -127,9 +141,9 @@ func runEngine(ctx context.Context, run engine.Runner, bin string, args ...strin
 	msg := strings.TrimPrefix(strings.TrimSpace(lines[len(lines)-1]), args[0]+": ")
 	switch {
 	case ctx.Err() != nil:
-		msg = "The engine did not answer in time."
+		msg = who + " did not answer in time."
 	case msg == "":
-		msg = "The engine could not run."
+		msg = who + " could not run."
 	}
 	return out, plainError{msg, err}
 }

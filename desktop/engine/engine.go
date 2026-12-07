@@ -58,16 +58,23 @@ type Install struct {
 type Runner func(ctx context.Context, bin string, env []string, args ...string) (string, error)
 
 // ExecRunner is the real Runner. It never goes through a shell.
-func ExecRunner(ctx context.Context, bin string, env []string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, bin, args...)
-	cmd.Env = append(os.Environ(), env...) // exec keeps the last value of a repeated key
-	cmd.WaitDelay = time.Second            // a grandchild holding the pipes must not outlast ctx
-	hideConsole(cmd)
-	out, err := cmd.CombinedOutput()
-	if errors.Is(err, exec.ErrWaitDelay) {
-		err = nil // reported only when the engine itself exited successfully
+var ExecRunner = RunIn("")
+
+// RunIn is the real Runner, run in dir ("" for the app's own working folder)
+// with stdin closed.
+func RunIn(dir string) Runner {
+	return func(ctx context.Context, bin string, env []string, args ...string) (string, error) {
+		cmd := exec.CommandContext(ctx, bin, args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), env...) // exec keeps the last value of a repeated key
+		cmd.WaitDelay = time.Second            // a grandchild holding the pipes must not outlast ctx
+		hideConsole(cmd)
+		out, err := cmd.CombinedOutput()
+		if errors.Is(err, exec.ErrWaitDelay) {
+			err = nil // reported only when the engine itself exited successfully
+		}
+		return string(out), err
 	}
-	return string(out), err
 }
 
 // Discover reports the claude and codex installs, in that order. Codex uses the
@@ -173,6 +180,12 @@ func Registration(agent, home string, getenv func(string) string) (bool, string)
 		}
 		return false, "no engine hooks in hooks.json"
 	}
+	return ClaudeRegistration(dir)
+}
+
+// ClaudeRegistration reports whether Claude Code, keeping its configuration
+// in dir, has Agent Chime's plugin enabled, and says how it knows.
+func ClaudeRegistration(dir string) (bool, string) {
 	data, err := os.ReadFile(filepath.Join(dir, "settings.json"))
 	if errors.Is(err, os.ErrNotExist) {
 		data, err = []byte("{}"), nil
@@ -186,6 +199,11 @@ func Registration(agent, home string, getenv func(string) string) (bool, string)
 		return true, "plugin enabled in the user settings"
 	case false:
 		return false, "plugin disabled in the user settings"
+	}
+	for id, on := range settings.EnabledPlugins {
+		if strings.HasPrefix(id, pluginName+"@") && on == true {
+			return false, "the original's plugin is installed, not Agent Chime's"
+		}
 	}
 	return false, "plugin not listed in the user settings"
 }
@@ -226,9 +244,10 @@ func (i Install) Version(ctx context.Context, run Runner) (string, error) {
 
 type pluginEntry struct{ Scope, InstallPath string }
 
-// claudePlugins reads Claude Code's plugin registry; nil when it cannot be read.
-func claudePlugins(home string, getenv func(string) string) map[string][]pluginEntry {
-	data, err := os.ReadFile(filepath.Join(AgentDir("claude", home, getenv), "plugins", "installed_plugins.json"))
+// claudePlugins reads the plugin registry of Claude Code, keeping its
+// configuration in dir; nil when it cannot be read.
+func claudePlugins(dir string) map[string][]pluginEntry {
+	data, err := os.ReadFile(filepath.Join(dir, "plugins", "installed_plugins.json"))
 	if err != nil {
 		return nil
 	}
@@ -243,7 +262,7 @@ func claudePlugins(home string, getenv func(string) string) map[string][]pluginE
 // engine's plugin from a marketplace other than Agent Chime's: that plugin is
 // the original's. A registry that cannot be read lists none.
 func ClaudePluginInstalled(home string, getenv func(string) string) bool {
-	for id, entries := range claudePlugins(home, getenv) {
+	for id, entries := range claudePlugins(AgentDir("claude", home, getenv)) {
 		if strings.HasPrefix(id, pluginName+"@") && id != ourPlugin && len(entries) > 0 {
 			return true
 		}
@@ -256,7 +275,13 @@ func claudeRoot(home string, getenv func(string) string) string {
 	if root := getenv("AGENT_CHIME_CLAUDE_ROOT"); root != "" {
 		return root
 	}
-	entries := claudePlugins(home, getenv)[ourPlugin]
+	return OurClaudePlugin(AgentDir("claude", home, getenv))
+}
+
+// OurClaudePlugin is the folder Claude Code, keeping its configuration in dir,
+// installed Agent Chime's plugin in, user scope first; "" when it lists none.
+func OurClaudePlugin(dir string) string {
+	entries := claudePlugins(dir)[ourPlugin]
 	if len(entries) == 0 {
 		return ""
 	}

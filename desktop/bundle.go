@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/777genius/agent-notifications/desktop/engine"
+	"github.com/777genius/agent-notifications/desktop/setup"
 	"github.com/777genius/agent-notifications/internal/codexsetup"
 	"github.com/777genius/agent-notifications/internal/desktopinstall"
 	"github.com/777genius/agent-notifications/internal/installruntime"
@@ -23,11 +24,9 @@ import (
 // helperID is the identifier of Agent Chime's notification helper.
 const helperID = "io.github.k97.agent-chime.notifier"
 
-// The record's names for Claude Code's hooks (the original's own name, reused)
-// and for the runtime the app prepares before Claude Code's first setup.
 const (
-	claudeConsumerID      = "claude-hooks"
-	preparationConsumerID = "agent-chime-runtime-preparation"
+	claudeConsumerID      = setup.ClaudeConsumerID
+	preparationConsumerID = setup.PreparationConsumerID
 )
 
 // bundleDir is the engine bundle inside the app, <app>/Contents/Resources/engine,

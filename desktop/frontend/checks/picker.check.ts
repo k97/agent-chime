@@ -21,7 +21,7 @@ const notice = "Another notification helper is active on this Mac.";
 let table: Record<string, A | Error> = {};
 const calls: string[] = [];
 let gate: Record<string, Promise<void>> = {}, failing = new Set<string>(), failText = "";
-const steps: Record<string, string> = {codex: "In Codex, open /hooks, trust the Agent Chime entries, then start a new session.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI."};
+const steps: Record<string, string> = {codex: "In Codex, open /hooks, trust the Agent Chime entries, then start a new session.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI.", claude: "Start a new Claude Code session."};
 let running = 0, overlap = false;
 const result = (what: string, agent: string) => async () => {
     calls.push(`${what}:${agent}`);
@@ -69,7 +69,8 @@ assert.match(rowOf(html, "opencode"), /Not found on this Mac/);
 assert.match(rowOf(html, "opencode"), /type="checkbox"[^>]*disabled/);
 assert.ok(!/checked/.test(rowOf(html, "opencode")));
 assert.ok(rowOf(html, "gemini").includes(noBundle) && /disabled/.test(rowOf(html, "gemini")), "any other reason is the state line and blocks the tick");
-for (const id of ["claude", "qoder", "cursor", "pi"]) {
+assert.match(rowOf(html, "claude"), /Checking…/, "Claude Code is set up from the app");
+for (const id of ["qoder", "cursor", "pi"]) {
     assert.ok(rowOf(html, id).includes("Not available yet") && /type="checkbox" disabled>/.test(rowOf(html, id)), id);
     assert.ok(!rowOf(html, id).includes("pk-tick"), `${id} never reaches the app`);
 }
@@ -146,7 +147,7 @@ click(ctx, btn("pk-close"));
 
 // 5. Other rows: not tickable, never removable; the line and the closing button change.
 const o = act({Other: true, SetUp: "", Reason: other});
-await reset({codex: o, opencode: o, gemini: o});
+await reset({codex: o, opencode: o, gemini: o, claude: o});
 html = render(ctx, {first: true});
 assert.ok(rowOf(html, "codex").includes(other) && !/checked/.test(rowOf(html, "codex")) && /type="checkbox"[^>]*disabled/.test(rowOf(html, "codex")));
 assert.ok(html.includes("You can still change sounds and delivery in Agent Chime.") && html.includes(">Continue<") && !html.includes("Not now"));
@@ -154,7 +155,7 @@ assert.match(set(html), /disabled/);
 click(ctx, btn("pk-set")); await settle();
 assert.deepEqual(calls, [], "Set up stays off");
 assert.ok(!render(ctx, {first: false}).includes("Remove"), "no Remove for Other even if Go said so");
-table = {codex: o, opencode: o, gemini: o}; await load(ctx);
+table = {codex: o, opencode: o, gemini: o, claude: o}; await load(ctx);
 assert.equal(needsFirst(ctx), true, "all Other: the screen shows, with Continue");
 click(ctx, btn("pk-close"));
 assert.equal(store["picker-done"], "1");
@@ -245,4 +246,46 @@ assert.ok(!rowOf(html, "gemini").includes("Looked in"), "found rows do not say i
 await reset({codex: act({Found: false, Other: true, SetUp: "", Reason: other}), opencode: act({Found: false, SetUp: "", Reason: noBundle}), gemini: act()});
 html = render(ctx, {first: true});
 assert.ok(!html.includes("Looked in"), "only rows that read Not found on this Mac");
+
+// 10. Claude Code: tickable when found; it runs last; the row running says so, queued rows wait.
+await reset({...idle, claude: act()});
+tick("opencode", true); // unticked by the Remove in 8
+html = render(ctx, {first: true});
+assert.match(rowOf(html, "claude"), /type="checkbox" data-act="pk-tick" data-agent="claude" checked >/);
+let releaseClaude!: () => void;
+gate.codex = new Promise(r => { release = r; });
+gate.claude = new Promise(r => { releaseClaude = r; });
+click(ctx, btn("pk-set"));
+html = render(ctx, {first: true});
+assert.ok(/Setting up…</.test(rowOf(html, "codex")) && /<progress/.test(rowOf(html, "codex")));
+for (const id of ["opencode", "gemini", "claude"]) assert.ok(rowOf(html, id).includes("Waiting…") && !/<progress/.test(rowOf(html, id)), `${id} waits`);
+assert.equal(html.match(/<progress/g)!.length, 1, "one bar: the agent being set up");
+release();
+await settle();
+html = render(ctx, {first: true});
+assert.ok(rowOf(html, "claude").includes("Setting up… This can take a minute.") && /<progress/.test(rowOf(html, "claude")));
+assert.ok(!html.includes("Waiting…"));
+releaseClaude();
+await settle();
+assert.deepEqual(calls, ["set:codex", "set:opencode", "set:gemini", "set:claude"], "Claude Code last");
+assert.ok(render(ctx, {first: true}).includes("claude is set up. Start a new Claude Code session."));
+click(ctx, btn("pk-close"));
+// Not found, or the original installed: not tickable.
+await reset({...idle, claude: act({Found: false, Folder: "~/.claude"})});
+html = render(ctx, {first: true});
+assert.ok(rowOf(html, "claude").includes("Not found on this Mac") && /type="checkbox"[^>]*disabled/.test(rowOf(html, "claude")));
+// The original installed after ours: only Claude Code's row still offers Remove, for Agent Chime's own setup.
+await reset({codex: act({Other: true, SetUp: "", Reason: other, Remove: true}), opencode: o, gemini: o, claude: act({Other: true, SetUp: "", Reason: other, Remove: true})});
+ctx.first = false;
+html = render(ctx, {first: false});
+assert.ok(rowOf(html, "claude").includes(other) && !/ checked/.test(rowOf(html, "claude")) && /type="checkbox"[^>]*disabled/.test(rowOf(html, "claude")));
+assert.match(rowOf(html, "claude"), /data-act="pk-remove" data-agent="claude"/);
+assert.ok(!/pk-remove/.test(rowOf(html, "codex")), "no Remove for another agent of the original's");
+gate.claude = new Promise(r => { releaseClaude = r; });
+click(ctx, btn("pk-remove", "codex"));
+click(ctx, btn("pk-remove", "claude"));
+assert.match(rowOf(render(ctx, {first: false}), "claude"), /Removing…/);
+releaseClaude();
+await settle();
+assert.deepEqual(calls, ["remove:claude"]);
 console.log("picker ok");

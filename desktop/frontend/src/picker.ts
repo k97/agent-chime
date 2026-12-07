@@ -6,9 +6,10 @@ import {icon, type IconName} from "./icons";
 import {esc} from "./esc";
 import type {Ctx} from "./main";
 
-// The agents the app sets up, in the order of the list; then the ones it cannot yet (greyed out).
-const supported: [id: string, name: string, logo: IconName][] = [["codex", "Codex", "codex-logo"], ["opencode", "OpenCode", "opencode-logo"], ["gemini", "Gemini CLI", "gemini-cli-logo"]];
-const soon: [id: string, name: string, logo: IconName][] = [["claude", "Claude Code", "claude-code-logo"], ["qoder", "Qoder", "qoder-logo"], ["cursor", "Cursor CLI", "cursor-logo"], ["pi", "Pi", "pi-logo"]];
+// The agents the app sets up, in the order of the list and of a run; then the ones it cannot yet (greyed out).
+// Claude Code last: it is the slowest and needs the network.
+const supported: [id: string, name: string, logo: IconName][] = [["codex", "Codex", "codex-logo"], ["opencode", "OpenCode", "opencode-logo"], ["gemini", "Gemini CLI", "gemini-cli-logo"], ["claude", "Claude Code", "claude-code-logo"]];
+const soon: [id: string, name: string, logo: IconName][] = [["qoder", "Qoder", "qoder-logo"], ["cursor", "Cursor CLI", "cursor-logo"], ["pi", "Pi", "pi-logo"]];
 
 export const doneKey = "picker-done";
 const otherText = "Set up by another installation. Agent Chime leaves it as it is.", notFound = "Not found on this Mac";
@@ -16,7 +17,7 @@ const otherText = "Set up by another installation. Agent Chime leaves it as it i
 type Line = {agent: string; kind: "ok" | "info" | "bad"; text: string};
 const rows: Record<string, Actions | string | undefined> = {}; // an Actions, or the error text of the read
 const ticks: Record<string, boolean> = {}; // what the user chose; unset means the default
-let phase: "ready" | "running" | "results" = "ready", acting = "", lines: Line[] = [];
+let phase: "ready" | "running" | "results" = "ready", acting = "", current = "", lines: Line[] = []; // acting: the agent being removed; current: being set up
 
 const name = (agent: string) => [...supported, ...soon].find(r => r[0] === agent)![1];
 const found = (agent: string) => { const a = rows[agent]; return typeof a === "object" ? a : null; };
@@ -42,11 +43,14 @@ function stateLine(agent: string): string {
     const a = rows[agent];
     if (a === undefined) return "Checking…";
     if (typeof a === "string") return a;
+    if (phase === "running" && acting === agent) return "Removing…"; // also Claude Code's own setup next to the original's
     if (a.Other) return a.Reason || otherText;
     if (a.Reason) return a.Reason;
     if (!a.Found) return notFound;
-    if (phase === "running" && acting === "" && ticked(agent)) return "Setting up…";
-    if (phase === "running" && acting === agent) return "Removing…";
+    if (phase === "running" && acting === "" && ticked(agent) && !lines.some(l => l.agent === agent)) {
+        if (agent !== current) return "Waiting…";
+        return agent === "claude" ? "Setting up… This can take a minute." : "Setting up…";
+    }
     return a.Remove ? "Set up by Agent Chime" + (a.SetUp === "update" ? ". An update is ready." : "") : "Found on this Mac";
 }
 
@@ -61,8 +65,9 @@ function row(id: string, name: string, logo: IconName, first: boolean): string {
     const notice = a && tickable(a) && a.Notice ? `<span class="small subtle">${esc(a.Notice)}</span>` : "";
     const looked = a && stateLine(id) === notFound ? `<span class="small subtle">Looked in ${esc(a.Folder)}</span>` : "";
     const result = done ? `<span class="note${done.kind === "bad" ? " bad" : ""}">${esc(done.text)}</span>` : ""; // a Remove's, until the next run
-    const running = phase === "running" && (acting ? acting === id : ticked(id));
-    const remove = !first && a?.Remove && !a.Other
+    const running = phase === "running" && (acting || current) === id;
+    // Go offers Remove next to the original's installation only for Agent Chime's own Claude Code setup.
+    const remove = !first && a?.Remove && (!a.Other || id === "claude")
         ? `<button class="btn" data-act="pk-remove" data-agent="${id}" aria-label="Remove Agent Chime's setup from ${name}" ${locked ? `aria-disabled="true"` : ""}>Remove</button>` : "";
     return `<div class="frow pick" data-key="pk-${id}"><label class="pickl"><input type="checkbox" data-act="pk-tick" data-agent="${id}" ${ticked(id) ? "checked" : ""} ${locked || !tickable(a) ? "disabled" : ""}>${head}<span class="small subtle">${esc(stateLine(id))}</span>${looked}${result}${notice}</span></label>
       ${running ? `<progress aria-label="${acting ? "Removing" : "Setting up"} ${name}"></progress>` : ""}${remove}</div>`;
@@ -92,6 +97,10 @@ async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][
     lines = [];
     ctx.render();
     for (const [agent, job] of jobs) {
+        if (!removing) {
+            current = agent;
+            ctx.render();
+        }
         try {
             const r = await job();
             lines.push({agent, kind: r.Warnings?.length || agent === "codex" && !removing ? "info" : "ok", text: text(r)});
@@ -106,7 +115,7 @@ async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][
         ctx.focus = `[data-key="pk-${acting}"] [data-act="pk-tick"]`;
     } else ctx.focus = '[data-act="pk-close"]';
     phase = removing ? "ready" : "results";
-    acting = "";
+    acting = current = "";
     ctx.render();
     ctx.check(); // setup changes what each agent offers: read it again
 }
@@ -120,7 +129,7 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
             ctx.remember(doneKey, "1");
             return void run(ctx, jobs);
         case "pk-remove":
-            if (phase !== "ready" || !found(agent)?.Remove || found(agent)?.Other) return;
+            if (phase !== "ready" || !found(agent)?.Remove || found(agent)?.Other && agent !== "claude") return;
             acting = agent;
             return void run(ctx, [[agent, () => App.Remove(agent)]], true);
         case "pk-close":

@@ -37,6 +37,7 @@ type App struct {
 	run         engine.Runner       // nil means engine.ExecRunner; tests never run an engine
 	setupMu     sync.Mutex          // one setup or remove at a time; never a.mu, which Installs takes
 	goos        string              // "" means runtime.GOOS
+	exists      func(string) bool   // nil means an executable file; tests never find the real claude
 }
 
 var errNoEngine = errors.New("no engine found: see Preferences")
@@ -208,10 +209,11 @@ const (
 	noWindows      = "Setting up agents from the app is not available on Windows yet."
 	otherInstall   = "Set up by another installation. Agent Chime leaves it as it is."
 	newerInstalled = "A newer engine is installed."
+	sharedEngine   = "OpenCode or Gemini CLI still use Claude Code's engine. Remove them first."
 )
 
 // setupAgents names the agents the app sets up, as the user knows them.
-var setupAgents = map[string]string{"codex": "Codex", "opencode": "OpenCode", "gemini": "Gemini CLI"}
+var setupAgents = map[string]string{"codex": "Codex", "opencode": "OpenCode", "gemini": "Gemini CLI", "claude": "Claude Code"}
 
 // consumerIDs are the record's names of the agents the app sets up through the record.
 var consumerIDs = map[string]string{"opencode": desktopinstall.OpenCodeConsumerID, "gemini": desktopinstall.GeminiConsumerID, "claude": claudeConsumerID}
@@ -260,8 +262,12 @@ func (a *App) actions(agent string) (Actions, error) {
 		return act, nil
 	}
 	l, pending, lerr := installruntime.ReadOwnership(a.controlRoot) // unreadable: the engine says why when it runs
+	claudeDir := engine.AgentDir("claude", home, os.Getenv)
+	ourClaude := engine.OurClaudePlugin(claudeDir) != "" // a setup stopped halfway can be removed too
 	if originalHere(l, pending, lerr, home, a.os(), runtime.GOARCH, a.runner()) {
 		act.Other, act.Reason = true, otherInstall
+		// The one exception: Agent Chime may still remove its own Claude Code setup.
+		act.Remove = agent == "claude" && (ourClaude || setup.OurClaudeRoot(l.Consumers[claudeConsumerID].RuntimeRoot, claudeDir))
 		return act, nil
 	}
 	bundle := bundleDir()
@@ -269,9 +275,12 @@ func (a *App) actions(agent string) (Actions, error) {
 		codexActions(&act, bundle)
 	} else {
 		_, act.Remove = l.Consumers[consumerIDs[agent]]
+		act.Remove = act.Remove || agent == "claude" && ourClaude
 		switch {
 		case engineBinary(bundle, a.os(), runtime.GOARCH) == "":
 			act.Remove, act.Reason = false, noBundle // removing runs the bundled engine too
+		case agent != "claude" && setup.SharesClaudeEngine(l, claudeDir):
+			act.Reason = sharedEngine
 		case newerRecorded(l, consumerIDs[agent], bundle, a.os(), runtime.GOARCH, a.runner()):
 			act.Reason = newerInstalled
 		case act.Remove:
@@ -320,9 +329,16 @@ func (a *App) SetUp(agent string) (SetupResult, error) {
 		return SetupResult{}, errors.New(noBundle)
 	}
 	var r setup.Report
-	if agent == "codex" {
+	switch agent {
+	case "codex":
 		r, err = setup.Codex(context.Background(), setup.Env{Bundle: bundle, CodexHome: act.Folder, ControlRoot: a.controlRoot})
-	} else {
+	case "claude":
+		var e setup.ClaudeEnv
+		if e, err = a.claudeEnv(bundle); err == nil {
+			r, err = setup.Claude(context.Background(), a.claudeRunner(e.Home), e)
+		}
+		err = plainError(err)
+	default:
 		l, _, lerr := installruntime.ReadOwnership(a.controlRoot)
 		e := setup.Env{Bundle: bundle, ControlRoot: a.controlRoot, Engine: engineBinary(bundle, a.os(), runtime.GOARCH), FirstRuntime: lerr == nil && l.RuntimeRoot == ""}
 		install, _ := engineSetup(agent)
@@ -334,6 +350,49 @@ func (a *App) SetUp(agent string) (SetupResult, error) {
 		return SetupResult{}, err
 	}
 	return setupResult(agent, r), nil
+}
+
+// claudeEnv names what Claude Code's setup works with, finding claude now:
+// never on a refresh.
+func (a *App) claudeEnv(bundle string) (setup.ClaudeEnv, error) {
+	home, _ := os.UserHomeDir()
+	exists := a.exists
+	if exists == nil {
+		exists = isExecutable
+	}
+	claude, err := setup.FindClaude(a.runner(), home, exists)
+	return setup.ClaudeEnv{Claude: claude, ClaudeDir: engine.AgentDir("claude", home, os.Getenv), Bundle: bundle,
+		Engine: engineBinary(bundle, a.os(), runtime.GOARCH), ControlRoot: a.controlRoot, Home: home}, err
+}
+
+// claudeRunner runs claude, and what it runs, from the home folder: never in
+// a project's .claude folder.
+func (a *App) claudeRunner(home string) engine.Runner {
+	if a.run != nil {
+		return a.run
+	}
+	return engine.RunIn(home)
+}
+
+func isExecutable(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0
+}
+
+// removeClaude is refused while OpenCode or Gemini CLI run from Claude Code's
+// plugin folder: Claude deletes it.
+func (a *App) removeClaude() error {
+	e, err := a.claudeEnv(bundleDir())
+	if l, _, _ := installruntime.ReadOwnership(a.controlRoot); setup.SharesClaudeEngine(l, e.ClaudeDir) {
+		return errors.New(sharedEngine)
+	}
+	if errors.Is(err, setup.ErrClaudeNotFound) {
+		return errors.New("Claude Code's command was not found. Open Claude Code once from Terminal, then press Remove again.")
+	}
+	if err == nil {
+		err = setup.RemoveClaude(context.Background(), a.claudeRunner(e.Home), e)
+	}
+	return plainError(err)
 }
 
 // plainError shows an engine failure without a home folder.
@@ -350,8 +409,11 @@ func setupResult(agent string, r setup.Report) SetupResult {
 		warnings = append(warnings, r.SettingsProblem)
 	}
 	next := "Restart " + setupAgents[agent] + "."
-	if agent == "codex" {
+	switch agent {
+	case "codex":
 		next = "In Codex, open /hooks, trust the Agent Chime entries, then start a new session."
+	case "claude":
+		next = "Start a new Claude Code session."
 	}
 	return SetupResult{Message: setupAgents[agent] + " is set up.", NextStep: next, Warnings: plainWarnings(warnings)}
 }
@@ -411,6 +473,8 @@ func (a *App) Remove(agent string) (SetupResult, error) {
 	switch agent {
 	case "codex":
 		err = setup.RemoveCodex(context.Background(), setup.Env{CodexHome: act.Folder, ControlRoot: a.controlRoot})
+	case "claude":
+		err = a.removeClaude()
 	default:
 		e := setup.Env{ControlRoot: a.controlRoot, Engine: engineBinary(bundleDir(), a.os(), runtime.GOARCH)}
 		_, remove := engineSetup(agent)

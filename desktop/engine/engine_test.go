@@ -205,6 +205,10 @@ func TestClaudePluginKeys(t *testing.T) {
 		if orig := ClaudePluginInstalled(home, env(nil)); found != tc.ours || hooked != tc.ours || orig != tc.orig {
 			t.Errorf("%q: located %v, registered %v (%s), original %v", tc.keys, found, hooked, how, orig)
 		}
+		// Diagnostics say so when only the original's plugin is enabled.
+		if want := map[bool]string{true: "plugin enabled in the user settings", false: "the original's plugin is installed, not Agent Chime's"}[tc.ours]; how != want {
+			t.Errorf("%q: %q", tc.keys, how)
+		}
 	}
 }
 

@@ -609,13 +609,24 @@ func tree(t *testing.T, root string) map[string]string {
 	return found
 }
 
-func TestSetUpRefusesOtherAgents(t *testing.T) {
-	app, _, _ := setupApp(t)
-	if _, err := app.SetUp("claude"); err == nil {
-		t.Fatal("SetUp(claude) succeeded")
+// Claude Code's command is looked for only when Set up or Remove runs; not
+// found, nothing runs and the row says what to do.
+func TestClaudeNotFound(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the app sets up Claude Code on macOS only")
 	}
-	if _, err := app.Actions("claude"); err == nil {
-		t.Fatal("Actions(claude) succeeded")
+	app, _, _ := setupApp(t)
+	var calls [][]string
+	app.run, app.exists = fakeEngine(&calls, "agent-chime-engine 1", ""), func(string) bool { return false }
+	if _, err := app.SetUp("claude"); err == nil || err.Error() != "Claude Code's command was not found. Open Claude Code once from Terminal, then press Set up again." {
+		t.Fatalf("SetUp = %v", err)
+	}
+	ourClaudePlugin(t, "/p")
+	if _, err := app.Remove("claude"); err == nil || err.Error() != "Claude Code's command was not found. Open Claude Code once from Terminal, then press Remove again." {
+		t.Fatalf("Remove = %v", err)
+	}
+	if len(calls) != 0 {
+		t.Fatalf("ran %q", calls)
 	}
 }
 
@@ -990,7 +1001,7 @@ func TestActionsFolderShowsHome(t *testing.T) {
 
 func TestActionsUnknownAgent(t *testing.T) {
 	app, _, _ := setupApp(t)
-	for _, agent := range []string{"", "claude", "pi", "qoder", "cursor", "OpenCode"} {
+	for _, agent := range []string{"", "pi", "qoder", "cursor", "OpenCode", "Claude Code"} {
 		if _, err := app.Actions(agent); err == nil {
 			t.Errorf("Actions(%q) succeeded", agent)
 		}
@@ -1007,7 +1018,7 @@ func TestNoBundleReason(t *testing.T) {
 	app, codexHome, _ := setupApp(t)
 	opencode, gemini := openCodeGemini(t)
 	t.Setenv("AGENT_CHIME_ENGINE_BUNDLE", filepath.Join(t.TempDir(), "missing"))
-	for agent, dir := range map[string]string{"codex": codexHome, "opencode": opencode, "gemini": gemini} {
+	for agent, dir := range map[string]string{"codex": codexHome, "opencode": opencode, "gemini": gemini, "claude": os.Getenv("CLAUDE_CONFIG_DIR")} {
 		wantActions(t, app, agent, Actions{Reason: noBundleText, Folder: dir, Found: isDir(dir)})
 		if _, err := app.SetUp(agent); err == nil || err.Error() != noBundleText {
 			t.Errorf("SetUp(%s) = %v", agent, err)
@@ -1020,7 +1031,7 @@ func TestActionsWindows(t *testing.T) {
 	opencode, gemini := openCodeGemini(t)
 	var calls [][]string
 	app.goos, app.run = "windows", fakeEngine(&calls, "agent-chime-engine 1", "")
-	for agent, dir := range map[string]string{"codex": codexHome, "opencode": opencode, "gemini": gemini} {
+	for agent, dir := range map[string]string{"codex": codexHome, "opencode": opencode, "gemini": gemini, "claude": os.Getenv("CLAUDE_CONFIG_DIR")} {
 		wantActions(t, app, agent, Actions{Reason: windowsReason, Folder: dir, Found: isDir(dir)})
 		_, setUpErr := app.SetUp(agent)
 		_, removeErr := app.Remove(agent)
@@ -1192,4 +1203,242 @@ func TestNewerRecorded(t *testing.T) {
 			t.Errorf("Claude Code, %s: newer %v, asked %q; want %v, %q", tc.name, got, asked, tc.want, tc.asked)
 		}
 	}
+}
+
+// ourClaudePlugin lists Agent Chime's Claude Code plugin at path, enabled, next
+// to any other plugins given as key and path.
+func ourClaudePlugin(t *testing.T, path string, others ...string) {
+	t.Helper()
+	plugins, enabled := map[string]any{"claude-notifications-go@agent-chime": []map[string]string{{"scope": "user", "installPath": path}}}, map[string]bool{"claude-notifications-go@agent-chime": true}
+	for i := 0; i+1 < len(others); i += 2 {
+		plugins[others[i]], enabled[others[i]] = []map[string]string{{"scope": "user", "installPath": others[i+1]}}, true
+	}
+	dir := os.Getenv("CLAUDE_CONFIG_DIR")
+	for name, v := range map[string]any{"plugins/installed_plugins.json": map[string]any{"version": 2, "plugins": plugins}, "settings.json": map[string]any{"enabledPlugins": enabled}} {
+		data, err := json.Marshal(v)
+		if err == nil {
+			err = errors.Join(os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o700), os.WriteFile(filepath.Join(dir, name), data, 0o600))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// claudeApp is setupApp with a claude command found at the returned path; its
+// runner acts as claude and the engines: plugin install lists the plugin at
+// plugin, the engines commit to the record and lay out their engine files as
+// the real ones would, and every engine answers the probe as Agent Chime's.
+func claudeApp(t *testing.T, calls *[][]string) (app *App, claude, plugin string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the app sets up Claude Code on macOS only")
+	}
+	app, _, bundle := setupApp(t)
+	claude = filepath.Join(t.TempDir(), "claude")
+	t.Setenv("PATH", filepath.Dir(claude))
+	plugin = filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "plugins", "cache", "agent-chime", "claude-notifications-go", config.ConsumerVersion)
+	app.exists = func(p string) bool { return p == claude }
+	eng := engineName(runtime.GOOS, runtime.GOARCH)
+	commit := func(change func(l *installruntime.Ledger), engine string) {
+		l, _, err := installruntime.ReadOwnership(app.controlRoot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		change(&l)
+		setuptest.Record(t, app.controlRoot, l.RuntimeRoot, l.Consumers)
+		if engine != "" {
+			if err := errors.Join(os.MkdirAll(filepath.Dir(engine), 0o700), os.WriteFile(engine, nil, 0o700)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	runtimeRoot := filepath.Join(app.controlRoot, "runtime")
+	app.run = func(_ context.Context, bin string, _ []string, args ...string) (string, error) {
+		*calls = append(*calls, append([]string{bin}, args...))
+		switch line := strings.Join(args, " "); {
+		case args[0] == "internal-install-runtime" && slices.Contains(args, "--remove"):
+			commit(func(l *installruntime.Ledger) { delete(l.Consumers, args[slices.Index(args, "--consumer")+1]) }, "")
+		case args[0] == "internal-install-runtime" && slices.Contains(args, setup.PreparationConsumerID):
+			commit(func(l *installruntime.Ledger) {
+				l.RuntimeRoot, l.Consumers[setup.PreparationConsumerID] = runtimeRoot, installruntime.Consumer{RuntimeRoot: runtimeRoot}
+			}, filepath.Join(runtimeRoot, "bin", eng))
+		case args[0] == "internal-install-runtime" && slices.Contains(args, "--relocate-versioned-cache"):
+			commit(func(l *installruntime.Ledger) {
+				l.Consumers["claude-hooks"] = installruntime.Consumer{RuntimeRoot: plugin}
+			}, filepath.Join(plugin, "bin", eng))
+		case args[0] == "setup-gemini" && args[1] == "install":
+			commit(func(l *installruntime.Ledger) {
+				l.Consumers["gemini-notifications"] = installruntime.Consumer{Commands: []string{filepath.Join(l.RuntimeRoot, eng), "gemini-event"}}
+			}, filepath.Join(runtimeRoot, eng))
+		case line == "plugin install claude-notifications-go@agent-chime":
+			ourClaudePlugin(t, plugin)
+			data, err := os.ReadFile(filepath.Join(bundle, ".claude-plugin", "plugin.json"))
+			if err == nil {
+				err = errors.Join(os.MkdirAll(filepath.Join(plugin, ".claude-plugin"), 0o700), os.WriteFile(filepath.Join(plugin, ".claude-plugin", "plugin.json"), data, 0o600))
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+		case line == "test-notification --probe":
+			return "agent-chime-engine 1\n", nil
+		case line == "--version":
+			return "", errors.New("no engine runs in tests")
+		}
+		return "", nil
+	}
+	return app, claude, plugin
+}
+
+func TestSetUpAndRemoveClaude(t *testing.T) {
+	var calls [][]string
+	app, claude, _ := claudeApp(t, &calls)
+	claudeDir := os.Getenv("CLAUDE_CONFIG_DIR")
+	wantActions(t, app, "claude", Actions{SetUp: "setup", Folder: claudeDir, Found: true})
+	got, err := app.SetUp("claude")
+	if err != nil || got.Message != "Claude Code is set up." || got.NextStep != "Start a new Claude Code session." {
+		t.Fatalf("SetUp = %+v, %v", got, err)
+	}
+	bin := filepath.Join(bundleDir(), "bin", "claude-notifications-"+runtime.GOOS+"-"+runtime.GOARCH)
+	var ran []string
+	for _, c := range calls {
+		if c[0] == claude || c[0] == bin && c[1] != "test-notification" && c[1] != "--version" {
+			ran = append(ran, strings.Join(c[1:4], " "))
+		}
+	}
+	// The bundled engine prepares the shared runtime first; claude is the one found.
+	if want := []string{"internal-install-runtime --stage " + filepath.Join(bundleDir(), "bin"), "plugin marketplace add", "plugin install claude-notifications-go@agent-chime",
+		"internal-install-runtime --stage " + filepath.Join(bundleDir(), "bin"), "config init --json", "internal-install-runtime --remove --consumer"}; !slices.Equal(ran, want) {
+		t.Fatalf("ran %q", ran)
+	}
+	// Listed: Remove is offered (a setup stopped halfway can be removed too).
+	wantActions(t, app, "claude", Actions{SetUp: "repair", Remove: true, Folder: claudeDir, Found: true})
+	calls = nil
+	if got, err := app.Remove("claude"); err != nil || got.Message != "Agent Chime's setup is removed from Claude Code." {
+		t.Fatalf("Remove = %+v, %v", got, err)
+	}
+	if !slices.ContainsFunc(calls, func(c []string) bool {
+		return slices.Equal(c, []string{claude, "plugin", "uninstall", "claude-notifications-go@agent-chime"})
+	}) {
+		t.Fatalf("ran %q", calls)
+	}
+}
+
+// The original installed after ours: every agent is "Set up by another
+// installation", and only Claude Code's row still offers Remove, for Agent
+// Chime's own plugin and marketplace.
+func TestRemoveOurClaudeNextToTheOriginal(t *testing.T) {
+	var calls [][]string
+	app, claude, plugin := claudeApp(t, &calls)
+	claudeDir := os.Getenv("CLAUDE_CONFIG_DIR")
+	_, gemini := openCodeGemini(t)
+	ourClaudePlugin(t, plugin, "claude-notifications-go@claude-notifications-go", filepath.Join(claudeDir, "plugins", "cache", "claude-notifications-go", "claude-notifications-go", "1.51.6"))
+	wantActions(t, app, "claude", Actions{Other: true, Remove: true, Reason: otherReason, Folder: claudeDir, Found: true})
+	wantActions(t, app, "gemini", Actions{Other: true, Reason: otherReason, Folder: gemini})
+	if _, err := app.SetUp("claude"); err == nil || err.Error() != otherReason {
+		t.Fatalf("SetUp = %v", err)
+	}
+	if _, err := app.Remove("claude"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range calls {
+		if strings.Contains(strings.Join(c, " "), "@claude-notifications-go") {
+			t.Fatalf("ran %q", c)
+		}
+	}
+	if !slices.ContainsFunc(calls, func(c []string) bool {
+		return slices.Equal(c, []string{claude, "plugin", "marketplace", "remove", "agent-chime"})
+	}) {
+		t.Fatalf("ran %q", calls)
+	}
+	// Without ours, nothing is offered.
+	if err := os.WriteFile(filepath.Join(claudeDir, "plugins", "installed_plugins.json"), []byte(`{"plugins":{"claude-notifications-go@claude-notifications-go":[{"scope":"user","installPath":"/q"}]}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantActions(t, app, "claude", Actions{Other: true, Reason: otherReason, Folder: claudeDir, Found: true})
+}
+
+// A Mac set up the old way, with OpenCode or Gemini CLI running from Claude
+// Code's plugin folder: setting them up and removing Claude Code are refused.
+func TestSharedClaudeEngineFailSafe(t *testing.T) {
+	const refused = "OpenCode or Gemini CLI still use Claude Code's engine. Remove them first."
+	var calls [][]string
+	app, _, plugin := claudeApp(t, &calls)
+	opencode, gemini := openCodeGemini(t)
+	if err := errors.Join(os.MkdirAll(opencode, 0o700), os.MkdirAll(gemini, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	engineBin := filepath.Join(plugin, "claude-notifications-darwin-arm64")
+	if err := errors.Join(os.MkdirAll(plugin, 0o700), os.WriteFile(engineBin, nil, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	setuptest.Record(t, app.controlRoot, plugin, map[string]installruntime.Consumer{
+		"claude-hooks": {RuntimeRoot: plugin}, "opencode-notifications": {Commands: []string{engineBin, "opencode-event"}}})
+	ourClaudePlugin(t, plugin)
+	wantActions(t, app, "opencode", Actions{Remove: true, Reason: refused, Folder: opencode, Found: true})
+	wantActions(t, app, "gemini", Actions{Reason: refused, Folder: gemini, Found: true})
+	_, openCodeErr := app.SetUp("opencode")
+	_, removeErr := app.Remove("claude")
+	if openCodeErr == nil || openCodeErr.Error() != refused || removeErr == nil || removeErr.Error() != refused {
+		t.Fatalf("SetUp(opencode) = %v, Remove(claude) = %v", openCodeErr, removeErr)
+	}
+	for _, c := range calls {
+		if c[1] != "test-notification" && c[1] != "--version" {
+			t.Fatalf("ran %q", c)
+		}
+	}
+	// Claude Code's own setup stays open.
+	if got, err := app.Actions("claude"); err != nil || got.SetUp != "repair" || !got.Remove {
+		t.Fatalf("Actions(claude) = %+v, %v", got, err)
+	}
+}
+
+// Review Focus 4, the app's part: Claude Code first, then Gemini CLI, then
+// Remove Claude Code while Gemini CLI stays. The record's root is the prepared
+// one, never Claude Code's plugin folder, so nothing is refused and Gemini
+// CLI's entry and the root are untouched by the removal.
+func TestClaudeFirstThenGeminiThenRemoveClaude(t *testing.T) {
+	var calls [][]string
+	app, _, plugin := claudeApp(t, &calls)
+	_, gemini := openCodeGemini(t)
+	if err := os.MkdirAll(gemini, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	runtimeRoot := filepath.Join(app.controlRoot, "runtime")
+	record := func() (string, []string) {
+		t.Helper()
+		l, _, err := installruntime.ReadOwnership(app.controlRoot)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return l.RuntimeRoot, slices.Sorted(maps.Keys(l.Consumers))
+	}
+	if _, err := app.SetUp("claude"); err != nil {
+		t.Fatal(err)
+	}
+	if root, consumers := record(); root != runtimeRoot || !slices.Equal(consumers, []string{"claude-hooks"}) {
+		t.Fatalf("after Claude Code: root %s, consumers %v (the preparation is retired)", root, consumers)
+	}
+	wantActions(t, app, "gemini", Actions{SetUp: "setup", Folder: gemini, Found: true})
+	calls = nil
+	if _, err := app.SetUp("gemini"); err != nil {
+		t.Fatal(err)
+	}
+	if runs := runsOf(calls, "setup-gemini"); len(runs) != 1 || slices.Contains(runs[0], "--runtime-root") {
+		t.Fatalf("runs %q", runs)
+	}
+	calls = nil
+	if _, err := app.Remove("claude"); err != nil {
+		t.Fatal(err)
+	}
+	unhook := []string{filepath.Join(bundleDir(), "bin", engineName(runtime.GOOS, runtime.GOARCH)), "internal-install-runtime", "--remove", "--consumer", "claude-hooks",
+		"--target", filepath.Join(plugin, "bin"), "--control-root", app.controlRoot}
+	ran := slices.DeleteFunc(calls, func(c []string) bool { return c[1] == "test-notification" || c[1] == "--version" })
+	if len(ran) != 3 || !slices.Equal(ran[0], unhook) { // the record's own root, then the plugin and the marketplace
+		t.Fatalf("ran %q", ran)
+	}
+	if root, consumers := record(); root != runtimeRoot || !slices.Equal(consumers, []string{"gemini-notifications"}) {
+		t.Fatalf("after Remove: root %s, consumers %v", root, consumers)
+	}
+	wantActions(t, app, "gemini", Actions{SetUp: "repair", Remove: true, Folder: gemini, Found: true})
 }

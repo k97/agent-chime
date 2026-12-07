@@ -1,11 +1,15 @@
 # Agent Chime
 
 Agent Chime (a working name) is a desktop app for the notification engine in
-this repository. On macOS it sets up Codex, OpenCode and Gemini CLI from the
-engine inside the app: you choose them on first launch, and can set them up
-again or remove them later under **Preferences > Agents**. When the original
-agent-notifications installation is on the Mac, Agent Chime leaves its whole
-setup as it is and does not set up or remove any agent. The app edits the
+this repository. On macOS it sets up Codex, OpenCode, Gemini CLI and Claude
+Code from the engine inside the app: you choose them on first launch, and can
+set them up again or remove them later under **Preferences > Agents**. Claude
+Code is set up the way the original installs it, through `claude plugin` and
+Agent Chime's marketplace `agent-chime`, so it needs the network and Claude
+Code's own `claude` command. When the original agent-notifications installation
+is on the Mac, Agent Chime leaves its whole setup as it is and does not set up
+or remove any agent; the one exception is that it can still remove its own
+Claude Code plugin and marketplace. The app edits the
 engine's notification settings (Sounds, and Delivery for when and where they
 are sent), previews sounds, sends a test notification and shows the state of
 each engine install. OpenCode, Cursor CLI and Gemini CLI, when set up, get
@@ -79,6 +83,26 @@ To open the app:
 ```bash
 throwaway ./bin/agent-chime
 ```
+
+## Remove Agent Chime from Claude Code by hand
+
+**Preferences > Agents > Remove** does this for you. To do it from a terminal,
+run these in order. `<version>` is the folder under
+`~/.claude/plugins/cache/agent-chime/claude-notifications-go/` that holds
+`bin/claude-notifications`.
+
+```bash
+~/.claude/plugins/cache/agent-chime/claude-notifications-go/<version>/bin/claude-notifications \
+  internal-install-runtime --remove --consumer claude-hooks \
+  --target ~/.claude/plugins/cache/agent-chime/claude-notifications-go/<version>/bin
+claude plugin uninstall claude-notifications-go@agent-chime
+claude plugin marketplace remove agent-chime
+```
+
+The first command takes Claude Code out of the shared record of installed
+engines, so the other agents keep working after Claude Code deletes the plugin
+folder. The other two leave the original's plugin, if any, as it is. Your
+notification settings are kept.
 
 ## License
 
