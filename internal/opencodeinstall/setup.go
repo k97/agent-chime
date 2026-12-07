@@ -119,7 +119,7 @@ func Apply(ctx context.Context, r Request) error {
 	if r.RuntimeRoot == "" {
 		if registered {
 			r.RuntimeRoot = previous.RuntimeRoot
-		} else if ledger.ID != "" {
+		} else if ledger.RuntimeRoot != "" {
 			r.RuntimeRoot = ledger.RuntimeRoot
 		} else {
 			return errors.New("runtime root required")
@@ -129,7 +129,7 @@ func Apply(ctx context.Context, r Request) error {
 	if err != nil {
 		return err
 	}
-	if ledger.ID != "" && ledger.RuntimeRoot != r.RuntimeRoot {
+	if ledger.RuntimeRoot != "" && ledger.RuntimeRoot != r.RuntimeRoot { // "": the last agent left Claude's cache as the root
 		return errors.New("runtime root differs from managed installation")
 	}
 	if registered && previous.RuntimeRoot != r.RuntimeRoot {

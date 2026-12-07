@@ -258,3 +258,40 @@ func TestRemoveLastClaudeHooksKeepsCacheFiles(t *testing.T) {
 		t.Errorf("Claude's cache file changed: %q, %v", data, err)
 	}
 }
+
+// Claude set up from Terminal first: its cache is the record's root. Removing
+// it as the last consumer forgets that root, so the next agent names a fresh one.
+func TestLastRemovalClearsRecordRoot(t *testing.T) {
+	f := newCacheReleaseFixture(t)
+	if l := f.mustInstall(t, "claude-hooks", f.claudeRoot, f.claudePrimary); l.RuntimeRoot != f.claudeRoot {
+		t.Fatalf("record root = %s, want %s", l.RuntimeRoot, f.claudeRoot)
+	}
+	after, err := f.remove("claude-hooks", f.claudeRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(after.Consumers) != 0 || after.RuntimeRoot != "" {
+		t.Fatalf("after last removal: root %q, consumers %v", after.RuntimeRoot, after.Consumers)
+	}
+	gemini, err := f.install(t, "gemini-notifications", f.shared, f.sharedPrimary)
+	if err != nil {
+		t.Fatalf("Gemini install after last removal: %v", err)
+	}
+	if gemini.RuntimeRoot != f.shared {
+		t.Fatalf("record root = %s, want %s", gemini.RuntimeRoot, f.shared)
+	}
+}
+
+// Another consumer stays: the record keeps its root.
+func TestNonLastRemovalKeepsRecordRoot(t *testing.T) {
+	f := newCacheReleaseFixture(t)
+	f.mustInstall(t, "claude-hooks", f.claudeRoot, f.claudePrimary)
+	f.mustInstall(t, "gemini-notifications", f.shared, f.sharedPrimary)
+	after, err := f.remove("claude-hooks", f.claudeRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.RuntimeRoot != f.claudeRoot || len(after.Consumers) != 1 {
+		t.Fatalf("after removal: root %q, consumers %v", after.RuntimeRoot, after.Consumers)
+	}
+}

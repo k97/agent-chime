@@ -628,3 +628,34 @@ func TestFrozenChannelsRefuseLaterRevocation(t *testing.T) {
 		t.Fatalf("revoked decision changed: %+v %v", fields, err)
 	}
 }
+
+// Claude Code set up from Terminal first, then removed: the record keeps its ID
+// but forgets Claude's cache as its root. OpenCode then needs a runtime root of
+// its own and makes it the record's.
+func TestInstallAfterClaudeCacheRootCleared(t *testing.T) {
+	ctx, r, _ := fixture(t)
+	cache := filepath.Join(filepath.Dir(r.ControlRoot), ".claude", "plugins", "cache", "agent-chime", "claude-notifications-go", "2.0.0")
+	claude := installruntime.Request{ControlRoot: r.ControlRoot, RuntimeRoot: cache, Owner: "existing-installer", ConsumerID: "claude-hooks"}
+	if _, err := installruntime.Commit(ctx, claude); err != nil {
+		t.Fatal(err)
+	}
+	claude.RemoveConsumer = true
+	cleared, err := installruntime.Commit(ctx, claude)
+	if err != nil || cleared.ID == "" || cleared.RuntimeRoot != "" {
+		t.Fatalf("cleared record: %+v %v", cleared, err)
+	}
+	r.RuntimeRoot = ""
+	if err := Apply(ctx, r); err == nil || err.Error() != "runtime root required" {
+		t.Fatalf("install without a root = %v", err)
+	}
+	if l, _, err := installruntime.ReadOwnership(r.ControlRoot); err != nil || l.Generation != cleared.Generation {
+		t.Fatalf("refused install changed the record: %+v %v", l, err)
+	}
+	r.RuntimeRoot = filepath.Join(r.ControlRoot, "runtime")
+	if err := Apply(ctx, r); err != nil {
+		t.Fatalf("install after the root was cleared: %v", err)
+	}
+	if l, _, err := installruntime.ReadOwnership(r.ControlRoot); err != nil || l.RuntimeRoot != r.RuntimeRoot {
+		t.Fatalf("record root = %q, want %q (%v)", l.RuntimeRoot, r.RuntimeRoot, err)
+	}
+}

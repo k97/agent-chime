@@ -129,7 +129,7 @@ func Apply(ctx context.Context, r Request) error {
 	if err != nil {
 		return err
 	}
-	if l.ID != "" && l.RuntimeRoot != r.RuntimeRoot {
+	if l.RuntimeRoot != "" && l.RuntimeRoot != r.RuntimeRoot { // "": the last agent left Claude's cache as the root
 		return errors.New("runtime root differs from managed installation")
 	}
 	if registered && c.RuntimeRoot != r.RuntimeRoot {

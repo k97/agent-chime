@@ -899,6 +899,12 @@ func Commit(ctx context.Context, r Request) (result Ledger, resultErr error) {
 	}
 	if len(next.Consumers) == 0 {
 		next.Enabled = false
+		// Claude deletes its cache folder, so the next first agent names a fresh
+		// root. Any other root, or one a pending intent still names, is kept for
+		// the retained-only reinstall.
+		if next.PendingMutation == nil && versionedClaudeCacheRoot(next.RuntimeRoot) {
+			next.RuntimeRoot = ""
+		}
 	}
 	native := r.Native
 	if native != nil {
