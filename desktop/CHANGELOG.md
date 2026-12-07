@@ -18,6 +18,8 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ### Changed
 
+- The app in Finder and `/Applications` is now named **Agent Chime** (was `agent-chime`).
+  Copies updated in place keep the old name; the uninstaller finds both.
 - Remove also forgets the agent's sound choices and sessions. Next to the
   original installation, Claude Code's are kept, because the two share them.
 

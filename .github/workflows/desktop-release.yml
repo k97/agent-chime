@@ -96,7 +96,7 @@ jobs:
           if grep -rilE 'agentation|react-dom' frontend/dist; then exit 1; fi
       - name: Require the compiled app icon
         run: |
-          car=bin/agent-chime.app/Contents/Resources/Assets.car
+          car="bin/Agent Chime.app/Contents/Resources/Assets.car"
           info="$(xcrun assetutil --info "$car" 2>&1 || true)" # captured: grep -q would end the pipe early under pipefail
           if [ ! -s "$car" ] || ! grep -qF '"Name" : "appicon"' <<< "$info"; then
             echo "::error::$car is missing or has no appicon, so macOS would show the legacy icon in a border. wails3 generate icons skips the asset catalog without failing when actool is older than 26."
@@ -153,17 +153,17 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
-          engine=bin/agent-chime.app/Contents/Resources/engine
+          engine="bin/Agent Chime.app/Contents/Resources/engine"
           build/darwin/engine-bundle.sh "$engine" ../swift-notifier/ClaudeNotifier.app
           # Inner code first, so the app's seal covers the signed engines and helper. No --deep: it
           # would re-sign the helper without its entitlements.
           for arch in arm64 amd64; do
             codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$engine/bin/claude-notifications-darwin-$arch"
           done
-          codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" bin/agent-chime.app
-          ditto -c -k --keepParent --norsrc bin/agent-chime.app "$RUNNER_TEMP/notarize.zip"
+          codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "bin/Agent Chime.app"
+          ditto -c -k --keepParent --norsrc "bin/Agent Chime.app" "$RUNNER_TEMP/notarize.zip"
           xcrun notarytool submit "$RUNNER_TEMP/notarize.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD" --wait
-          xcrun stapler staple bin/agent-chime.app
+          xcrun stapler staple "bin/Agent Chime.app"
       - name: Build the disk image
         env:
           SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
@@ -175,7 +175,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/release" "$RUNNER_TEMP/dmg"
           # The same script as inside the app, for people who deleted the app by hand.
           cp build/darwin/uninstall.sh "$RUNNER_TEMP/release/agent-chime-uninstall.sh"
-          ditto bin/agent-chime.app "$RUNNER_TEMP/dmg/agent-chime.app"
+          ditto "bin/Agent Chime.app" "$RUNNER_TEMP/dmg/Agent Chime.app"
           ln -s /Applications "$RUNNER_TEMP/dmg/Applications"
           dmg="$RUNNER_TEMP/release/agent-chime-$VERSION-darwin-universal.dmg"
           hdiutil create -volname "Agent Chime" -srcfolder "$RUNNER_TEMP/dmg" -format UDZO "$dmg"
@@ -184,7 +184,7 @@ jobs:
           xcrun stapler staple "$dmg"
           # Zipped here because ditto keeps the signature; only a tag needs the update zip.
           if [ "$GITHUB_REF_TYPE" = tag ]; then
-            ditto -c -k --keepParent --norsrc bin/agent-chime.app "$RUNNER_TEMP/release/agent-chime-$VERSION-darwin-universal.zip"
+            ditto -c -k --keepParent --norsrc "bin/Agent Chime.app" "$RUNNER_TEMP/release/agent-chime-$VERSION-darwin-universal.zip"
           fi
       # Repo-built code runs after this; the key must not be usable by it. always(): also after a failure.
       - name: Remove signing material
@@ -196,7 +196,7 @@ jobs:
       # Native staging, helper included, on a machine that is thrown away afterwards.
       - name: Set up Codex from the signed bundle
         env:
-          CHIME_BUNDLE: ${{ github.workspace }}/desktop/bin/agent-chime.app/Contents/Resources/engine
+          CHIME_BUNDLE: ${{ github.workspace }}/desktop/bin/Agent Chime.app/Contents/Resources/engine
           CHIME_BUNDLE_KEEP_HELPER: '1'
         run: |
           go test -count=1 -v -run '^TestSetUpFromBuiltBundle$' ./setup/ | tee "$RUNNER_TEMP/bundle-test.log"
@@ -205,7 +205,7 @@ jobs:
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          engine=bin/agent-chime.app/Contents/Resources/engine
+          engine="bin/Agent Chime.app/Contents/Resources/engine"
           helper="$engine/bin/ClaudeNotifier.app"
           ours="anchor apple generic and certificate leaf[subject.OU] = \"$APPLE_TEAM_ID\""
           codesign --verify --strict -R "=identifier \"io.github.k97.agent-chime.notifier\" and $ours" "$helper"
@@ -219,11 +219,12 @@ jobs:
           fi
           # A newer SDK must not raise a floor: the app and engines say macOS 12, and the helper may not
           # need more than the app that carries it.
-          app_exe="bin/agent-chime.app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' bin/agent-chime.app/Contents/Info.plist)"
+          app_exe="bin/Agent Chime.app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "bin/Agent Chime.app/Contents/Info.plist")"
           for check in "$app_exe arm64 =" "$app_exe x86_64 =" "$engine/bin/claude-notifications-darwin-arm64 arm64 =" \
             "$engine/bin/claude-notifications-darwin-amd64 x86_64 =" "$helper/Contents/MacOS/terminal-notifier-modern arm64 <=" \
             "$helper/Contents/MacOS/terminal-notifier-modern x86_64 <="; do
-            read -r file arch rule <<< "$check"
+            rule="${check##* }" file="${check% *}" # the path has a space: split from the right
+            arch="${file##* }" file="${file% *}"
             minos="$(vtool -arch "$arch" -show-build "$file" | awk '$1 == "minos" {print $2}')"
             if [ -z "$minos" ] || { [ "$rule" = "=" ] && [ "$minos" != 12.0 ]; } ||
               [ "$(printf '%s\n' 12.0 "$minos" | sort -V | tail -n 1)" != 12.0 ]; then
@@ -242,13 +243,13 @@ jobs:
             fi
           done
           # Last, so it also proves that nothing above changed the signed app.
-          codesign --verify --deep --strict --verbose=2 bin/agent-chime.app
+          codesign --verify --deep --strict --verbose=2 "bin/Agent Chime.app"
       # Claude Code's plugin hooks and /claude-notifications-go:init download these from the engine
       # release v<plugin version>. Its own folder, never $RUNNER_TEMP/release: the update manifest and
       # the app's upload read that one.
       - name: Collect the engine files
         run: |
-          engine=bin/agent-chime.app/Contents/Resources/engine/bin
+          engine="bin/Agent Chime.app/Contents/Resources/engine/bin"
           out="$RUNNER_TEMP/engine"
           version="$(plutil -extract version raw -o - ../.claude-plugin/plugin.json)"
           flags="-O2 -g -mmacosx-version-min=12.0" # as build/darwin/engine-bundle.sh

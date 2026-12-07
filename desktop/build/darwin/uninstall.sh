@@ -7,7 +7,8 @@ usage: uninstall.sh [--yes] [--original] [--wait-pid <pid>] [--app <bundle>] [--
   --yes            do not ask for confirmation
   --original       the app says the original installation is here: keep what it shares
   --wait-pid <pid> wait for this process (the app) to exit first, up to 30 s
-  --app <bundle>   the app bundle to remove (default /Applications/agent-chime.app)
+  --app <bundle>   the app bundle to remove (default /Applications/Agent Chime.app, else
+                   /Applications/agent-chime.app, where in-app updates keep older installs)
   --claude <path>  the claude command (default: PATH and the usual install places)
   --help           print this and change nothing
 USAGE
@@ -20,13 +21,18 @@ if [ "${AGENT_CHIME_UID:-$(id -u)}" = 0 ]; then
 	exit 2
 fi
 
-YES=0 FORCE_ORIGINAL=0 WAIT_PID="" CLAUDE="" APP="${AGENT_CHIME_APP:-/Applications/agent-chime.app}"
+YES=0 FORCE_ORIGINAL=0 WAIT_PID="" CLAUDE="" APP="${AGENT_CHIME_APP:-/Applications/Agent Chime.app}" APP_GIVEN=0
+# The Wails updater swaps into the running bundle's path, so installs from before the rename keep the old name.
+# A test seam for the default drops the real old path unless AGENT_CHIME_OLD_APP names one.
+OLD_APP=/Applications/agent-chime.app
+[ -z "${AGENT_CHIME_APP:-}" ] || OLD_APP=""
+OLD_APP="${AGENT_CHIME_OLD_APP:-$OLD_APP}"
 while [ $# -gt 0 ]; do
 	case "$1" in
 	--yes) YES=1 ;;
 	--original) FORCE_ORIGINAL=1 ;;
 	--wait-pid) WAIT_PID="${2:?--wait-pid needs a pid}"; shift ;;
-	--app) APP="${2:?--app needs a path}"; shift ;;
+	--app) APP="${2:?--app needs a path}"; APP_GIVEN=1; shift ;;
 	--claude) CLAUDE="${2:?--claude needs a path}"; shift ;;
 	--help) usage; exit 0 ;;
 	*) usage >&2; exit 2 ;;
@@ -35,13 +41,15 @@ while [ $# -gt 0 ]; do
 done
 
 # A seam without a home would move the real folders into a test's place.
-if [ -z "${AGENT_CHIME_HOME:-}" ] && [ -n "${AGENT_CHIME_TRASH:-}${AGENT_CHIME_LSREGISTER:-}${AGENT_CHIME_APP:-}" ]; then
+if [ -z "${AGENT_CHIME_HOME:-}" ] && [ -n "${AGENT_CHIME_TRASH:-}${AGENT_CHIME_LSREGISTER:-}${AGENT_CHIME_APP:-}${AGENT_CHIME_OLD_APP:-}" ]; then
 	echo "uninstall: refusing: a test seam is set but AGENT_CHIME_HOME is not" >&2
 	exit 2
 fi
 H="${AGENT_CHIME_HOME:-$HOME}"
 case "$H" in "" | /) echo "uninstall: refusing: the home folder is empty or /" >&2; exit 2 ;; esac
 APP="${APP%/}"
+# validate_app still demands Agent Chime's bundle ID, so a foreign bundle at the old name is left alone.
+if [ "$APP_GIVEN" = 0 ] && [ -n "$OLD_APP" ] && [ ! -e "$APP" ] && [ -e "$OLD_APP" ]; then APP="$OLD_APP"; fi
 CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$H/.claude}"
 CODEX_DIR="${CODEX_HOME:-$H/.codex}"
 HELPER_ID=io.github.k97.agent-chime.notifier APP_ID=io.github.k97.agent-chime
