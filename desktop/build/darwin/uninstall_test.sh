@@ -38,6 +38,7 @@ new_case() { # sets T H APP ROOT LOG and the stubs
 echo "engine $*" >>"$LOG"
 case "$*" in
 *setup-codex*) [ -n "${ENGINE_OLD:-}" ] && { echo "unknown option: --remove"; exit 1; } ;;
+*setup-opencode*) [ -z "${ENGINE_FAIL_OPENCODE:-}" ] || { echo "boom"; exit 1; } ;;
 *"consumer claude-hooks"*) [ -z "${ENGINE_FAIL_RUNTIME:-}" ] || exit 1 ;;
 esac
 exit 0
@@ -63,7 +64,7 @@ while [ -e "$d" ]; do n=$((n + 1)); d="$T/trash/$(basename "$1") $n"; done
 mv "$1" "$d"
 STUB
 	chmod +x "$T"/bin/*
-	unset ENGINE_OLD ENGINE_FAIL_RUNTIME CLAUDE_LIST CLAUDE_UNINSTALL_FAIL STRAY_PIDFILE
+	unset ENGINE_OLD ENGINE_FAIL_OPENCODE ENGINE_FAIL_RUNTIME CLAUDE_LIST CLAUDE_UNINSTALL_FAIL STRAY_PIDFILE
 }
 
 mkplist() { # mkplist <bundle> <id>
@@ -228,7 +229,7 @@ new_case; plant_app; plant_home; mkdir -p "$H/.codex"
 printf '{"hooks":{"Stop":[{"hooks":[{"command":"%s/.codex/claude-notifications-go/bin/x"}]}]}}' "$H" >"$H/.codex/hooks.json"
 printf '{"RuntimeRoot":"r","Native":{"Path":"%s"},"Consumers":{"codex:/h/hooks.json":{},"claude-hooks":{"RuntimeRoot":"r"}}}' "$ROOT/native/A.app" >"$ROOT/ownership.json"
 run --yes
-check "codex hooks with a codex: consumer: not treated as the original" bash -c '! [ -d "$1/ownership.json" ] && [ ! -e "$1" ] && grep -q "setup-codex" "$2"' _ "$ROOT" "$LOG"
+check "codex hooks with a codex: consumer: not treated as the original" bash -c '[ ! -e "$1" ] && grep -q "setup-codex" "$2"' _ "$ROOT" "$LOG"
 
 new_case; plant_app; plant_home; mkplist "$APP" com.example.other
 run --yes
@@ -245,6 +246,12 @@ check "home of / : refuses" test "$RC" = 2
 new_case; plant_app; plant_home
 run --yes
 check "summary notes copies from other folders are not stopped" has <(echo "$OUT") "other folders are not stopped"
+
+new_case; plant_app; plant_home
+ENGINE_FAIL_OPENCODE=1 CLAUDE_LIST="claude-notifications-go@agent-chime" run --yes
+check "failed removal: later removals still run, reported, paths trashed" bash -c '
+	grep -q "setup-gemini remove" "$1" && grep -q "setup-codex --remove" "$1" && grep -q "plugin uninstall" "$1" &&
+	grep -q "left in place" <<<"$2" && [ ! -e "$3" ] && [ ! -e "$4" ]' _ "$LOG" "$OUT" "$APP" "$ROOT"
 
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]
