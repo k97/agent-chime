@@ -1446,15 +1446,33 @@ func TestClaudeSetUpFromTerminalFailSafe(t *testing.T) {
 		os.WriteFile(filepath.Join(plugin, "bin", "claude-notifications-darwin-arm64"), nil, 0o700)); err != nil {
 		t.Fatal(err)
 	}
-	setuptest.Record(t, app.controlRoot, plugin, map[string]installruntime.Consumer{"claude-hooks": {RuntimeRoot: plugin}})
+	// Codex set up in the app too: Claude Code is removed last, and nothing else is set up meanwhile.
+	codexRoot := filepath.Join(os.Getenv("CODEX_HOME"), "agent-notifications")
+	setuptest.Record(t, app.controlRoot, plugin, map[string]installruntime.Consumer{"claude-hooks": {RuntimeRoot: plugin}, "codex:" + codexRoot: {RuntimeRoot: codexRoot}})
 	ourClaudePlugin(t, plugin)
+	for _, agent := range []string{"codex", "opencode", "gemini"} {
+		if got, err := app.Actions(agent); err != nil || got.SetUp != "" || got.Reason != refused {
+			t.Fatalf("Actions(%s) = %+v, %v", agent, got, err)
+		}
+		if _, err := app.SetUp(agent); err == nil || err.Error() != refused {
+			t.Fatalf("SetUp(%s) = %v", agent, err)
+		}
+	}
+	calls = nil
+	if _, err := app.Remove("claude"); err == nil || err.Error() != "Claude Code was set up from Terminal. Remove the other agents first, then remove Claude Code." {
+		t.Fatalf("Remove(claude) with Codex left = %v", err)
+	}
+	for _, c := range calls {
+		if c[1] != "test-notification" && c[1] != "--version" {
+			t.Fatalf("ran %q", c)
+		}
+	}
+	// Codex removed: Claude Code alone.
+	setuptest.Record(t, app.controlRoot, plugin, map[string]installruntime.Consumer{"claude-hooks": {RuntimeRoot: plugin}})
 	wantActions(t, app, "opencode", Actions{Reason: refused, Folder: opencode, Found: true})
 	wantActions(t, app, "gemini", Actions{Reason: refused, Folder: gemini, Found: true})
 	if got, err := app.Actions("claude"); err != nil || !got.Remove {
 		t.Fatalf("Actions(claude) = %+v, %v", got, err)
-	}
-	if _, err := app.SetUp("gemini"); err == nil || err.Error() != refused {
-		t.Fatalf("SetUp(gemini) = %v", err)
 	}
 	calls = nil
 	if _, err := app.Remove("claude"); err != nil {
@@ -1479,6 +1497,26 @@ func TestClaudeSetUpFromTerminalFailSafe(t *testing.T) {
 	if runs := runsOf(calls, "setup-gemini"); len(runs) != 1 || !slices.Contains(runs[0], "--runtime-root") ||
 		runs[0][slices.Index(runs[0], "--runtime-root")+1] != filepath.Join(app.controlRoot, "runtime") {
 		t.Fatalf("runs %q", runs)
+	}
+}
+
+// Terminal first, and an entry the app does not know shares the record's root:
+// Claude Code is not the last, so removing it is refused.
+func TestClaudeSetUpFromTerminalWithUnknownConsumer(t *testing.T) {
+	var calls [][]string
+	app, _, plugin := claudeApp(t, &calls)
+	if err := errors.Join(os.MkdirAll(filepath.Join(plugin, "bin"), 0o700), os.WriteFile(filepath.Join(plugin, "bin", "claude-notifications-darwin-arm64"), nil, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	setuptest.Record(t, app.controlRoot, plugin, map[string]installruntime.Consumer{"claude-hooks": {RuntimeRoot: plugin}, "portable:cursor": {RuntimeRoot: plugin}})
+	ourClaudePlugin(t, plugin)
+	if _, err := app.Remove("claude"); err == nil || err.Error() != "Claude Code was set up from Terminal. Remove the other agents first, then remove Claude Code." {
+		t.Fatalf("Remove(claude) = %v", err)
+	}
+	for _, c := range calls {
+		if c[1] != "test-notification" && c[1] != "--version" {
+			t.Fatalf("ran %q", c)
+		}
 	}
 }
 

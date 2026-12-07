@@ -270,12 +270,15 @@ func (a *App) actions(agent string) (Actions, error) {
 		return act, nil
 	}
 	bundle := bundleDir()
+	refusal := setup.ClaudeEngineRefusal(l, claudeDir)
 	if agent == "codex" {
 		codexActions(&act, bundle)
+		if act.SetUp != "" && refusal == setup.SetUpFromTerminal { // Claude Code must stay the last to leave Claude's root
+			act.SetUp, act.Reason = "", refusal
+		}
 	} else {
 		_, act.Remove = l.Consumers[consumerIDs[agent]]
 		act.Remove = act.Remove || agent == "claude" && ourClaude
-		refusal := setup.ClaudeEngineRefusal(l, claudeDir)
 		switch {
 		case engineBinary(bundle, a.os(), runtime.GOARCH) == "":
 			act.Remove, act.Reason = false, noBundle // removing runs the bundled engine too
@@ -380,13 +383,22 @@ func isExecutable(path string) bool {
 }
 
 // removeClaude is refused while OpenCode or Gemini CLI run from Claude Code's
-// plugin folder: Claude deletes it. With Claude Code's command gone and our
-// plugin no longer listed, only the engine's own entry is removed.
+// plugin folder: Claude deletes it. Set up from Terminal, Claude Code goes
+// last: only then does the engine forget its folder as the record's root.
+// With Claude Code's command gone and our plugin no longer listed, only the
+// engine's own entry is removed.
 func (a *App) removeClaude() (string, error) {
 	e, err := a.claudeEnv(bundleDir())
 	l, _, _ := installruntime.ReadOwnership(a.controlRoot)
-	if setup.ClaudeEngineRefusal(l, e.ClaudeDir) == setup.SharedEngine {
+	switch setup.ClaudeEngineRefusal(l, e.ClaudeDir) {
+	case setup.SharedEngine:
 		return "", errors.New(setup.SharedEngine)
+	case setup.SetUpFromTerminal:
+		for id := range l.Consumers {
+			if id != setup.ClaudeConsumerID && id != setup.PreparationConsumerID {
+				return "", errors.New(setup.RemoveOthersFirst)
+			}
+		}
 	}
 	note := ""
 	if errors.Is(err, setup.ErrClaudeNotFound) {

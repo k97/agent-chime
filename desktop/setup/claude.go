@@ -163,11 +163,13 @@ func OurClaudeRoot(root, claudeDir string) bool {
 
 // The fail-safe's refusals: OpenCode or Gemini CLI run from Claude Code's
 // plugin cache (a Mac set up the old way), or only the record's root is there
-// (our plugin installed from Terminal first). Removing Claude Code is refused
-// for SharedEngine only: once it is gone the engine forgets that root.
+// (our plugin installed from Terminal first). Set up from Terminal, Claude
+// Code is removed last (RemoveOthersFirst): once it is gone the engine
+// forgets that root, and Codex, OpenCode and Gemini CLI wait until then.
 const (
 	SharedEngine      = "OpenCode or Gemini CLI still use Claude Code's engine. Remove them first."
 	SetUpFromTerminal = "Claude Code was set up from Terminal. Remove Claude Code in Agent Chime first, then set these up."
+	RemoveOthersFirst = "Claude Code was set up from Terminal. Remove the other agents first, then remove Claude Code."
 )
 
 // ClaudeEngineRefusal says why setting up OpenCode or Gemini CLI is refused:
