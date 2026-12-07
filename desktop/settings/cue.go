@@ -32,6 +32,8 @@ var cueEvents = map[string][]string{
 	"opencode": {"task_complete", "question", "permission_request", "opencode_error"},
 	"cursor":   {"agent_stopping"},
 	"gemini":   {"task_complete", "permission_request"},
+	// Antigravity reports only a finished task: nothing on cancel or failure.
+	"antigravity": {"task_complete"},
 }
 
 // CueEvents lists the events an observer agent reports.

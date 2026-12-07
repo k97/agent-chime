@@ -122,6 +122,9 @@ check "full: exits 0" test "$RC" = 0
 check "full: engine setup lines in order" bash -c '
 	l=$(grep -E "setup-(opencode|gemini|codex)" "$1" | sed "s/ --control-root.*//" | tr "\n" "|")
 	[ "$l" = "engine setup-opencode remove|engine setup-gemini remove|engine setup-codex --remove|" ]' _ "$LOG"
+check "full: antigravity removed via engine, after gemini" bash -c '
+	l=$(grep -E "setup-(gemini|antigravity)" "$1" | sed "s/ --control-root.*//" | tr "\n" "|")
+	[ "$l" = "engine setup-gemini remove|engine setup-antigravity remove|" ]' _ "$LOG"
 check "full: lsregister -u for each native app and the app" bash -c '
 	grep -qF "lsreg -u $2/native/A.app" "$1" && grep -qF "lsreg -u $2/native/B.app" "$1" && grep -qF "lsreg -u $3" "$1"' _ "$LOG" "$ROOT" "$APP"
 check "full: runtime removed before plugin uninstall" before "$LOG" "consumer claude-hooks" "claude plugin uninstall"

@@ -47,7 +47,7 @@ func TestUninstallRemovesThenStarts(t *testing.T) {
 	if err := os.MkdirAll(gemini, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	for _, agent := range []string{"claude", "gemini"} {
+	for _, agent := range []string{"claude", "gemini", "antigravity"} {
 		if _, err := app.SetUp(agent); err != nil {
 			t.Fatal(err)
 		}
@@ -66,12 +66,13 @@ func TestUninstallRemovesThenStarts(t *testing.T) {
 	if err := app.Uninstall(); err != nil {
 		t.Fatal(err)
 	}
-	// Gemini CLI first, Claude Code last; each Remove ran once.
+	// Gemini CLI, then Antigravity, Claude Code last; each Remove ran once.
 	at := func(match func(c []string) bool) int { return slices.IndexFunc(calls, match) }
 	gem := at(func(c []string) bool { return len(c) > 1 && c[1] == "setup-gemini" })
+	agy := at(func(c []string) bool { return len(c) > 1 && c[1] == "setup-antigravity" })
 	cl := at(func(c []string) bool { return c[0] == claude && c[1] == "plugin" && c[2] == "uninstall" })
-	if asked != 1 || gem < 0 || cl < gem {
-		t.Fatalf("asked %d, gemini at %d, claude at %d: %q", asked, gem, cl, calls)
+	if asked != 1 || gem < 0 || agy < gem || cl < agy {
+		t.Fatalf("asked %d, gemini at %d, antigravity at %d, claude at %d: %q", asked, gem, agy, cl, calls)
 	}
 	exe, _ := os.Executable()
 	want := []string{"/bin/bash", script, "--yes", "--wait-pid", strconv.Itoa(os.Getpid()), "--app", filepath.Dir(filepath.Dir(filepath.Dir(exe))), "--claude", claude}

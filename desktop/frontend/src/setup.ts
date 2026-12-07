@@ -8,7 +8,7 @@ import {usageRow} from "./usagerows";
 import type {Ctx} from "./main";
 import * as picker from "./picker";
 
-const names: Record<string, string> = {claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", gemini: "Gemini CLI", pi: "Pi", qoder: "Qoder"};
+const names: Record<string, string> = {claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", gemini: "Gemini CLI", antigravity: "Antigravity", pi: "Pi", qoder: "Qoder"};
 const mac = navigator.userAgent.includes("Mac");
 let failure = "", copied = false, copyReset = 0;
 let busy = ""; // the action that is collecting diagnostics

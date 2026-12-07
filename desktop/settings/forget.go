@@ -10,7 +10,7 @@ import (
 )
 
 // forgettable are the agents whose profile the engine's editor accepts.
-var forgettable = []string{"claude", "codex", "qoder", "pi", "cursor", "gemini"}
+var forgettable = []string{"claude", "codex", "qoder", "pi", "cursor", "gemini", "antigravity"}
 
 // Forget removes every leaf of the agent's profile from the shared file in one
 // edit, so the agent falls back to the shared settings. root is the one Load

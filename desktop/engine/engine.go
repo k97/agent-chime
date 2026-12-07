@@ -157,6 +157,8 @@ func AgentDir(agent, home string, getenv func(string) string) string {
 			home = dir
 		}
 		return filepath.Join(home, ".gemini")
+	case "antigravity": // agy's own state; ~/.gemini/config holds only the shared hook file
+		return filepath.Join(home, ".gemini", "antigravity-cli")
 	}
 	variable := map[string]string{"claude": "CLAUDE_CONFIG_DIR", "codex": "CODEX_HOME"}[agent]
 	if dir := getenv(variable); dir != "" {

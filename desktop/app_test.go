@@ -1108,6 +1108,54 @@ func runsOf(calls [][]string, command string) (found [][]string) {
 	return found
 }
 
+// An agent with no case of its own is an error, never OpenCode's setup.
+func TestEngineSetupUnknownAgentErrors(t *testing.T) {
+	for _, agent := range []string{"", "codex", "claude", "cursor", "nope"} {
+		if _, _, err := engineSetup(agent); err == nil || !strings.Contains(err.Error(), "unsupported agent") {
+			t.Errorf("engineSetup(%q) = %v", agent, err)
+		}
+	}
+	for _, agent := range []string{"opencode", "gemini", "antigravity"} {
+		if i, r, err := engineSetup(agent); err != nil || i == nil || r == nil {
+			t.Errorf("engineSetup(%q) = %v", agent, err)
+		}
+	}
+}
+
+func TestSetUpAndRemoveAntigravity(t *testing.T) {
+	app, _, bundle := setupApp(t)
+	var calls [][]string
+	app.run = engineRuns(&calls, nil)
+	bin := filepath.Join(bundle, "bin", "claude-notifications-"+runtime.GOOS+"-"+runtime.GOARCH)
+	got, err := app.SetUp("antigravity")
+	if err != nil || got.Message != "Antigravity is set up." || got.NextStep != "Restart Antigravity." {
+		t.Fatalf("SetUp = %+v, %v", got, err)
+	}
+	if runs := runsOf(calls, "setup-antigravity"); len(runs) != 1 || runs[0][0] != bin || slices.Contains(runs[0], "--gemini-home") {
+		t.Fatalf("runs %q", runs)
+	}
+}
+
+func TestRemoveAntigravity(t *testing.T) {
+	app, _, bundle := setupApp(t)
+	var calls [][]string
+	app.run = engineRuns(&calls, nil)
+	bin := filepath.Join(bundle, "bin", "claude-notifications-"+runtime.GOOS+"-"+runtime.GOARCH)
+	// Remove runs only for an agent in the record.
+	if _, err := app.Remove("antigravity"); err == nil || len(runsOf(calls, "setup-antigravity")) != 0 {
+		t.Fatalf("Remove not in the record = %v, runs %q", err, calls)
+	}
+	app.controlRoot, _ = observertest.Antigravity(t, "", engineFiles(t)("engine"), "antigravity-event") // a recorded engine that is gone is skipped
+	calls = nil
+	got, err := app.Remove("antigravity")
+	if err != nil || got.Message != "Agent Chime's setup is removed from Antigravity." {
+		t.Fatalf("Remove = %+v, %v", got, err)
+	}
+	if runs := runsOf(calls, "setup-antigravity"); !slices.EqualFunc(runs, [][]string{{bin, "setup-antigravity", "remove", "--control-root", app.controlRoot}}, slices.Equal) {
+		t.Fatalf("runs %q", runs)
+	}
+}
+
 func TestSetUpAndRemoveOpenCodeGemini(t *testing.T) {
 	app, _, bundle := setupApp(t)
 	openCodeGemini(t)
@@ -1307,9 +1355,10 @@ func claudeApp(t *testing.T, calls *[][]string) (app *App, claude, plugin string
 			commit(func(l *installruntime.Ledger) {
 				l.Consumers["claude-hooks"] = installruntime.Consumer{RuntimeRoot: plugin}
 			}, filepath.Join(plugin, "bin", eng))
-		case args[0] == "setup-gemini" && args[1] == "install":
+		case (args[0] == "setup-gemini" || args[0] == "setup-antigravity") && args[1] == "install":
 			commit(func(l *installruntime.Ledger) {
-				l.Consumers["gemini-notifications"] = installruntime.Consumer{Commands: []string{filepath.Join(l.RuntimeRoot, eng), "gemini-event"}}
+				agent := strings.TrimPrefix(args[0], "setup-")
+				l.Consumers[agent+"-notifications"] = installruntime.Consumer{Commands: []string{filepath.Join(l.RuntimeRoot, eng), agent + "-event"}}
 			}, filepath.Join(runtimeRoot, eng))
 		case line == "plugin install claude-notifications-go@agent-chime":
 			ourClaudePlugin(t, plugin)
@@ -1407,7 +1456,7 @@ func TestRemoveOurClaudeNextToTheOriginal(t *testing.T) {
 // A Mac set up the old way, with OpenCode or Gemini CLI running from Claude
 // Code's plugin folder: setting them up and removing Claude Code are refused.
 func TestSharedClaudeEngineFailSafe(t *testing.T) {
-	const refused = "OpenCode or Gemini CLI still use Claude Code's engine. Remove them first."
+	const refused = "OpenCode, Gemini CLI or Antigravity still use Claude Code's engine. Remove them first."
 	var calls [][]string
 	app, _, plugin := claudeApp(t, &calls)
 	opencode, gemini := openCodeGemini(t)

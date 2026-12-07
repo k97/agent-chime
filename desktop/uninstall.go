@@ -12,7 +12,7 @@ import (
 )
 
 // uninstallRemoveOrder puts Claude Code last: it keeps the shared engine until the others are gone.
-var uninstallRemoveOrder = []string{"codex", "opencode", "gemini", "claude"}
+var uninstallRemoveOrder = []string{"codex", "opencode", "gemini", "antigravity", "claude"}
 
 // uninstallScript is the uninstaller inside the app, <app>/Contents/Resources/uninstall.sh,
 // or "" if missing. AGENT_CHIME_UNINSTALL_SCRIPT overrides it outside release builds.

@@ -101,12 +101,23 @@ func Qoder(t testing.TB, desktop bool, commands ...string) (controlRoot, runtime
 // ("" leaves it unset) and any number of commands (a real install has several).
 func Gemini(t testing.TB, route string, commands ...string) (controlRoot, runtimeRoot string) {
 	t.Helper()
+	return observer(t, desktopinstall.GeminiConsumerID, route, commands)
+}
+
+// Antigravity registers the Antigravity consumer, as Gemini does.
+func Antigravity(t testing.TB, route string, commands ...string) (controlRoot, runtimeRoot string) {
+	t.Helper()
+	return observer(t, desktopinstall.AntigravityConsumerID, route, commands)
+}
+
+func observer(t testing.TB, id, route string, commands []string) (controlRoot, runtimeRoot string) {
+	t.Helper()
 	b := sibling(t, portable.Pi) // only its roots and owner are used
 	var patch map[string]json.RawMessage
 	if route != "" {
 		patch = map[string]json.RawMessage{"route": json.RawMessage(route)}
 	}
-	commit(t, b, desktopinstall.GeminiConsumerID, installruntime.Consumer{Registration: "receipt", Commands: commands}, patch)
+	commit(t, b, id, installruntime.Consumer{Registration: "receipt", Commands: commands}, patch)
 	return b.ControlRoot, b.RuntimeRoot
 }
 

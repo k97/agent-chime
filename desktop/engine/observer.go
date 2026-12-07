@@ -38,7 +38,7 @@ const qoderConsumer = "qoder-notifications"
 // Observer is an agent registered in the shared install ledger that only
 // reports events. It is not an Install: it has no engine of its own to probe.
 type Observer struct {
-	Agent  string // "opencode" | "cursor" | "pi" | "qoder" | "gemini"
+	Agent  string // "opencode" | "cursor" | "pi" | "qoder" | "gemini" | "antigravity"
 	State  ObserverState
 	Reason string // plain words; "" when managed
 
@@ -130,6 +130,17 @@ func Observers(ctx context.Context, goos, goarch, controlRoot string) ([]Observe
 			found = append(found, o.damaged(fmt.Sprintf(damagedReason, "Gemini CLI")))
 		} else {
 			found = append(found, o.consented("Gemini CLI", geminiDesktop(snapshot.Fields["route"])))
+		}
+	}
+	if c, ok := ledger.Consumers[desktopinstall.AntigravityConsumerID]; ok {
+		// Antigravity's engine reads the shared settings file, so Config stays empty.
+		// Its receipt, binary and hook-file checks are not repeated here.
+		o := Observer{Agent: "antigravity", ControlRoot: controlRoot, RuntimeRoot: c.RuntimeRoot}
+		desktop, _, err := observerpolicy.RouteChannels(snapshot.Fields["route"], "antigravityNotifications")
+		if snapshotErr != nil || err != nil || snapshot.Installation.Recovery || ledger.Owner != "existing-installer" || len(c.Commands) == 0 || c.RuntimeRoot == "" {
+			found = append(found, o.damaged(fmt.Sprintf(damagedReason, "Antigravity")))
+		} else {
+			found = append(found, o.consented("Antigravity", desktop))
 		}
 	}
 	return found, nil

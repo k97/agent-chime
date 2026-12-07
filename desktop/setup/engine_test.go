@@ -111,6 +111,30 @@ func TestGeminiInstallArgs(t *testing.T) {
 	wantCalls(t, r.calls, [][]string{installArgs("setup-gemini", true, "--home", home, "--gemini-home", "/g"), configInit})
 }
 
+// Antigravity takes Gemini's flags minus --gemini-home, whatever GEMINI_CLI_HOME says.
+func TestAntigravityInstallArgs(t *testing.T) {
+	for _, first := range []bool{false, true} {
+		e, home := engineEnv(t, first)
+		t.Setenv("GEMINI_CLI_HOME", "/g")
+		r := &recorder{t: t}
+		if _, err := Antigravity(context.Background(), r.run, e); err != nil {
+			t.Fatal(err)
+		}
+		wantCalls(t, r.calls, [][]string{installArgs("setup-antigravity", first, "--home", home), configInit})
+		for _, a := range r.calls[0] {
+			if a == "--gemini-home" {
+				t.Fatalf("passed --gemini-home: %q", r.calls[0])
+			}
+		}
+	}
+	e, _ := engineEnv(t, false)
+	r := &recorder{t: t}
+	if err := RemoveAntigravity(context.Background(), r.run, e); err != nil {
+		t.Fatal(err)
+	}
+	wantCalls(t, r.calls, [][]string{{"/b/bin/claude-notifications-x", "setup-antigravity", "remove", "--control-root", "/c"}})
+}
+
 func TestRemoveArgs(t *testing.T) {
 	e, _ := engineEnv(t, true) // FirstRuntime never reaches a removal
 	r := &recorder{t: t}

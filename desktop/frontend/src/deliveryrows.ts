@@ -45,7 +45,7 @@ export const presets: [string, string][] = [["slack", "Slack"], ["discord", "Dis
 const formats: [string, string][] = [["json", "JSON"], ["text", "Text"]];
 const hookLabels = Object.fromEntries([...events, ["agent_stopping", "Agent stopped"]]);
 const attrs = `autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"`; // what is typed is a secret or an id: the system must not rewrite it
-const hookCopy = "Claude Code, Codex and Qoder send everything above. Pi and Gemini CLI send without your custom headers or payload fields. Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers. Pi, Gemini CLI and Cursor CLI send webhooks only if webhooks were chosen when they were set up. OpenCode keeps its own settings.";
+const hookCopy = "Claude Code, Codex and Qoder send everything above. Pi, Gemini CLI and Antigravity send without your custom headers or payload fields. Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers. Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up. OpenCode keeps its own settings.";
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]!);
 const notice = (html: string) => `<p class="notice"><span>${html}</span></p>`;
@@ -164,7 +164,7 @@ export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
     const all = !seen.agent, fields = view.Fields ?? [];
     const shared = (f: Field) => all && sharedOnly.includes(f.Key);
     const group = (title: string, list: Field[]) => list.length ? `<h2>${title}</h2><div class="group">${list.map(f => field(f, seen)).join("")}</div>` : "";
-    const top = all ? `<p class="intro small subtle">Gemini CLI, Cursor CLI and OpenCode ignore these and always notify at once.</p>`
+    const top = all ? `<p class="intro small subtle">Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once.</p>`
         + seen.observers.filter(o => others[o.Agent] && !o.SharedFile).map(o => notice(`${others[o.Agent]} uses another settings file, so changes here don't reach it.`)).join("") : "";
     return top + group("When to notify", fields.filter(f => !shared(f))) + group("Claude Code, Codex and Qoder", fields.filter(shared))
         + (all ? rules(view.Rules ?? [], seen.draft ?? emptyDraft) : "") + (all && view.Webhook ? webhook(view.Webhook, seen) : "")

@@ -115,6 +115,39 @@ func TestGeminiCuesThroughTheApp(t *testing.T) {
 	}
 }
 
+// Only the agents with a case of their own load cues: Qoder and Pi are observers
+// too, and must never be read as OpenCode.
+func TestLoadCuesUnknownAgentErrors(t *testing.T) {
+	testenv.Set(t, t.TempDir())
+	root, _ := observertest.Qoder(t, true, "/engine", "qoder-event")
+	app := &App{controlRoot: root}
+	if _, err := app.LoadCues("qoder"); err == nil || !strings.Contains(err.Error(), "unsupported agent") {
+		t.Errorf("LoadCues(qoder) = %v", err)
+	}
+	if _, err := app.SaveCues("qoder", "any", []settings.CueChange{{Field: "enabled"}}); err == nil || !strings.Contains(err.Error(), "unsupported agent") {
+		t.Errorf("SaveCues(qoder) = %v", err)
+	}
+}
+
+// Antigravity's engine reads the shared file, so its tab edits agents.antigravity there.
+func TestAntigravityCuesThroughTheApp(t *testing.T) {
+	testenv.Set(t, t.TempDir())
+	root, _ := observertest.Antigravity(t, `{"antigravityNotifications":{"desktop":true,"webhook":false}}`, "/engine", "antigravity-event")
+	app := &App{controlRoot: root}
+	found, err := app.Observers()
+	if err != nil || len(found) != 1 || found[0].Agent != "antigravity" || found[0].Config != "" {
+		t.Fatalf("Observers = %+v, %v", found, err)
+	}
+	v, err := app.LoadCues("antigravity")
+	if err != nil || v.Agent != "antigravity" || len(v.Events) != 1 || v.Events[0].Status != "task_complete" {
+		t.Fatalf("LoadCues = %+v, %v", v, err)
+	}
+	v, err = app.SaveCues("antigravity", v.Revision, []settings.CueChange{{Status: "task_complete", Field: "enabled"}})
+	if err != nil || v.Events[0].Enabled || !v.Events[0].Overridden {
+		t.Fatalf("SaveCues = %+v, %v", v, err)
+	}
+}
+
 // The OpenCode engine is run only as discovered for that very call: a binary
 // changed since the screen loaded is never run again. The runner is a fake.
 func TestOpenCodeCuesUseAFreshObserver(t *testing.T) {

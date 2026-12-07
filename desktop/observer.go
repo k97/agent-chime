@@ -72,10 +72,12 @@ func (a *App) LoadCues(agent string) (settings.CueView, error) {
 	switch agent {
 	case "cursor":
 		return settings.LoadCursor(cursorSource(o))
-	case "gemini":
-		return settings.LoadGemini(o.RuntimeRoot)
+	case "gemini", "antigravity":
+		return settings.LoadGemini(agent, o.RuntimeRoot)
+	case "opencode":
+		return settings.LoadOpenCode(context.Background(), openCodeSource(o), openCodeEngine(o))
 	}
-	return settings.LoadOpenCode(context.Background(), openCodeSource(o), openCodeEngine(o))
+	return settings.CueView{}, fmt.Errorf("unsupported agent %q", agent)
 }
 
 // SaveCues applies changes to the settings of a managed observer agent read at revision.
@@ -88,10 +90,12 @@ func (a *App) SaveCues(agent, revision string, changes []settings.CueChange) (se
 	switch agent {
 	case "cursor":
 		return settings.SaveCursor(cursorSource(o), revision, changes)
-	case "gemini":
-		return settings.SaveGemini(o.RuntimeRoot, revision, changes)
+	case "gemini", "antigravity":
+		return settings.SaveGemini(agent, o.RuntimeRoot, revision, changes)
+	case "opencode":
+		return settings.SaveOpenCode(context.Background(), openCodeSource(o), openCodeEngine(o), revision, changes)
 	}
-	return settings.SaveOpenCode(context.Background(), openCodeSource(o), openCodeEngine(o), revision, changes)
+	return settings.CueView{}, fmt.Errorf("unsupported agent %q", agent)
 }
 
 func cursorSource(o engine.Observer) settings.CursorSource {

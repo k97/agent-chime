@@ -13,11 +13,11 @@ The Solar SVG bodies in `frontend/src/icons.ts` are copied unchanged from that s
 ## Agent logos
 
 The `claude-code-logo`, `codex-logo`, `opencode-logo`, `cursor-logo`, `gemini-cli-logo`,
-`qoder-logo` and `pi-logo` drawings in `frontend/src/icons.ts` are copied from
-[LobeHub icons](https://github.com/lobehub/lobe-icons), MIT. The last five come from
-`@lobehub/icons-static-svg` 1.107.0 (`opencode`, `cursor`, `geminicli-color`, `qoder-color`
-and `pi`), with the outer `<svg>` element removed, its fill moved to the paths and the
-gradient ID renamed. Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Qoder and Pi, their
+`qoder-logo`, `pi-logo` and `antigravity-logo` drawings in `frontend/src/icons.ts` are copied from
+[LobeHub icons](https://github.com/lobehub/lobe-icons), MIT. The last six come from
+`@lobehub/icons-static-svg` 1.107.0 (`opencode`, `cursor`, `geminicli-color`, `qoder-color`,
+`pi` and `antigravity`), with the outer `<svg>` element removed, its fill moved to the paths and the
+gradient ID renamed. Claude Code, Codex, OpenCode, Cursor, Gemini CLI, Antigravity, Qoder and Pi, their
 names and logos, are trademarks of their owners; the logos only identify the agent.
 
 ```

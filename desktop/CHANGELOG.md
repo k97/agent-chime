@@ -9,6 +9,9 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ### Added
 
+- **Antigravity** (`agy`) can be set up and removed under Preferences > Agents
+  on macOS, and has a tab of switches. It alerts only for a finished task. Its
+  hook is in `~/.gemini/config/hooks.json`.
 - **Preferences > Danger > Uninstall Agent Chime…** (macOS). It removes Agent
   Chime from every agent, forgets its settings and moves the app to the Trash.
   Each release also publishes the script as `agent-chime-uninstall.sh`.

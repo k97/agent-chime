@@ -215,17 +215,22 @@ const (
 )
 
 // setupAgents names the agents the app sets up, as the user knows them.
-var setupAgents = map[string]string{"codex": "Codex", "opencode": "OpenCode", "gemini": "Gemini CLI", "claude": "Claude Code"}
+var setupAgents = map[string]string{"codex": "Codex", "opencode": "OpenCode", "gemini": "Gemini CLI", "antigravity": "Antigravity", "claude": "Claude Code"}
 
 // consumerIDs are the record's names of the agents the app sets up through the record.
-var consumerIDs = map[string]string{"opencode": desktopinstall.OpenCodeConsumerID, "gemini": desktopinstall.GeminiConsumerID, "claude": claudeConsumerID}
+var consumerIDs = map[string]string{"opencode": desktopinstall.OpenCodeConsumerID, "gemini": desktopinstall.GeminiConsumerID, "antigravity": desktopinstall.AntigravityConsumerID, "claude": claudeConsumerID}
 
 // engineSetup is the setup and removal of an agent the bundled engine sets up.
-func engineSetup(agent string) (func(context.Context, engine.Runner, setup.Env) (setup.Report, error), func(context.Context, engine.Runner, setup.Env) error) {
-	if agent == "gemini" {
-		return setup.Gemini, setup.RemoveGemini
+func engineSetup(agent string) (func(context.Context, engine.Runner, setup.Env) (setup.Report, error), func(context.Context, engine.Runner, setup.Env) error, error) {
+	switch agent {
+	case "opencode":
+		return setup.OpenCode, setup.RemoveOpenCode, nil
+	case "gemini":
+		return setup.Gemini, setup.RemoveGemini, nil
+	case "antigravity":
+		return setup.Antigravity, setup.RemoveAntigravity, nil
 	}
-	return setup.OpenCode, setup.RemoveOpenCode
+	return nil, nil, fmt.Errorf("unsupported agent %q", agent)
 }
 
 // SetupResult is what a setup or remove did, in plain words.
@@ -347,7 +352,10 @@ func (a *App) SetUp(agent string) (SetupResult, error) {
 	default:
 		l, _, lerr := installruntime.ReadOwnership(a.controlRoot)
 		e := setup.Env{Bundle: bundle, ControlRoot: a.controlRoot, Engine: engineBinary(bundle, a.os(), runtime.GOARCH), FirstRuntime: lerr == nil && l.RuntimeRoot == ""}
-		install, _ := engineSetup(agent)
+		var install func(context.Context, engine.Runner, setup.Env) (setup.Report, error)
+		if install, _, err = engineSetup(agent); err != nil {
+			return SetupResult{}, err
+		}
 		r, err = install(context.Background(), a.runner(), e)
 		err = plainError(err)
 	}
@@ -506,8 +514,10 @@ func (a *App) Remove(agent string) (SetupResult, error) {
 		note, err = a.removeClaude()
 	default:
 		e := setup.Env{ControlRoot: a.controlRoot, Engine: engineBinary(bundleDir(), a.os(), runtime.GOARCH)}
-		_, remove := engineSetup(agent)
-		err = plainError(remove(context.Background(), a.runner(), e))
+		var remove func(context.Context, engine.Runner, setup.Env) error
+		if _, remove, err = engineSetup(agent); err == nil {
+			err = plainError(remove(context.Background(), a.runner(), e))
+		}
 	}
 	a.Installs()
 	if err != nil {

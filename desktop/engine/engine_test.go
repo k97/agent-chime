@@ -570,3 +570,13 @@ func TestAgentDirOpenCodeGemini(t *testing.T) {
 		}
 	}
 }
+
+// agy keeps its state in ~/.gemini/antigravity-cli; ~/.gemini/config (the hook file) is not it.
+func TestAgentDirAntigravity(t *testing.T) {
+	want := filepath.FromSlash("/h/.gemini/antigravity-cli")
+	for _, env := range []map[string]string{nil, {"GEMINI_CLI_HOME": "/g"}} {
+		if got := AgentDir("antigravity", "/h", func(k string) string { return env[k] }); got != want {
+			t.Errorf("%v: %s, want %s", env, got, want)
+		}
+	}
+}

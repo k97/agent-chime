@@ -21,7 +21,7 @@ const notice = "Another notification helper is active on this Mac.";
 let table: Record<string, A | Error> = {};
 const calls: string[] = [];
 let gate: Record<string, Promise<void>> = {}, failing = new Set<string>(), failText = "";
-const steps: Record<string, string> = {codex: "In Codex, open /hooks, trust the Agent Chime entries, then start a new session.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI.", claude: "Start a new Claude Code session."};
+const steps: Record<string, string> = {codex: "In Codex, open /hooks, trust the Agent Chime entries, then start a new session.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI.", antigravity: "Restart Antigravity.", claude: "Start a new Claude Code session."};
 let running = 0, overlap = false;
 const result = (what: string, agent: string) => async () => {
     calls.push(`${what}:${agent}`);
@@ -32,7 +32,8 @@ const result = (what: string, agent: string) => async () => {
     return {Message: `${agent} is ${what === "set" ? "set up" : "removed"}.`, NextStep: what === "set" ? steps[agent] : "", Warnings: agent === "gemini" ? ["Careful."] : null};
 };
 (globalThis as any).fakeApp = {
-    Actions: async (agent: string) => { const a = table[agent]; if (a instanceof Error) throw a; return a; },
+    // Antigravity reads as another installation's unless a case names it, so older cases keep their rows.
+    Actions: async (agent: string) => { const a = table[agent] ?? (agent === "antigravity" ? act({Other: true, SetUp: "", Reason: other}) : undefined); if (a instanceof Error) throw a; return a; },
     SetUp: (agent: string) => result("set", agent)(),
     Remove: (agent: string) => result("remove", agent)(),
 };
@@ -58,8 +59,8 @@ const idle = {codex: act({Notice: notice}), opencode: act(), gemini: act()};
 // 1. Rows, order and states.
 await reset({codex: act({Notice: notice}), opencode: act({Found: false}), gemini: act({SetUp: "", Reason: noBundle})});
 let html = render(ctx, {first: true});
-const order = ["Codex", "OpenCode", "Gemini CLI", "Claude Code", "Qoder", "Cursor CLI", "Pi"].map(n => html.indexOf(`<span class="name">${n}</span>`));
-assert.ok(order.every((n, i) => n > 0 && (!i || n > order[i - 1])), "seven rows in order");
+const order = ["Codex", "OpenCode", "Gemini CLI", "Antigravity", "Claude Code", "Qoder", "Cursor CLI", "Pi"].map(n => html.indexOf(`<span class="name">${n}</span>`));
+assert.ok(order.every((n, i) => n > 0 && (!i || n > order[i - 1])), "eight rows in order");
 assert.match(html, /<h1>Choose your agents<\/h1>/);
 assert.ok(html.includes("Agent Chime sets up the agents you tick. You can change this later in Preferences."));
 assert.match(rowOf(html, "codex"), /Found on this Mac/);
@@ -147,7 +148,7 @@ click(ctx, btn("pk-close"));
 
 // 5. Other rows: not tickable, never removable; the line and the closing button change.
 const o = act({Other: true, SetUp: "", Reason: other});
-await reset({codex: o, opencode: o, gemini: o, claude: o});
+await reset({codex: o, opencode: o, gemini: o, antigravity: o, claude: o});
 html = render(ctx, {first: true});
 assert.ok(rowOf(html, "codex").includes(other) && !/checked/.test(rowOf(html, "codex")) && /type="checkbox"[^>]*disabled/.test(rowOf(html, "codex")));
 assert.ok(html.includes("You can still change sounds and delivery in Agent Chime.") && html.includes(">Continue<") && !html.includes("Not now"));
@@ -155,14 +156,14 @@ assert.match(set(html), /disabled/);
 click(ctx, btn("pk-set")); await settle();
 assert.deepEqual(calls, [], "Set up stays off");
 assert.ok(!render(ctx, {first: false}).includes("Remove"), "no Remove for Other even if Go said so");
-table = {codex: o, opencode: o, gemini: o, claude: o}; await load(ctx);
+table = {codex: o, opencode: o, gemini: o, antigravity: o, claude: o}; await load(ctx);
 assert.equal(needsFirst(ctx), true, "all Other: the screen shows, with Continue");
 click(ctx, btn("pk-close"));
 assert.equal(store["picker-done"], "1");
 
 // 6. No engine in the build (and Windows): Set up is off, Not now closes and stores.
 const none = act({SetUp: "", Reason: noBundle});
-await reset({codex: none, opencode: none, gemini: none});
+await reset({codex: none, opencode: none, gemini: none, antigravity: none});
 html = render(ctx, {first: true});
 assert.match(set(html), /disabled/);
 assert.ok(html.includes(noBundle) && html.includes(">Not now<"));
@@ -186,7 +187,7 @@ assert.equal(needsFirst(ctx), true, "no memory: shows again");
 await reset({codex: act({Remove: true}), opencode: act(), gemini: act()});
 assert.equal(needsFirst(ctx), false);
 ctx.remember = keep;
-await reset({codex: new Error("boom"), opencode: new Error("boom"), gemini: new Error("boom")});
+await reset({codex: new Error("boom"), opencode: new Error("boom"), gemini: new Error("boom"), antigravity: new Error("boom")});
 assert.equal(needsFirst(ctx), false, "nothing could be read: do not ask");
 assert.ok(render(ctx, {first: false}).includes("boom"));
 
@@ -288,4 +289,13 @@ assert.match(rowOf(render(ctx, {first: false}), "claude"), /Removing…/);
 releaseClaude();
 await settle();
 assert.deepEqual(calls, ["remove:claude"]);
+// Antigravity: a row of its own, set up in the list order after Gemini CLI and before Claude Code.
+await reset({codex: act({Found: false}), opencode: act({Found: false}), gemini: act({Found: false}), antigravity: act({Folder: "~/.gemini/antigravity-cli"}), claude: act({Found: false})});
+html = render(ctx, {first: true});
+assert.ok(rowOf(html, "antigravity").includes("Antigravity") && / checked/.test(rowOf(html, "antigravity")), "Antigravity starts ticked when found");
+assert.ok(html.indexOf('<span class="name">Gemini CLI</span>') < html.indexOf('<span class="name">Antigravity</span>') && html.indexOf('<span class="name">Antigravity</span>') < html.indexOf('<span class="name">Claude Code</span>'));
+click(ctx, btn("pk-set"));
+await settle();
+assert.deepEqual(calls, ["set:antigravity"]);
+assert.ok(render(ctx, {first: true}).includes("antigravity is set up. Restart Antigravity."));
 console.log("picker ok");

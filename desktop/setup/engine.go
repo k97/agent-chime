@@ -26,6 +26,11 @@ func Gemini(ctx context.Context, run engine.Runner, e Env) (Report, error) {
 	return install(ctx, run, e, "setup-gemini", folder("--gemini-home", "GEMINI_CLI_HOME"))
 }
 
+// Antigravity sets up or repairs Antigravity CLI (agy) with the bundled engine e.Engine.
+func Antigravity(ctx context.Context, run engine.Runner, e Env) (Report, error) {
+	return install(ctx, run, e, "setup-antigravity")
+}
+
 // RemoveOpenCode removes what the record set up for OpenCode.
 func RemoveOpenCode(ctx context.Context, run engine.Runner, e Env) error {
 	return remove(ctx, run, e, "setup-opencode")
@@ -34,6 +39,11 @@ func RemoveOpenCode(ctx context.Context, run engine.Runner, e Env) error {
 // RemoveGemini removes what the record set up for Gemini CLI.
 func RemoveGemini(ctx context.Context, run engine.Runner, e Env) error {
 	return remove(ctx, run, e, "setup-gemini")
+}
+
+// RemoveAntigravity removes what the record set up for Antigravity CLI.
+func RemoveAntigravity(ctx context.Context, run engine.Runner, e Env) error {
+	return remove(ctx, run, e, "setup-antigravity")
 }
 
 // folder passes the agent folder the engine would read from variable, explicitly.

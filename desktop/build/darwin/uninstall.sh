@@ -149,7 +149,7 @@ plan() {
 		note "    (its app, WebKit and Caches folders, and $PLUGIN with its cache);"
 		note "    the shared folder, native/ and other agents' hooks stay. Why: ${WHY[*]}"
 	else
-		note "  - remove its hooks from Claude Code, Codex, Gemini CLI and OpenCode"
+		note "  - remove its hooks from Claude Code, Codex, Gemini CLI, Antigravity and OpenCode"
 		note "  - move the app, its folders and the control root to the Trash"
 	fi
 }
@@ -249,9 +249,10 @@ remove_agents() {
 	if [ "$ORIGINAL" = 0 ] && [ -n "$ENGINE" ]; then
 		remove_simple "OpenCode hooks" setup-opencode remove || true
 		remove_simple "Gemini CLI hooks" setup-gemini remove || true
+		remove_simple "Antigravity hooks" setup-antigravity remove || true
 		remove_codex
 	elif [ "$ORIGINAL" = 1 ]; then
-		LEFT+=("Codex, Gemini CLI and OpenCode hooks (shared with the original)")
+		LEFT+=("Codex, Gemini CLI, Antigravity and OpenCode hooks (shared with the original)")
 	fi
 	remove_claude
 }

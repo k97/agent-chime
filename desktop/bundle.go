@@ -91,7 +91,7 @@ func originalHere(l installruntime.Ledger, pending bool, readErr error, home, go
 // installation, which Agent Chime then leaves alone for every agent. A record
 // with no consumer is no one's. Its helper's identifier decides; with none, or
 // one that cannot be read, the first agent engine recorded answering the probe
-// does: Codex, Gemini CLI and OpenCode first, as their engines stay put; then
+// does: Codex, Gemini CLI, Antigravity and OpenCode first, as their engines stay put; then
 // Claude Code, whose folder Claude may delete; then the prepared runtime, an
 // entry a failed setup can leave behind. An engine file that is gone is
 // skipped. One that does not answer as ours is the original's, and so is a
@@ -115,7 +115,7 @@ func originalInstalled(l installruntime.Ledger, goos, goarch string, run engine.
 			if c.RuntimeRoot != "" {
 				bin = filepath.Join(c.RuntimeRoot, "bin", engineName(goos, goarch))
 			}
-		case id == desktopinstall.OpenCodeConsumerID || id == desktopinstall.GeminiConsumerID:
+		case id == desktopinstall.OpenCodeConsumerID || id == desktopinstall.GeminiConsumerID || id == desktopinstall.AntigravityConsumerID:
 			if len(c.Commands) > 0 {
 				bin = c.Commands[0]
 			}
@@ -137,8 +137,8 @@ func originalInstalled(l installruntime.Ledger, goos, goarch string, run engine.
 // newerRecorded reports whether the record's engine says it is newer than the
 // bundle, for the agent recorded as consumer. Claude Code asks only its own
 // engine, under its plugin's folder: the record's root may hold another.
-// Others ask the OpenCode or Gemini CLI consumer's engine, else the runtime
-// root's, laid out as OpenCode and Gemini CLI do, then as Codex does.
+// Others ask the OpenCode, Gemini CLI or Antigravity consumer's engine, else the runtime
+// root's, laid out as they do, then as Codex does.
 func newerRecorded(l installruntime.Ledger, consumer, bundle, goos, goarch string, run engine.Runner) bool {
 	var asks []string
 	switch {
@@ -148,7 +148,7 @@ func newerRecorded(l installruntime.Ledger, consumer, bundle, goos, goarch strin
 		}
 	case l.RuntimeRoot != "":
 		asks = []string{filepath.Join(l.RuntimeRoot, engineName(goos, goarch)), filepath.Join(l.RuntimeRoot, "bin", engineName(goos, goarch))}
-		for _, id := range []string{desktopinstall.OpenCodeConsumerID, desktopinstall.GeminiConsumerID} {
+		for _, id := range []string{desktopinstall.OpenCodeConsumerID, desktopinstall.GeminiConsumerID, desktopinstall.AntigravityConsumerID} {
 			if c := l.Consumers[id]; len(c.Commands) > 0 && filepath.IsAbs(c.Commands[0]) {
 				asks = c.Commands[:1]
 				break

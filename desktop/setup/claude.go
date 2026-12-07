@@ -161,23 +161,23 @@ func OurClaudeRoot(root, claudeDir string) bool {
 	return within(filepath.Join(claudeDir, "plugins", "cache", marketplace), root)
 }
 
-// The fail-safe's refusals: OpenCode or Gemini CLI run from Claude Code's
+// The fail-safe's refusals: OpenCode, Gemini CLI or Antigravity run from Claude Code's
 // plugin cache (a Mac set up the old way), or only the record's root is there
 // (our plugin installed from Terminal first). Set up from Terminal, Claude
 // Code is removed last (RemoveOthersFirst): once it is gone the engine
-// forgets that root, and Codex, OpenCode and Gemini CLI wait until then.
+// forgets that root, and Codex, OpenCode, Gemini CLI and Antigravity wait until then.
 const (
-	SharedEngine      = "OpenCode or Gemini CLI still use Claude Code's engine. Remove them first."
+	SharedEngine      = "OpenCode, Gemini CLI or Antigravity still use Claude Code's engine. Remove them first."
 	SetUpFromTerminal = "Claude Code was set up from Terminal. Remove Claude Code in Agent Chime first, then set these up."
 	RemoveOthersFirst = "Claude Code was set up from Terminal. Remove the other agents first, then remove Claude Code."
 )
 
-// ClaudeEngineRefusal says why setting up OpenCode or Gemini CLI is refused:
-// the record's runtime root, or OpenCode's or Gemini CLI's engine, is inside
+// ClaudeEngineRefusal says why setting up OpenCode, Gemini CLI or Antigravity is refused:
+// the record's runtime root, or any of their engines, is inside
 // Claude Code's plugin cache, which Claude deletes. "" when nothing is refused.
 func ClaudeEngineRefusal(l installruntime.Ledger, claudeDir string) string {
 	cache := filepath.Join(claudeDir, "plugins", "cache")
-	for _, id := range []string{desktopinstall.OpenCodeConsumerID, desktopinstall.GeminiConsumerID} {
+	for _, id := range []string{desktopinstall.OpenCodeConsumerID, desktopinstall.GeminiConsumerID, desktopinstall.AntigravityConsumerID} {
 		c := l.Consumers[id]
 		if within(cache, c.RuntimeRoot) || len(c.Commands) > 0 && within(cache, c.Commands[0]) {
 			return SharedEngine

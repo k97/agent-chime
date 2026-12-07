@@ -19,7 +19,7 @@ type SessionsView struct {
 }
 
 // The short names of the rows; agentNames in diagnostics.go are the long ones.
-var sessionAgents = map[string]string{"claude": "Claude", "codex": "Codex", "qoder": "Qoder", "gemini": "Gemini",
+var sessionAgents = map[string]string{"claude": "Claude", "codex": "Codex", "qoder": "Qoder", "gemini": "Gemini", "antigravity": "Antigravity",
 	"cursor": "Cursor", "pi": "Pi", "opencode": "OpenCode"}
 
 // store may return nil, which reads as empty and refuses every save.

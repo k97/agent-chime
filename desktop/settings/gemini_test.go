@@ -14,7 +14,7 @@ func TestGeminiCuesWriteAgentsGemini(t *testing.T) {
 	root := t.TempDir()
 	write(t, shared, `{"schemaVersion":2,"notifications":{"desktop":{"enabled":true,"sound":false}},"agents":{"cursor":{"notifications":{"desktop":{"sound":true}}}}}`)
 
-	v, err := LoadGemini(root)
+	v, err := LoadGemini("gemini", root)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,7 +23,7 @@ func TestGeminiCuesWriteAgentsGemini(t *testing.T) {
 	if v.Revision == "" || !reflect.DeepEqual(v, want) {
 		t.Fatalf("view %+v", v)
 	}
-	v, err = SaveGemini(root, v.Revision, []CueChange{{Field: "sound", On: true}, {Status: "permission_request", Field: "enabled"}})
+	v, err = SaveGemini("gemini", root, v.Revision, []CueChange{{Field: "sound", On: true}, {Status: "permission_request", Field: "enabled"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,7 +41,7 @@ func TestGeminiCuesWriteAgentsGemini(t *testing.T) {
 		t.Fatalf("other settings changed: %v", m)
 	}
 
-	v, err = SaveGemini(root, v.Revision, []CueChange{{Field: "sound", Inherit: true}, {Status: "permission_request", Field: "enabled", Inherit: true}})
+	v, err = SaveGemini("gemini", root, v.Revision, []CueChange{{Field: "sound", Inherit: true}, {Status: "permission_request", Field: "enabled", Inherit: true}})
 	if err != nil || v.SoundOverridden || v.Events[1].Overridden || !v.Events[1].Enabled {
 		t.Fatalf("inherit: %+v, %v", v, err)
 	}
@@ -61,14 +61,14 @@ func TestGeminiRefusals(t *testing.T) {
 		{Status: "question", Field: "enabled", On: true},
 		{Field: "volume", On: true},
 	} {
-		if _, err := SaveGemini(root, rev, []CueChange{c}); err == nil {
+		if _, err := SaveGemini("gemini", root, rev, []CueChange{c}); err == nil {
 			t.Errorf("accepted %+v", c)
 		}
 	}
 	// A stale revision writes nothing.
 	outside := `{"schemaVersion":2,"notifications":{"desktop":{"enabled":false}}}`
 	write(t, shared, outside)
-	_, err := SaveGemini(root, rev, []CueChange{{Field: "sound", On: true}})
+	_, err := SaveGemini("gemini", root, rev, []CueChange{{Field: "sound", On: true}})
 	wantCode(t, err, config.ConfigConflict)
 	if string(readFile(t, shared)) != outside {
 		t.Fatal("outside edit lost")
@@ -78,7 +78,7 @@ func TestGeminiRefusals(t *testing.T) {
 // Like Load, LoadGemini creates a missing shared file; the engine would read the same one.
 func TestLoadGeminiCreatesTheSharedFile(t *testing.T) {
 	shared := setup(t)
-	if _, err := LoadGemini(t.TempDir()); err != nil {
+	if _, err := LoadGemini("gemini", t.TempDir()); err != nil {
 		t.Fatal(err)
 	}
 	if b := readFile(t, shared); !bytes.Contains(b, []byte("schemaVersion")) {

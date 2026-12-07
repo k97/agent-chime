@@ -130,7 +130,7 @@ assert.deepEqual(calls.map(c => c[0]), ["Save", "LoadDelivery"]);
 // Tabs: All, Claude Code and Codex when installed, Qoder and Pi when registered.
 let html = delivery.render(ctx);
 assert.deepEqual([...html.matchAll(/name="delivery-agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "qoder", "pi"]);
-assert.match(html, /Gemini CLI, Cursor CLI and OpenCode ignore these and always notify at once\./);
+assert.match(html, /Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once\./);
 assert.match(html, /An older engine may ignore some of these\./);
 
 // Only the view's fields are drawn, grouped on All, with the mute rules and the add row last.
@@ -310,7 +310,7 @@ const typeIn = (key: string, value: string, type = "input") => delivery.change(c
 const toggled = (key: string, checked: boolean) => delivery.change(ctx, hookEl(key, {checked}), "change");
 const saves = () => sent("SaveDelivery").map(c => (c[3] as any[]).map(x => [x.Key, x.Value]));
 const reload = async () => (delivery.open(ctx), await settle());
-const copy = "Claude Code, Codex and Qoder send everything above. Pi and Gemini CLI send without your custom headers or payload fields. Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers. Pi, Gemini CLI and Cursor CLI send webhooks only if webhooks were chosen when they were set up. OpenCode keeps its own settings.";
+const copy = "Claude Code, Codex and Qoder send everything above. Pi, Gemini CLI and Antigravity send without your custom headers or payload fields. Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers. Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up. OpenCode keeps its own settings.";
 
 // Agent tabs draw no webhook group, whatever their view holds.
 for (const agent of ["claude", "codex", "qoder", "pi"]) assert.doesNotMatch(deliveryHTML({...deliveryView(agent), Webhook: webhookView()}, page(agent)), /<h2>Webhooks|webhook\./, agent);

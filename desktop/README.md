@@ -1,8 +1,8 @@
 # Agent Chime
 
 Agent Chime (a working name) is a desktop app for the notification engine in
-this repository. On macOS it sets up Codex, OpenCode, Gemini CLI and Claude
-Code from the engine inside the app: you choose them on first launch, and can
+this repository. On macOS it sets up Codex, OpenCode, Gemini CLI, Antigravity and
+Claude Code from the engine inside the app: you choose them on first launch, and can
 set them up again or remove them later under **Preferences > Agents**. Claude
 Code is set up the way the original installs it, through `claude plugin` and
 Agent Chime's marketplace `agent-chime`, so it needs the network and Claude
@@ -12,7 +12,7 @@ or remove any agent; the one exception is that it can still remove its own
 Claude Code plugin and marketplace. The app edits the
 engine's notification settings (Sounds, and Delivery for when and where they
 are sent), previews sounds, sends a test notification and shows the state of
-each engine install. OpenCode, Cursor CLI and Gemini CLI, when set up, get
+each engine install. OpenCode, Cursor CLI, Gemini CLI and Antigravity, when set up, get
 their own tabs of switches; they play only the system sound. With only those
 set up, the All tab still edits sounds, but Play and Send test need a Claude
 Code or Codex engine.
@@ -84,6 +84,19 @@ To open the app:
 throwaway ./bin/agent-chime
 ```
 
+## Antigravity
+
+Agent Chime sets up Antigravity CLI (`agy`) under **Preferences > Agents**.
+
+- It alerts only when a task finishes: nothing on cancel or failure.
+- The hook lives in `~/.gemini/config/hooks.json`, beside other tools' entries.
+  `agy` keeps its own state in `~/.gemini/antigravity-cli`, and the Antigravity
+  desktop app in `~/.gemini/antigravity`; neither is touched.
+- Remove takes out only Agent Chime's entry. It leaves `hooks.json.lock` and the
+  folder in place.
+- Antigravity plays only the system sound, so it has a tab of switches like
+  Gemini CLI's.
+
 ## Remove Agent Chime from Claude Code by hand
 
 **Preferences > Agents > Remove** does this for you. To do it from a terminal,
@@ -108,7 +121,7 @@ notification settings are kept.
 ## Uninstall
 
 **Preferences > Danger > Uninstall Agent Chime…** asks first, then removes Agent
-Chime from every agent (Codex, OpenCode and Gemini CLI, then Claude Code),
+Chime from every agent (Codex, OpenCode, Gemini CLI and Antigravity, then Claude Code),
 forgets its settings and sessions, and moves the app and its folders to the
 Trash. The app quits and `uninstall.sh`, which is inside the app at
 `Contents/Resources`, finishes the job. Its output is in
