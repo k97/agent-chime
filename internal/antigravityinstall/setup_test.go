@@ -224,18 +224,23 @@ func TestRemoveKeepsForeignBytes(t *testing.T) {
 	}
 }
 
+// Install then remove leaves every byte as it was, Orca's trailing comma included.
 func TestInstallRemoveRoundTripWholeFile(t *testing.T) {
-	ctx, r, hooks := fixture(t, "control")
-	writeHooks(t, hooks, orcaPlain)
-	if err := Apply(ctx, r); err != nil {
-		t.Fatal(err)
-	}
-	r.Action = Remove
-	if err := Apply(ctx, r); err != nil {
-		t.Fatal(err)
-	}
-	if data := read(t, hooks); string(data) != orcaPlain {
-		t.Fatalf("round trip:\n%s", data)
+	for name, original := range map[string]string{"trailing comma": orcaHooks, "no trailing comma": orcaPlain} {
+		t.Run(name, func(t *testing.T) {
+			ctx, r, hooks := fixture(t, "control")
+			writeHooks(t, hooks, original)
+			if err := Apply(ctx, r); err != nil {
+				t.Fatal(err)
+			}
+			r.Action = Remove
+			if err := Apply(ctx, r); err != nil {
+				t.Fatal(err)
+			}
+			if data := read(t, hooks); !bytes.Equal(data, []byte(original)) {
+				t.Fatalf("round trip:\n%s", data)
+			}
+		})
 	}
 }
 
@@ -419,4 +424,102 @@ func TestRemoveWithSharedRuntime(t *testing.T) {
 		t.Fatalf("after shared remove:\n%s", data)
 	}
 	assertRemoved(t, ctx, r.ControlRoot)
+}
+
+// olderEngine stands in for an install by an engine that rendered our member
+// differently: it rewrites the member and commits a receipt with its digest.
+func olderEngine(t *testing.T, ctx context.Context, r Request, hooks string) []byte {
+	t.Helper()
+	older := bytes.Replace(read(t, hooks), []byte(`"timeout": 10`), []byte(`"timeout": 11`), 1)
+	writeHooks(t, hooks, string(older))
+	sum, present, err := memberDigest(older)
+	if err != nil || !present {
+		t.Fatal(err)
+	}
+	l := ledger(t, r.ControlRoot)
+	rc, _, err := readReceipt(r.ControlRoot, l)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rc.Digest = sum
+	data, err := receiptBytes(rc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(r.ControlRoot, receiptName)
+	before, _ := installruntime.OwnedFile(l, path)
+	if _, err := installruntime.Commit(ctx, installruntime.Request{ControlRoot: r.ControlRoot, RuntimeRoot: r.RuntimeRoot,
+		Owner: "existing-installer", ConsumerID: consumerID, Consumer: l.Consumers[consumerID], ExpectedGeneration: &l.Generation,
+		Files: []installruntime.File{{Path: path, Before: before, Data: data, Mode: 0600}}}); err != nil {
+		t.Fatal(err)
+	}
+	return older
+}
+
+func TestUpdateReplacesOlderFormatMember(t *testing.T) {
+	ctx, r, hooks := fixture(t, "control")
+	writeHooks(t, hooks, orcaHooks)
+	if err := Apply(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	current := read(t, hooks)
+	older := olderEngine(t, ctx, r, hooks)
+	oldDigest, _, _ := memberDigest(older)
+	r.Action = Update
+	if err := Apply(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	if data := read(t, hooks); !bytes.Equal(data, current) {
+		t.Fatalf("update did not restore the current render:\n%s", data)
+	}
+	rc, _, err := readReceipt(r.ControlRoot, ledger(t, r.ControlRoot))
+	if err != nil || rc.Digest == oldDigest {
+		t.Fatalf("receipt digest did not move: %v", err)
+	}
+	assertArgvMatchesLedger(t, r.ControlRoot, read(t, hooks))
+}
+
+func TestRemoveDeletesOlderFormatMember(t *testing.T) {
+	ctx, r, hooks := fixture(t, "control")
+	writeHooks(t, hooks, orcaPlain)
+	if err := Apply(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	olderEngine(t, ctx, r, hooks)
+	var notes []string
+	r.Action, r.Notice = Remove, func(s string) { notes = append(notes, s) }
+	if err := Apply(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	if data := read(t, hooks); string(data) != orcaPlain || len(notes) != 0 {
+		t.Fatalf("older member not removed: %q\n%s", notes, data)
+	}
+	assertRemoved(t, ctx, r.ControlRoot)
+}
+
+// A member matching neither the receipt nor the current render is never edited.
+func TestUnknownMemberRefused(t *testing.T) {
+	ctx, r, hooks := fixture(t, "control")
+	writeHooks(t, hooks, orcaHooks)
+	if err := Apply(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	olderEngine(t, ctx, r, hooks)
+	unknown := bytes.Replace(read(t, hooks), []byte(`"timeout": 11`), []byte(`"timeout": 12`), 1)
+	writeHooks(t, hooks, string(unknown))
+	r.Action = Update
+	if err := Apply(ctx, r); err == nil || !strings.Contains(err.Error(), hookKey) {
+		t.Fatalf("update accepted an unknown member: %v", err)
+	}
+	if !bytes.Equal(read(t, hooks), unknown) {
+		t.Fatal("refused update changed hooks.json")
+	}
+	var notes []string
+	r.Action, r.Notice = Remove, func(s string) { notes = append(notes, s) }
+	if err := Apply(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(read(t, hooks), unknown) || len(notes) != 1 || !strings.Contains(notes[0], hookKey) {
+		t.Fatalf("remove touched an unknown member: %q", notes)
+	}
 }

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 
 	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/plugin-kit-ai/install/integrationctl/agentplugins/geminihooks"
@@ -103,7 +104,7 @@ func readReceipt(root string, l installruntime.Ledger) (receipt, []byte, error) 
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.DisallowUnknownFields()
-	if d.Decode(&r) != nil || len(c.Commands) == 0 || !validReceipt(r, c.Commands[0], root) ||
+	if d.Decode(&r) != nil || len(c.Commands) == 0 || !validReceipt(r) ||
 		!reflect.DeepEqual(c.Commands, command(c.Commands[0], root, r.Binding)) {
 		return r, nil, errors.New("antigravity receipt contract is invalid")
 	}
@@ -114,10 +115,12 @@ func readReceipt(root string, l installruntime.Ledger) (receipt, []byte, error) 
 	return r, data, nil
 }
 
-func validReceipt(r receipt, binary, root string) bool {
-	_, want, err := ownedMember(binary, root, r.Binding)
-	return err == nil && r.Version == 1 && filepath.IsAbs(r.HooksPath) && filepath.Base(r.HooksPath) == "hooks.json" &&
-		r.Binding != "" && len(r.Binding) <= 128 && r.Digest == want
+// validReceipt checks only the digest's form: it records what an earlier
+// engine wrote, which a later engine may render differently.
+func validReceipt(r receipt) bool {
+	_, err := hex.DecodeString(r.Digest)
+	return r.Version == 1 && filepath.IsAbs(r.HooksPath) && filepath.Base(r.HooksPath) == "hooks.json" &&
+		r.Binding != "" && len(r.Binding) <= 128 && err == nil && len(r.Digest) == 64 && strings.ToLower(r.Digest) == r.Digest
 }
 
 func receiptBytes(r receipt) ([]byte, error) {

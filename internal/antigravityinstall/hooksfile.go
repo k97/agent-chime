@@ -106,6 +106,9 @@ func planInstall(path string, data []byte, exists bool, owned string, value []by
 	}
 	if i < 0 {
 		want.BeforeExtra = []byte(" ")
+		if n := len(obj.Members); n > 0 && obj.Members[n-1].Value.AfterExtra != nil {
+			want.AfterExtra = []byte{} // keep the file's trailing comma; remove hands it back
+		}
 		name := hujson.Value{BeforeExtra: []byte("\n  "), Value: hujson.String(hookKey)}
 		obj.Members = append(obj.Members, hujson.ObjectMember{Name: name, Value: want})
 		return v.Pack(), nil
@@ -141,7 +144,11 @@ func planRemove(path string, data []byte, owned string) (desired []byte, kept bo
 	if err != nil || got != owned {
 		return data, err == nil, err
 	}
+	trailing := obj.Members[i].Value.AfterExtra != nil
 	obj.Members = append(obj.Members[:i], obj.Members[i+1:]...)
+	if n := len(obj.Members); n > 0 && n == i && trailing && obj.Members[n-1].Value.AfterExtra == nil {
+		obj.Members[n-1].Value.AfterExtra = []byte{} // we were last: hand the trailing comma back
+	}
 	return v.Pack(), false, nil
 }
 
