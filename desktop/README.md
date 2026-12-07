@@ -3,7 +3,12 @@
 Agent Chime (a working name) is a desktop app for the notification engine in
 this repository. On macOS it sets up Codex, OpenCode, Gemini CLI and Claude
 Code from the engine inside the app: you choose them on first launch, and can
-set them up again or remove them later under **Preferences > Agents**. Claude
+set them up again or remove them later under **Preferences > Agents**. Remove
+takes Agent Chime's hooks out of that agent and forgets the agent's sound choices
+and its session list; other agents keep theirs. After Set up, Codex asks you to
+trust the Agent Chime hooks: open `/hooks` in Codex. Setting up can make macOS ask
+for Screen Recording for the notification helper; without it, notifications still
+show. Claude
 Code is set up the way the original installs it, through `claude plugin` and
 Agent Chime's marketplace `agent-chime`, so it needs the network and Claude
 Code's own `claude` command. When the original agent-notifications installation
@@ -103,7 +108,8 @@ claude plugin marketplace remove agent-chime
 The first command takes Claude Code out of the shared record of installed
 engines, so the other agents keep working after Claude Code deletes the plugin
 folder. The other two leave the original's plugin, if any, as it is. Your
-notification settings are kept.
+notification settings are kept, including Claude Code's sound choices, which
+Remove in the app forgets.
 
 ## Uninstall
 
@@ -169,6 +175,9 @@ Set up once:
    Optionally `GA_API_SECRET`: a Measurement Protocol API secret of the Google Analytics web
    stream for usage counts (see Privacy). Without it releases send nothing. It ends up in
    the shipped app, where anyone can read it; rotate it if the counts fill with junk.
+
+Before shipping, push the commit to a `chime-dryrun/<name>` branch: the workflow builds,
+signs and notarizes the same disk image as a workflow artifact and publishes nothing.
 
 To ship: set the version in `version.go`, `build/config.yml`, `build/darwin/Info.plist`
 and `frontend/src/about.ts` (a test keeps them equal), then push a `chime-v<version>`
