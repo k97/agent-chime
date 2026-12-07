@@ -10,9 +10,9 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 ### Added
 
 - Usage counts: release builds send Google Analytics one event per start with the app
-  version, the operating system and a random ID. On by default; a first-run notice says
-  so and offers Turn off before anything is sent, and **Preferences > Privacy** turns it
-  off, which also deletes the ID. See "Privacy" in the README.
+  version, the operating system and a random ID. On by default from the first
+  start; turn it off in **Preferences > Privacy**, which also deletes the ID. See
+  "Privacy" in the README.
 
 ## [0.1.0-alpha.3] - 2026-12-07
 

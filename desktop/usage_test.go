@@ -108,29 +108,34 @@ func TestThrowaway(t *testing.T) {
 	}
 }
 
-// Nothing goes out before the notice is answered, or after it is turned off; off removes the ID.
-func TestUsageNoticeAndOff(t *testing.T) {
+// A first start sends with no prior answer; off stops it and removes the ID.
+func TestUsageDefaultOnAndOff(t *testing.T) {
 	u, got := fakeCollector(t)
 	if s := u.state(); s != (Usage{Available: true, On: true}) {
 		t.Fatalf("first run %+v", s)
 	}
 	u.launch()
+	id := checkPayload(t, <-got)
+	if s, _ := u.read(); s.ClientID != id {
+		t.Fatalf("stored ID %q, sent %q", s.ClientID, id)
+	}
+	u.launch() // once per run
 	expectNothing(t, got)
 
-	if err := u.set(false); err != nil { // "Turn off" in the notice
+	if err := u.set(false); err != nil { // Preferences > Privacy
 		t.Fatal(err)
 	}
+	u.sent = false // a later start
 	u.launch()
 	expectNothing(t, got)
-	if s, _ := u.read(); s.ClientID != "" || !s.Off || !s.Noticed {
+	if s, _ := u.read(); s.ClientID != "" || !s.Off {
 		t.Fatalf("after off: %+v", s)
 	}
 
 	if err := u.set(true); err != nil { // switched on again in Preferences: counts this run
 		t.Fatal(err)
 	}
-	body := <-got
-	id := checkPayload(t, body)
+	id = checkPayload(t, <-got)
 	u.launch() // once per run
 	expectNothing(t, got)
 	if s, _ := u.read(); s.ClientID != id {
@@ -145,10 +150,10 @@ func TestUsageNoticeAndOff(t *testing.T) {
 	}
 }
 
-// A noticed, on profile sends once at start, keeping its ID across runs.
+// An on profile sends once at start, keeping its ID across runs; a "noticed" key from an older file is ignored.
 func TestUsageLaunchKeepsID(t *testing.T) {
 	u, got := fakeCollector(t)
-	if err := u.write(usageState{Noticed: true, ClientID: "abc"}); err != nil {
+	if err := os.WriteFile(u.path, []byte(`{"noticed":true,"client_id":"abc"}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	u.launch()
@@ -163,7 +168,7 @@ func TestUsageDamagedFile(t *testing.T) {
 	if err := os.WriteFile(u.path, []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if s := u.state(); s != (Usage{Available: true, Noticed: true}) {
+	if s := u.state(); s != (Usage{Available: true}) {
 		t.Fatalf("damaged %+v", s)
 	}
 	u.launch()

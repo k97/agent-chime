@@ -115,8 +115,7 @@ it asks Google not to use the data for ads (`ad_user_data` and `ad_personalizati
 denied). Google receives your IP address with the request, as with any web request;
 Google says Analytics does not log or store IP addresses of EU, UK or Swiss users.
 
-- Counting is on by default. On first start a notice says so, with **Turn off** right
-  there; nothing is sent until you answer it.
+- Counting is on by default, from the first start.
 - Turn it off any time in **Preferences > Privacy > Send usage counts**. Off stops sending
   and deletes the random ID. The choice and the ID are kept in `agent-chime/usage.json` in
   your user config folder (`~/Library/Application Support` on macOS, `%AppData%` on Windows).

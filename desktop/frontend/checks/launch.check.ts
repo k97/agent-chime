@@ -74,7 +74,7 @@ Object.assign(globalThis, {
 });
 Object.defineProperty(globalThis, "navigator", {value: {userAgent: "Linux"}, configurable: true});
 
-const noUsage = {Available: false, On: false, Noticed: false}; // a development build: no notice
+const noUsage = {Available: false, On: false}; // a development build
 const set = {SetUp: "repair", Remove: true, Reason: "", Folder: "", Notice: "", Found: true, Other: false}; // already set up: no first-launch screen
 // Each load answers when the check says so.
 const later = <T>() => { let ok!: (v: T) => void, no!: (e: Error) => void; const p = new Promise<T>((a, b) => { ok = a; no = b; }); return {p, ok, no}; };
@@ -148,7 +148,7 @@ assert.equal(stuck.removed, true, "a throw at start takes the screen away");
 // 6. First launch: nothing set up and not answered before. The picker is decided before the launch screen goes.
 for (const [name, stored, remove, first] of [["fresh", null, false, true], ["answered", "1", false, false], ["set up already", null, true, false]] as const) {
     const answer = later<unknown>(), s = new Fake();
-    (globalThis as any).fakeApp = {Installs: async () => [], Observers: async () => [], Actions: () => answer.p, Usage: async () => ({Available: true, On: true, Noticed: false})};
+    (globalThis as any).fakeApp = {Installs: async () => [], Observers: async () => [], Actions: () => answer.p, Usage: async () => ({Available: true, On: true})};
     (globalThis as any).document.getElementById = () => s;
     (globalThis as any).localStorage = {getItem: (k: string) => k === "picker-done" ? stored : null, setItem() {}};
     main.innerHTML = "";
@@ -161,8 +161,7 @@ for (const [name, stored, remove, first] of [["fresh", null, false, true], ["ans
     assert.equal(s.removed, true, name);
     assert.equal(main.innerHTML.includes("Choose your agents"), first, name);
     assert.equal((globalThis as any).document.body.classList.contains("first"), first, name);
-    // The usage notice waits behind the picker and is on the screen the picker leads to: never skipped, never over it.
-    assert.equal(main.innerHTML.includes("usage-notice"), !first, `${name}: usage notice`);
+    assert.ok(!main.innerHTML.includes("usage-notice"), `${name}: usage is on by default, with no notice to answer`);
 }
 console.log("launch: ok");
 process.exit(0); // the page's own 5 s poll would keep Node alive if it were real

@@ -31,17 +31,15 @@ const gaEndpoint = "https://www.google-analytics.com/mp/collect"
 // Anyone can read it from a shipped binary, so it only keeps out casual misuse.
 var gaSecret string
 
-// Usage is what the first-run notice and Preferences show.
+// Usage is what Preferences shows.
 type Usage struct {
 	Available bool // this build sends usage counts: a release build with the secret, not a throwaway profile
 	On        bool
-	Noticed   bool // the person answered the first-run notice
 }
 
-// usageState is the file in the app's config folder. A missing file means on, not yet noticed.
+// usageState is the file in the app's config folder. A missing file means on. An older file may hold a "noticed" key; it is ignored.
 type usageState struct {
 	Off      bool   `json:"off,omitempty"`
-	Noticed  bool   `json:"noticed,omitempty"`
 	ClientID string `json:"client_id,omitempty"` // random; removed when usage counting is turned off
 }
 
@@ -107,16 +105,16 @@ func (u *usageCounter) state() Usage {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	if u.endpoint == "" {
-		return Usage{} // nothing to show or answer: this build never sends
+		return Usage{} // nothing to show: this build never sends
 	}
 	s, err := u.read()
 	if err != nil {
-		return Usage{Available: true, Noticed: true} // damaged: off, as launch treats it; the switch rewrites it
+		return Usage{Available: true} // damaged: off, as launch treats it; the switch rewrites it
 	}
-	return Usage{Available: true, On: !s.Off, Noticed: s.Noticed}
+	return Usage{Available: true, On: !s.Off}
 }
 
-// set answers the notice or flips the Preferences switch. Off removes the random ID.
+// set flips the Preferences switch. Off removes the random ID.
 func (u *usageCounter) set(on bool) error {
 	u.mu.Lock()
 	if u.endpoint == "" {
@@ -124,19 +122,19 @@ func (u *usageCounter) set(on bool) error {
 		return errors.New("This build sends no usage counts.")
 	}
 	s, _ := u.read() // a damaged file is replaced
-	s.Off, s.Noticed = !on, true
+	s.Off = !on
 	if !on {
 		s.ClientID = ""
 	}
 	err := u.write(s)
 	u.mu.Unlock()
 	if err == nil && on {
-		go u.launch() // counts this run, if the start was held back for the notice
+		go u.launch() // counts this run if it was off at start
 	}
 	return err
 }
 
-// launch sends this run's app_launch once, only if counting is on and the notice was answered.
+// launch sends this run's app_launch once, if counting is on. It is on from the first start.
 func (u *usageCounter) launch() {
 	u.mu.Lock()
 	if u.endpoint == "" || u.sent {
@@ -144,7 +142,7 @@ func (u *usageCounter) launch() {
 		return
 	}
 	s, err := u.read()
-	if err != nil || s.Off || !s.Noticed {
+	if err != nil || s.Off {
 		u.mu.Unlock()
 		return
 	}
@@ -182,5 +180,5 @@ func launchPayload(clientID string, now time.Time) []byte {
 // Usage reports whether this build counts usage and what the person chose.
 func (a *App) Usage() Usage { return a.usage.state() }
 
-// SetUsage turns usage counting on or off; either answer also closes the first-run notice.
+// SetUsage turns usage counting on or off.
 func (a *App) SetUsage(on bool) error { return a.usage.set(on) }

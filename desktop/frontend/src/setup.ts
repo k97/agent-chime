@@ -109,7 +109,7 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
     }
 }
 
-/** The Preferences switch and the first-run notice; either answer closes the notice. */
+/** The Preferences switch. */
 export async function setUsage(ctx: Ctx, on: boolean) {
     failure = "";
     try {
