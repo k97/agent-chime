@@ -105,6 +105,27 @@ engines, so the other agents keep working after Claude Code deletes the plugin
 folder. The other two leave the original's plugin, if any, as it is. Your
 notification settings are kept.
 
+## Uninstall
+
+**Preferences > Danger > Uninstall Agent Chime…** asks first, then removes Agent
+Chime from every agent (Codex, OpenCode and Gemini CLI, then Claude Code),
+forgets its settings and sessions, and moves the app and its folders to the
+Trash. The app quits and `uninstall.sh`, which is inside the app at
+`Contents/Resources`, finishes the job. Its output is in
+`~/Library/Caches/agent-chime/uninstall.log`. The button is macOS only.
+
+Each release also publishes the script as `agent-chime-uninstall.sh`, for when
+the app is already gone or will not start. Run `bash agent-chime-uninstall.sh --help`
+to see its options.
+
+If the original installation is also here, Uninstall removes only Agent Chime's
+own pieces: the app, its folders, and its Claude Code plugin and marketplace. It
+leaves the shared folder, the notification helper and every other agent's hooks,
+and says what it left.
+
+With an older engine that cannot remove Codex's hooks, Uninstall skips Codex and
+tells you to open `/hooks` in Codex and remove the Agent Chime entries.
+
 ## Privacy
 
 Published releases count how many people use Agent Chime. Each time the app starts, it

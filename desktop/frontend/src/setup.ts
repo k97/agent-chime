@@ -58,7 +58,8 @@ export function render(ctx: Ctx): string {
         ${setting("Copy diagnostics", "System, engine and settings details, with recent engine errors", "copy", copyLabel, !!busy)}
         ${setting("Report a bug", "Copies diagnostics, then opens a GitHub issue to paste them into", "bug", busy === "bug" ? "Copying…" : "Report…", !!busy)}
         ${setting("Request a feature", "Suggest a new feature or improvement", "feature", "Request…")}
-      </div>`;
+      </div>${ctx.canUninstall ? `<h2>Danger</h2>
+      <div class="group">${setting("Uninstall Agent Chime", "Removes it from every agent, forgets its settings and moves the app to the Trash.", "uninstall", "Uninstall Agent Chime…")}</div>` : ""}`;
 }
 
 const issue = (query: Record<string, string>) => Browser.OpenURL(`${repo}/issues/new?${new URLSearchParams(query)}`);
@@ -104,6 +105,8 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
         case "copy":
         case "bug":
             return void collect(ctx, b.dataset.act, failed);
+        case "uninstall": // Go asks first; on yes the app quits
+            return void App.Uninstall().catch(failed);
         case "feature":
             return void issue({template: "feature_request.yml"}).catch(failed);
     }

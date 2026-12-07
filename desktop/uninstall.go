@@ -1,0 +1,98 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+
+	"github.com/777genius/agent-notifications/internal/installruntime"
+)
+
+// uninstallRemoveOrder puts Claude Code last: it keeps the shared engine until the others are gone.
+var uninstallRemoveOrder = []string{"codex", "opencode", "gemini", "claude"}
+
+// uninstallScript is the uninstaller inside the app, <app>/Contents/Resources/uninstall.sh,
+// or "" if missing. AGENT_CHIME_UNINSTALL_SCRIPT overrides it outside release builds.
+func uninstallScript() string {
+	path := os.Getenv("AGENT_CHIME_UNINSTALL_SCRIPT")
+	if path == "" || release == "yes" {
+		exe, err := os.Executable()
+		if err != nil {
+			return ""
+		}
+		path = filepath.Join(filepath.Dir(filepath.Dir(exe)), "Resources", "uninstall.sh")
+	}
+	if info, err := os.Stat(path); !filepath.IsAbs(path) || err != nil || !info.Mode().IsRegular() {
+		return ""
+	}
+	return path
+}
+
+// CanUninstall says whether Preferences offers Uninstall: macOS, with the script in the app.
+func (a *App) CanUninstall() bool {
+	return a.os() != "windows" && uninstallScript() != ""
+}
+
+// confirmUninstall asks, with the buttons Uninstall and Cancel.
+func (a *App) confirmUninstall() bool {
+	if a.confirm != nil {
+		return a.confirm()
+	}
+	ok := false
+	d := a.app.Dialog.Question().SetTitle("Uninstall Agent Chime?").
+		SetMessage("This removes Agent Chime from every agent, forgets its settings and moves the app to the Trash.")
+	d.AddButton("Uninstall").OnClick(func() { ok = true })
+	no := d.AddButton("Cancel")
+	d.SetDefaultButton(no).SetCancelButton(no)
+	d.Show()
+	return ok
+}
+
+// Uninstall removes Agent Chime from every agent, then hands the rest to
+// uninstall.sh, which waits for this process to exit and moves the app to the Trash.
+func (a *App) Uninstall() error {
+	script := uninstallScript()
+	if a.os() == "windows" || script == "" {
+		return errors.New("This build has no uninstaller.")
+	}
+	if !a.confirmUninstall() {
+		return nil
+	}
+	var errs []error
+	for _, agent := range uninstallRemoveOrder {
+		if act, err := a.actions(agent); err == nil && act.Remove {
+			if _, err := a.Remove(agent); err != nil {
+				errs = append(errs, err)
+			}
+		}
+	}
+	if len(errs) > 0 { // the app stays, so the user can read why and try again
+		return errors.Join(errs...)
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	args := []string{script, "--yes", "--wait-pid", strconv.Itoa(os.Getpid()), "--app", filepath.Dir(filepath.Dir(filepath.Dir(exe)))}
+	if env, err := a.claudeEnv(bundleDir()); err == nil && env.Claude != "" {
+		args = append(args, "--claude", env.Claude)
+	}
+	home, _ := os.UserHomeDir()
+	l, pending, lerr := installruntime.ReadOwnership(a.controlRoot)
+	if originalHere(l, pending, lerr, home, a.os(), runtime.GOARCH, a.runner()) {
+		args = append(args, "--original")
+	}
+	start := a.start
+	if start == nil {
+		start = startDetached
+	}
+	if err := start("/bin/bash", args...); err != nil {
+		return err
+	}
+	if a.app != nil {
+		a.app.Quit()
+	}
+	return nil
+}

@@ -22,6 +22,7 @@ export interface Ctx {
     render(): void;
     check(): void;
     remember(key: string, value?: string): string | null;
+    canUninstall: boolean; // this build has the uninstaller (macOS app)
     first: boolean; // the first-launch picker shows in place of the app
     focus?: string; // a selector the next render focuses, for a control the user acted on that goes away
 }
@@ -40,6 +41,7 @@ const ctx: Ctx = {
     observers: null,
     observersError: "",
     path: "",
+    canUninstall: false,
     first: false,
     render,
     check,
@@ -217,6 +219,7 @@ setInterval(() => document.hidden || reloadSessions(), 5000);
 
 render();
 reloadSessions();
+void App.CanUninstall().then(c => { ctx.canUninstall = c; render(); });
 void App.Usage().then(u => { ctx.usage = u; render(); });
 // The launch screen stays only while the first check runs, however it ends: no minimum time, no fade.
 check().finally(() => document.getElementById("launch")?.remove()); // the window is drawn first: probing the engines can take seconds
