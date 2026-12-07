@@ -209,7 +209,6 @@ const (
 	noWindows      = "Setting up agents from the app is not available on Windows yet."
 	otherInstall   = "Set up by another installation. Agent Chime leaves it as it is."
 	newerInstalled = "A newer engine is installed."
-	sharedEngine   = "OpenCode or Gemini CLI still use Claude Code's engine. Remove them first."
 )
 
 // setupAgents names the agents the app sets up, as the user knows them.
@@ -276,11 +275,12 @@ func (a *App) actions(agent string) (Actions, error) {
 	} else {
 		_, act.Remove = l.Consumers[consumerIDs[agent]]
 		act.Remove = act.Remove || agent == "claude" && ourClaude
+		refusal := setup.ClaudeEngineRefusal(l, claudeDir)
 		switch {
 		case engineBinary(bundle, a.os(), runtime.GOARCH) == "":
 			act.Remove, act.Reason = false, noBundle // removing runs the bundled engine too
-		case agent != "claude" && setup.SharesClaudeEngine(l, claudeDir):
-			act.Reason = sharedEngine
+		case agent != "claude" && refusal != "":
+			act.Reason = refusal
 		case newerRecorded(l, consumerIDs[agent], bundle, a.os(), runtime.GOARCH, a.runner()):
 			act.Reason = newerInstalled
 		case act.Remove:
@@ -379,13 +379,15 @@ func isExecutable(path string) bool {
 	return err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0
 }
 
-// removeClaude is refused while OpenCode or Gemini CLI run from Claude Code's
-// plugin folder: Claude deletes it. With Claude Code's command gone and our
-// plugin no longer listed, only the engine's own entry is removed.
+// removeClaude is refused while the record's root, OpenCode or Gemini CLI is
+// in Claude Code's plugin folder: Claude deletes it. With Claude Code's
+// command gone and our plugin no longer listed, only the engine's own entry
+// is removed.
 func (a *App) removeClaude() (string, error) {
 	e, err := a.claudeEnv(bundleDir())
-	if l, _, _ := installruntime.ReadOwnership(a.controlRoot); setup.SharesClaudeEngine(l, e.ClaudeDir) {
-		return "", errors.New(sharedEngine)
+	l, _, _ := installruntime.ReadOwnership(a.controlRoot)
+	if refusal := setup.ClaudeEngineRefusal(l, e.ClaudeDir); refusal != "" {
+		return "", errors.New(refusal)
 	}
 	note := ""
 	if errors.Is(err, setup.ErrClaudeNotFound) {

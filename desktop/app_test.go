@@ -1428,6 +1428,34 @@ func TestSharedClaudeEngineFailSafe(t *testing.T) {
 	}
 }
 
+// Our plugin installed from Terminal first: the record is rooted in Claude
+// Code's plugin folder with Claude Code alone. Setting up OpenCode or Gemini
+// CLI and removing Claude Code are refused, and the reason says so.
+func TestClaudeSetUpFromTerminalFailSafe(t *testing.T) {
+	const refused = "Claude Code was set up from Terminal. Remove it there, then set it up from Agent Chime."
+	var calls [][]string
+	app, _, plugin := claudeApp(t, &calls)
+	opencode, gemini := openCodeGemini(t)
+	if err := errors.Join(os.MkdirAll(opencode, 0o700), os.MkdirAll(gemini, 0o700), os.MkdirAll(filepath.Join(plugin, "bin"), 0o700),
+		os.WriteFile(filepath.Join(plugin, "bin", "claude-notifications-darwin-arm64"), nil, 0o700)); err != nil {
+		t.Fatal(err)
+	}
+	setuptest.Record(t, app.controlRoot, plugin, map[string]installruntime.Consumer{"claude-hooks": {RuntimeRoot: plugin}})
+	ourClaudePlugin(t, plugin)
+	wantActions(t, app, "opencode", Actions{Reason: refused, Folder: opencode, Found: true})
+	wantActions(t, app, "gemini", Actions{Reason: refused, Folder: gemini, Found: true})
+	_, geminiErr := app.SetUp("gemini")
+	_, removeErr := app.Remove("claude")
+	if geminiErr == nil || geminiErr.Error() != refused || removeErr == nil || removeErr.Error() != refused {
+		t.Fatalf("SetUp(gemini) = %v, Remove(claude) = %v", geminiErr, removeErr)
+	}
+	for _, c := range calls {
+		if c[1] != "test-notification" && c[1] != "--version" {
+			t.Fatalf("ran %q", c)
+		}
+	}
+}
+
 // Review Focus 4, the app's part: Claude Code first, then Gemini CLI, then
 // Remove Claude Code while Gemini CLI stays. The record's root is the prepared
 // one, never Claude Code's plugin folder, so nothing is refused and Gemini

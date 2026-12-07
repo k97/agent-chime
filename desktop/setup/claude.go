@@ -161,20 +161,30 @@ func OurClaudeRoot(root, claudeDir string) bool {
 	return within(filepath.Join(claudeDir, "plugins", "cache", marketplace), root)
 }
 
-// SharesClaudeEngine reports whether the record's runtime root, or OpenCode's
-// or Gemini CLI's engine, is inside Claude Code's plugin cache: a Mac set up
-// the old way, where removing Claude Code would delete their engine.
-func SharesClaudeEngine(l installruntime.Ledger, claudeDir string) bool {
-	paths := []string{l.RuntimeRoot}
+// The fail-safe's refusals: OpenCode or Gemini CLI run from Claude Code's
+// plugin cache (a Mac set up the old way), or only the record's root is there
+// (our plugin installed from Terminal first).
+const (
+	SharedEngine      = "OpenCode or Gemini CLI still use Claude Code's engine. Remove them first."
+	SetUpFromTerminal = "Claude Code was set up from Terminal. Remove it there, then set it up from Agent Chime."
+)
+
+// ClaudeEngineRefusal says why setting up OpenCode or Gemini CLI, and removing
+// Claude Code, is refused: the record's runtime root, or OpenCode's or Gemini
+// CLI's engine, is inside Claude Code's plugin cache, which Claude deletes.
+// "" when nothing is refused.
+func ClaudeEngineRefusal(l installruntime.Ledger, claudeDir string) string {
+	cache := filepath.Join(claudeDir, "plugins", "cache")
 	for _, id := range []string{desktopinstall.OpenCodeConsumerID, desktopinstall.GeminiConsumerID} {
 		c := l.Consumers[id]
-		paths = append(paths, c.RuntimeRoot)
-		if len(c.Commands) > 0 {
-			paths = append(paths, c.Commands[0])
+		if within(cache, c.RuntimeRoot) || len(c.Commands) > 0 && within(cache, c.Commands[0]) {
+			return SharedEngine
 		}
 	}
-	cache := filepath.Join(claudeDir, "plugins", "cache")
-	return slices.ContainsFunc(paths, func(p string) bool { return within(cache, p) })
+	if within(cache, l.RuntimeRoot) {
+		return SetUpFromTerminal
+	}
+	return ""
 }
 
 // within reports whether path is inside dir, both read with links resolved,

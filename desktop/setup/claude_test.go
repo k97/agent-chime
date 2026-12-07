@@ -442,8 +442,9 @@ func TestFindClaude(t *testing.T) {
 }
 
 // The fail-safe: OpenCode or Gemini CLI running from Claude Code's plugin
-// folder, or the record rooted there (a Mac set up the old way).
-func TestSharesClaudeEngine(t *testing.T) {
+// folder (a Mac set up the old way), or only the record rooted there (our
+// plugin installed from Terminal first).
+func TestClaudeEngineRefusal(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the app sets up Claude Code on macOS only")
 	}
@@ -453,17 +454,19 @@ func TestSharesClaudeEngine(t *testing.T) {
 	type c = installruntime.Consumer
 	for name, tc := range map[string]struct {
 		l    installruntime.Ledger
-		want bool
+		want string
 	}{
-		"nothing":                      {installruntime.Ledger{}, false},
-		"record root in the cache":     {installruntime.Ledger{RuntimeRoot: cache}, true},
-		"OpenCode's root in it":        {installruntime.Ledger{Consumers: map[string]c{"opencode-notifications": {RuntimeRoot: cache}}}, true},
-		"Gemini CLI's command in it":   {installruntime.Ledger{Consumers: map[string]c{"gemini-notifications": {Commands: []string{filepath.Join(cache, "e")}}}}, true},
-		"only Claude Code in it":       {installruntime.Ledger{RuntimeRoot: "/c/runtime", Consumers: map[string]c{"claude-hooks": {RuntimeRoot: cache}}}, false},
-		"a folder that only starts so": {installruntime.Ledger{RuntimeRoot: other, Consumers: map[string]c{"gemini-notifications": {Commands: []string{"rel/plugins/cache/x"}}}}, false},
+		"nothing":                       {installruntime.Ledger{}, ""},
+		"record root in the cache":      {installruntime.Ledger{RuntimeRoot: cache, Consumers: map[string]c{"claude-hooks": {RuntimeRoot: cache}}}, SetUpFromTerminal},
+		"record root and Gemini CLI":    {installruntime.Ledger{RuntimeRoot: cache, Consumers: map[string]c{"gemini-notifications": {RuntimeRoot: cache}}}, SharedEngine},
+		"OpenCode's root in it":         {installruntime.Ledger{Consumers: map[string]c{"opencode-notifications": {RuntimeRoot: cache}}}, SharedEngine},
+		"Gemini CLI's command in it":    {installruntime.Ledger{Consumers: map[string]c{"gemini-notifications": {Commands: []string{filepath.Join(cache, "e")}}}}, SharedEngine},
+		"OpenCode elsewhere, root here": {installruntime.Ledger{RuntimeRoot: cache, Consumers: map[string]c{"opencode-notifications": {RuntimeRoot: other}}}, SetUpFromTerminal},
+		"only Claude Code in it":        {installruntime.Ledger{RuntimeRoot: "/c/runtime", Consumers: map[string]c{"claude-hooks": {RuntimeRoot: cache}}}, ""},
+		"a folder that only starts so":  {installruntime.Ledger{RuntimeRoot: other, Consumers: map[string]c{"gemini-notifications": {Commands: []string{"rel/plugins/cache/x"}}}}, ""},
 	} {
-		if got := SharesClaudeEngine(tc.l, dir); got != tc.want {
-			t.Errorf("%s: %v", name, got)
+		if got := ClaudeEngineRefusal(tc.l, dir); got != tc.want {
+			t.Errorf("%s: %q", name, got)
 		}
 	}
 	for root, want := range map[string]bool{
