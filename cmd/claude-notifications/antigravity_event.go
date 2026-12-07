@@ -178,6 +178,7 @@ func antigravityWork(ctx context.Context, a antigravityEventArgs, payload []byte
 		defer func() { _ = sender.Shutdown(50 * time.Millisecond) }()
 		return sender.SendWithContext(message)
 	}
+	// FullyIdle is deliberately not consulted: the owner decided an alert fires even when agy is not fully idle.
 	consumer.Consume(ctx, geminisource.Facts{SessionID: facts.RootConversationID, Timestamp: time.Now().UTC().Format(time.RFC3339),
 		Event: geminisource.AfterAgent, StopHookActive: facts.ContinuationActive}, deadline)
 }

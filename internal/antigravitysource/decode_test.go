@@ -21,6 +21,25 @@ func TestDecodeStopFixture(t *testing.T) {
 	}
 }
 
+// The owner decided an alert fires even when agy is not fully idle.
+func TestDecodeNotFullyIdleStillDecodes(t *testing.T) {
+	data, err := os.ReadFile("testdata/stop.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	notIdle := strings.Replace(string(data), `"fullyIdle": true`, `"fullyIdle": false`, 1)
+	if notIdle == string(data) {
+		t.Fatal("fixture has no fullyIdle:true to flip")
+	}
+	f, err := Decode([]byte(notIdle))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.FullyIdle || f.RootConversationID != "00000000-0000-0000-0000-000000000001" || f.ContinuationActive {
+		t.Fatalf("facts = %+v", f)
+	}
+}
+
 func TestDecodeRejects(t *testing.T) {
 	for name, in := range map[string]string{
 		"other event":   `{"hookEventName":"PreToolUse","conversationId":"c"}`,
