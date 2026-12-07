@@ -392,3 +392,15 @@ func TestInstallAfterClaudeCacheRootCleared(t *testing.T) {
 		t.Fatalf("record root = %q, want %q (%v)", l.RuntimeRoot, r.RuntimeRoot, err)
 	}
 }
+
+// A record that names a root refuses any other one.
+func TestInstallRefusesRootOtherThanRecorded(t *testing.T) {
+	ctx, r, _ := installFixture(t)
+	recorded := filepath.Join(filepath.Dir(r.ControlRoot), "recorded")
+	if _, err := installruntime.Commit(ctx, installruntime.Request{ControlRoot: r.ControlRoot, RuntimeRoot: recorded, Owner: "existing-installer", ConsumerID: "other-test-consumer"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := Apply(ctx, r); err == nil || err.Error() != "runtime root differs from managed installation" {
+		t.Fatalf("install at another root = %v", err)
+	}
+}

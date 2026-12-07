@@ -295,3 +295,34 @@ func TestNonLastRemovalKeepsRecordRoot(t *testing.T) {
 		t.Fatalf("after removal: root %q, consumers %v", after.RuntimeRoot, after.Consumers)
 	}
 }
+
+// A pending intent still names the record's root after the last removal; the
+// root is forgotten only once the intent is cleaned up.
+func TestPendingIntentKeepsRecordRootUntilCleanup(t *testing.T) {
+	f := newCacheReleaseFixture(t)
+	installed := f.mustInstall(t, "claude-hooks", f.claudeRoot, f.claudePrimary)
+	intent := filepath.Join(f.control, "portable-handoff.json")
+	res := &PendingMutation{ID: "cache-root-intent", Owner: "existing-installer", IntentRef: intent}
+	r := Request{ControlRoot: f.control, RuntimeRoot: f.claudeRoot, Owner: "existing-installer", ConsumerID: "claude-hooks",
+		RefreshOnly: true, Reservation: res, ExpectedGeneration: &installed.Generation,
+		Files: []File{{Path: intent, Data: []byte(`{"version":1}` + "\n"), Mode: 0600}}}
+	held, err := Commit(f.ctx, r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Files, r.RefreshOnly, r.RemoveConsumer, r.ExpectedGeneration = nil, false, true, &held.Generation
+	removed, err := Commit(f.ctx, r)
+	if err != nil || len(removed.Consumers) != 0 || removed.PendingMutation == nil || removed.RuntimeRoot != f.claudeRoot {
+		t.Fatalf("last removal with a pending intent: root %q, %+v, %v", removed.RuntimeRoot, removed.PendingMutation, err)
+	}
+	before, err := Fingerprint(intent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.ConsumerID, r.RemoveConsumer, r.RefreshOnly, r.ClearReservation, r.ExpectedGeneration = "reservation-finalizer", false, true, true, &removed.Generation
+	r.Files = []File{{Path: intent, Before: before, Remove: true}}
+	cleared, err := Commit(f.ctx, r)
+	if err != nil || cleared.PendingMutation != nil || cleared.RuntimeRoot != "" {
+		t.Fatalf("after cleanup: root %q, %+v, %v", cleared.RuntimeRoot, cleared.PendingMutation, err)
+	}
+}
