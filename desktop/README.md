@@ -5,7 +5,8 @@ this repository. On macOS it sets up Codex, OpenCode, Gemini CLI and Claude
 Code from the engine inside the app: you choose them on first launch, and can
 set them up again or remove them later under **Preferences > Agents**. Remove
 takes Agent Chime's hooks out of that agent and forgets the agent's sound choices
-and its session list; other agents keep theirs. After Set up, Codex asks you to
+and its session list; other agents keep theirs. Next to the original installation,
+Claude Code's are kept, because the two share them. After Set up, Codex asks you to
 trust the Agent Chime hooks: open `/hooks` in Codex. Setting up can make macOS ask
 for Screen Recording for the notification helper; without it, notifications still
 show. Claude
