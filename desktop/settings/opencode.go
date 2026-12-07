@@ -89,14 +89,14 @@ func editOpenCode(ctx context.Context, src OpenCodeSource, run Engine, revision 
 // ForgetOpenCode returns the managed cues to the defaults by removing the
 // switches the app writes. It does nothing when the file is absent.
 func ForgetOpenCode(ctx context.Context, src OpenCodeSource, run Engine) error {
-	revision, code := inspectOpenCode(ctx, src, run)
 	data, err := readSmallFile(src.Config)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil
+		return nil // before the engine runs
 	}
 	if err != nil {
 		return readable(err)
 	}
+	revision, code := inspectOpenCode(ctx, src, run)
 	if code != "" {
 		return openCodeError(src.Config, code)
 	}

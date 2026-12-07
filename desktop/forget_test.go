@@ -136,7 +136,14 @@ func TestRemoveReportsWhatItCouldNotForget(t *testing.T) {
 	}
 }
 
-func TestRemoveForgetsOpenCodeCues(t *testing.T) {
+func TestRemoveForgetsOpenCodeCues(t *testing.T) { testRemoveOpenCode(t, nil) }
+
+// The cues go before the removal, so a failed removal keeps the sessions but not the cues.
+func TestRemoveOpenCodeFailureKeepsSessionsNotCues(t *testing.T) {
+	testRemoveOpenCode(t, map[string]string{"setup-opencode": "setup-opencode: the CLI failed\n"})
+}
+
+func testRemoveOpenCode(t *testing.T, failure map[string]string) {
 	app, _, _ := setupApp(t)
 	root := observertest.OpenCode(t, true)
 	opencode, _ := openCodeGemini(t)
@@ -181,22 +188,49 @@ func TestRemoveForgetsOpenCodeCues(t *testing.T) {
 	}
 	app.controlRoot = root
 	var calls [][]string
-	app.run = engineRuns(&calls, nil)
+	app.run = engineRuns(&calls, failure)
 	seedSessions(t, app, "opencode")
 	if v, err := app.LoadCues("opencode"); err != nil || v.DesktopEnabled {
 		t.Fatalf("before: %+v, %v", v, err)
 	}
-	if _, err := app.Remove("opencode"); err != nil {
+	_, err := app.Remove("opencode")
+	want := []string{"c"}
+	if failure != nil {
+		want = []string{"a", "b", "c"}
+		if err == nil || len(runsOf(calls, "setup-opencode")) != 1 {
+			t.Fatalf("Remove = %v, calls %q", err, calls)
+		}
+	} else if err != nil {
 		t.Fatal(err)
 	}
-	if got := sessionNames(t, app); !slices.Equal(got, []string{"c"}) {
-		t.Fatalf("sessions %v", got)
+	if got := sessionNames(t, app); !slices.Equal(got, want) {
+		t.Fatalf("sessions %v, want %v", got, want)
 	}
-	v, err := settings.LoadOpenCode(context.Background(), settings.OpenCodeSource{ControlRoot: root, Config: file, RuntimeRoot: filepath.Join(filepath.Dir(root), "runtime")},
+	var v settings.CueView
+	v, err = settings.LoadOpenCode(context.Background(), settings.OpenCodeSource{ControlRoot: root, Config: file, RuntimeRoot: filepath.Join(filepath.Dir(root), "runtime")},
 		func(ctx context.Context, stdin []byte, args ...string) (string, string, error) {
 			return runIO(ctx, "", stdin, args...)
 		})
 	if err != nil || !v.DesktopEnabled || v.SystemSound {
 		t.Fatalf("after: %+v, %v", v, err)
+	}
+}
+
+// Both clears failing make one sentence.
+func TestRemoveJoinsForgetErrors(t *testing.T) {
+	app, _, _ := setupApp(t)
+	mustSetUp(t, app)
+	path := sharedSettings(t, "codex")
+	if err := os.WriteFile(path, []byte(`{"schemaVersion":2,"agents":{"codex":{"mystery":{"x":1}}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	notDir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notDir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	app.sessions = sessionquiet.New(notDir)
+	got, err := app.Remove("codex")
+	if err != nil || strings.Contains(got.Message, "\n") || !strings.Contains(got.Message, "; ") || strings.Count(got.Message, ".") < 2 {
+		t.Fatalf("Remove = %q, %v", got.Message, err)
 	}
 }

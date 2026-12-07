@@ -316,7 +316,10 @@ func TestForgetOpenCodeRemovesOnlyTheCueSwitches(t *testing.T) {
 	// Nothing to remove, and an absent file: the engine is not asked to edit.
 	src, f = openCode(t, `{"schemaVersion":1,"notifications":{"desktop":{"volume":1}}}`)
 	absent := OpenCodeSource{ControlRoot: src.ControlRoot, Config: src.Config + ".none"}
-	if err := errors.Join(ForgetOpenCode(context.Background(), src, f.run), ForgetOpenCode(context.Background(), absent, f.run)); err != nil || len(f.edits) != 0 {
+	if err := errors.Join(ForgetOpenCode(context.Background(), src, f.run), ForgetOpenCode(context.Background(), absent, func(context.Context, []byte, ...string) (string, string, error) {
+		t.Fatal("the engine ran for an absent file")
+		return "", "", nil
+	})); err != nil || len(f.edits) != 0 {
 		t.Fatalf("err %v, edits %v", err, f.edits)
 	}
 }

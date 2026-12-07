@@ -517,7 +517,11 @@ func (a *App) Remove(agent string) (SetupResult, error) {
 			forgetErr = settings.Forget(root, agent)
 		}
 		_, sessionsErr := a.store().ForgetProvider(agent)
-		forgetErr = errors.Join(forgetErr, sessionsErr)
+		if forgetErr != nil && sessionsErr != nil {
+			forgetErr = fmt.Errorf("%s; %s", strings.TrimSuffix(forgetErr.Error(), "."), sessionsErr)
+		} else if sessionsErr != nil {
+			forgetErr = sessionsErr
+		}
 	}
 	message := "Agent Chime's setup is removed from " + setupAgents[agent] + "." + note
 	if agent == "codex" {
