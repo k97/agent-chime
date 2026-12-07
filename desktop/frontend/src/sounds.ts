@@ -290,7 +290,7 @@ export function render(ctx: Ctx): string {
     const level = Math.round((pending ?? (view.SoundEnabled ? view.Volume : 0)) * 100);
     const mute = view.SoundEnabled ? "Mute sound" : "Unmute sound";
     const byStatus = new Map((view.Events ?? []).map(e => [e.Status, e]));
-    const notes = agent ? "" : allNotes(ctx.observers ?? []).map(n => box(n)).join("");
+    const notes = agent ? "" : [...ctx.observersError ? [`Agent Chime could not check which other agents are set up: ${esc(ctx.observersError)}.`] : [], ...allNotes(ctx.observers ?? [])].map(n => box(n)).join("");
     return head + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limit ? box(limit) : ""}</div>${notes}
       <div class="master">
         <div class="mc"><span class="ctl">${notifyLabel()}${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>

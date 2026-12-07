@@ -15,6 +15,7 @@ export interface Ctx {
     installs: Install[] | null; // null until the first check returns
     checking: boolean;
     observers: Observer[] | null; // agents that only report events; null like installs
+    observersError: string;
     path: string;
     render(): void;
     check(): void;
@@ -34,6 +35,7 @@ const ctx: Ctx = {
     installs: null,
     checking: false,
     observers: null,
+    observersError: "",
     path: "",
     first: false,
     render,
@@ -153,6 +155,7 @@ async function check() {
     const [installs, observers] = await Promise.allSettled([App.Installs(), App.Observers()]);
     ctx.installs = installs.status === "fulfilled" ? installs.value ?? [] : ctx.installs ?? [];
     ctx.observers = observers.status === "fulfilled" ? observers.value ?? [] : []; // never stale: it could not be verified
+    ctx.observersError = observers.status === "fulfilled" ? "" : String(observers.reason?.message ?? observers.reason);
     ctx.checking = false;
     sounds.refresh(ctx);
     if (!decided) {

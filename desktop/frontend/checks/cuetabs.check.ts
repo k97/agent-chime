@@ -151,6 +151,14 @@ await settle();
 html = sounds.render(ctx);
 assert.match(html, /value="" checked/);
 assert.doesNotMatch(html, /value="opencode"/);
+// A failed observer read is named on the All tab, escaped, and only then.
+pick("");
+await settle();
+assert.doesNotMatch(sounds.render(ctx), /could not check which other agents/);
+ctx.observersError = "could not be <read>";
+assert.match(sounds.render(ctx), /Agent Chime could not check which other agents are set up: could not be &lt;read&gt;\./);
+ctx.observersError = "";
+assert.doesNotMatch(sounds.render(ctx), /could not check which other agents/);
 // Preferences keeps the Ollama note.
 assert.ok(setup.render(ctx).includes("Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified."));
 // Observers alone are not a ready engine: Sounds still needs Claude Code or Codex to play, so warn and name them.
