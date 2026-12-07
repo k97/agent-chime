@@ -321,5 +321,32 @@ new_case; plant_home; mkplist "$OLD" com.example.other
 run --yes
 check "old name with a foreign bundle id: left alone" bash -c '[ -d "$1" ] && ! grep -qF "lsreg -u $1" "$2" && grep -q "not an Agent Chime bundle" <<<"$3"' _ "$OLD" "$LOG" "$OUT"
 
+# plutil on older macOS rejects JSON null; this stub does too, so the script must rewrite it first.
+null_shim() {
+	cat >"$T/bin/plutil" <<'STUB'
+#!/bin/sh
+for a; do [ -f "$a" ] && grep -q null "$a" && { echo "plutil: null" >&2; exit 1; }; done
+exec /usr/bin/plutil "$@"
+STUB
+	chmod +x "$T/bin/plutil"
+}
+ledger_works() { # the ledger was read: not treated as the original, and its paths were used
+	bash -c '[ ! -e "$1" ] && grep -q "setup-codex" "$2" && grep -q "consumer claude-hooks --target $3/.claude/plugins/cache/agent-chime/p/1/bin" "$2" && ! grep -q "cannot be read" <<<"$4"' _ "$ROOT" "$LOG" "$H" "$OUT"
+}
+
+new_case; plant_app; plant_home; null_shim
+{
+	printf '{\n  "RuntimeRoot": "r",\n  "Attestation": null,\n  "Native": {\n    "Path": "%s",\n    "Files": null\n  },\n' "$ROOT/native/A.app"
+	printf '  "Consumers": {\n    "claude-hooks": {\n      "RuntimeRoot": "%s",\n      "Commands": null\n    }\n  },\n  "Published": null\n}\n' "$H/.claude/plugins/cache/agent-chime/p/1"
+} >"$ROOT/ownership.json"
+run --yes
+check "indented ledger with null fields (middle and last): parsed, not treated as the original" ledger_works
+
+new_case; plant_app; plant_home; null_shim
+printf '{"RuntimeRoot":"r","Attestation":null,"Native":{"Path":"%s","Files":null},"Consumers":{"claude-hooks":{"RuntimeRoot":"%s","Commands":null}},"Published":null}' \
+	"$ROOT/native/A.app" "$H/.claude/plugins/cache/agent-chime/p/1" >"$ROOT/ownership.json"
+run --yes
+check "compact ledger with null fields: still parsed" ledger_works
+
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

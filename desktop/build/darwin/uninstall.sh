@@ -96,12 +96,13 @@ find_claude() {
 plist_id() { plutil -extract CFBundleIdentifier raw "$1/Contents/Info.plist" 2>/dev/null || true; }
 
 # plutil may reject JSON null (Go writes it for empty fields) on older macOS, so a copy with null as {} is read.
-# shortcut: this also rewrites a ":null," inside a string value, which is harmless for the fields read here.
+# Go writes it indented ("Field": null, newline after the value) or compact; both are matched.
+# shortcut: this also rewrites a ': null,' inside a string value, which is harmless for the fields read here.
 LF="$WORK/ledger.json"
 refresh_ledger() {
 	rm -f "$LF"
 	[ -e "$ROOT/ownership.json" ] || return 0
-	sed 's/:null\([,}]\)/:{}\1/g' "$ROOT/ownership.json" >"$LF" 2>/dev/null || : >"$LF"
+	sed -E 's/(:[[:space:]]*)null([[:space:]]*(,|\}|$))/\1{}\2/g' "$ROOT/ownership.json" >"$LF" 2>/dev/null || : >"$LF"
 }
 
 ledger() { refresh_ledger; plutil -extract "$1" raw -o - "$LF" 2>/dev/null; }

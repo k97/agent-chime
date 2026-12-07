@@ -23,6 +23,10 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 - Remove also forgets the agent's sound choices and sessions. Next to the
   original installation, Claude Code's are kept, because the two share them.
 
+### Fixed
+
+- The uninstaller reads the ownership record when it is indented with empty (`null`) fields.
+
 ## [0.1.0-alpha.4] - 2026-12-07
 
 Adds usage counts.
