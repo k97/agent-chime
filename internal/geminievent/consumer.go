@@ -50,6 +50,24 @@ type Consumer struct {
 	Cache         *RecentCache
 	SendWebhook   WebhookSender
 	Sessions      *sessionquiet.Store // nil: no session levels
+	// Identity of the agent served. Empty values mean Gemini.
+	Agent   config.AgentID
+	Product string // alert title
+	Body    string // task-complete alert body
+}
+
+func (c Consumer) identity() (config.AgentID, string, string) {
+	agent, product, body := c.Agent, c.Product, c.Body
+	if agent == "" {
+		agent = config.AgentGemini
+	}
+	if product == "" {
+		product = "Gemini CLI"
+	}
+	if body == "" {
+		body = "Gemini CLI completed a turn"
+	}
+	return agent, product, body
 }
 
 // Receipt never includes native IDs, paths, config or error causes.
@@ -60,13 +78,13 @@ type Receipt struct {
 	Webhook string `json:"webhook,omitempty"`
 }
 
-func message(f geminisource.Facts) (analyzer.Status, notification.Content, bool) {
+func message(f geminisource.Facts, product, body string) (analyzer.Status, notification.Content, bool) {
 	switch f.Event {
 	case geminisource.AfterAgent:
 		if f.StopHookActive || f.Subtype != "" {
 			break
 		}
-		return analyzer.StatusTaskComplete, notification.Content{Title: "Gemini CLI", Body: "Gemini CLI completed a turn", Category: "info"}, true
+		return analyzer.StatusTaskComplete, notification.Content{Title: product, Body: body, Category: "info"}, true
 	case geminisource.Notification:
 		if f.Subtype == geminisource.ToolPermission && !f.StopHookActive {
 			return analyzer.StatusPermissionRequest, notification.Content{Title: "Gemini CLI", Body: "Gemini CLI requested tool permission", Category: "attention"}, true
@@ -89,7 +107,8 @@ func (c Consumer) Consume(parent context.Context, facts geminisource.Facts, dead
 			}
 		}
 	}()
-	status, content, supported := message(facts)
+	agent, product, body := c.identity()
+	status, content, supported := message(facts, product, body)
 	if !supported {
 		return Receipt{Status: "suppressed", Reason: "unsupported_fact"}
 	}
@@ -115,7 +134,7 @@ func (c Consumer) Consume(parent context.Context, facts geminisource.Facts, dead
 	out = Receipt{Status: "suppressed", Reason: "channels_disabled"}
 	// Read once, when the first channel clears its checks.
 	quiet := sync.OnceValue(func() sessionquiet.Gate {
-		return c.Sessions.Observe(string(config.AgentGemini), facts.SessionID, sessionquiet.Info{}, string(status))
+		return c.Sessions.Observe(string(agent), facts.SessionID, sessionquiet.Info{}, string(status))
 	})
 	// Attempts without a native timestamp are scoped to this invocation. There
 	// is no retry loop or replay entrypoint, and each channel is visited once.
@@ -165,8 +184,8 @@ func (c Consumer) Consume(parent context.Context, facts geminisource.Facts, dead
 		} else if reason := claim(WebhookChannel); reason != "" {
 			out.Webhook = reason
 		} else {
-			cfg := privateWebhookConfig(c.Config, string(status))
-			payload := webhook.SendContext{Status: status, Message: content.Body, RawBody: content.Body, AgentSource: string(config.AgentGemini)}
+			cfg := privateWebhookConfig(c.Config, string(status), product)
+			payload := webhook.SendContext{Status: status, Message: content.Body, RawBody: content.Body, AgentSource: string(agent)}
 			out.Webhook = "unknown"
 			out.Webhook = sendWebhook(ctx, c.SendWebhook, cfg, payload)
 		}
@@ -222,7 +241,7 @@ func sendWebhook(ctx context.Context, sender WebhookSender, cfg *config.Config, 
 	}
 	return "unknown"
 }
-func privateWebhookConfig(source *config.Config, status string) *config.Config {
+func privateWebhookConfig(source *config.Config, status, product string) *config.Config {
 	// Reconstruct the transport-only configuration instead of copying private
 	// notification enrichment, sounds, paths, filters and user status titles.
 	cfg := &config.Config{}
@@ -230,6 +249,6 @@ func privateWebhookConfig(source *config.Config, status string) *config.Config {
 	cfg.Notifications.Webhook.Headers = nil
 	cfg.Notifications.Webhook.PayloadFields = nil
 	cfg.Notifications.Webhook.Retry.Enabled = false
-	cfg.Statuses = map[string]config.StatusInfo{status: {Title: "Gemini CLI"}}
+	cfg.Statuses = map[string]config.StatusInfo{status: {Title: product}}
 	return cfg
 }

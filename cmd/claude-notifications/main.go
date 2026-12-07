@@ -161,6 +161,9 @@ func dispatchEarlyCommand() bool {
 	if len(os.Args) > 1 && os.Args[1] == "gemini-event" {
 		os.Exit(runGeminiEvent(os.Args[2:], os.Stdin, os.Stdout))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "antigravity-event" {
+		os.Exit(runAntigravityEvent(os.Args[2:], os.Stdin, os.Stdout))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "setup-qoder" {
 		os.Exit(qoderSetupMain(os.Args[2:]))
 	}

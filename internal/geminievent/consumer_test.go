@@ -21,7 +21,9 @@ import (
 	"github.com/777genius/agent-notifications/internal/geminisource"
 	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/notification"
+	"github.com/777genius/agent-notifications/internal/sessionquiet"
 	"github.com/777genius/agent-notifications/internal/webhook"
+	"github.com/stretchr/testify/require"
 )
 
 type testClock struct{ seconds atomic.Int64 }
@@ -572,4 +574,77 @@ func TestAdmissionPanicPreservesCompletedChannelFacts(t *testing.T) {
 			}
 		})
 	}
+}
+
+func antigravityConsumer(t *testing.T) (Consumer, geminisource.Facts, notification.Deadline) {
+	c, facts, deadline := consumerFixture(t)
+	c.Agent, c.Product, c.Body = config.AgentAntigravity, "Antigravity", "Antigravity completed a task"
+	return c, facts, deadline
+}
+
+func TestConsumerAntigravityIdentity(t *testing.T) {
+	c, facts, deadline := antigravityConsumer(t)
+	var requests []notification.Request
+	var sent []webhook.SendContext
+	var cfgTitle string
+	c.Desktop = deliveryFunc(func(_ context.Context, r notification.Request) notification.Receipt {
+		requests = append(requests, r)
+		return notification.Receipt{Status: "submitted"}
+	})
+	c.SendWebhook = func(_ context.Context, cfg *config.Config, m webhook.SendContext) error {
+		sent = append(sent, m)
+		cfgTitle = cfg.Statuses[string(m.Status)].Title
+		return nil
+	}
+	c.Sessions = sessionquiet.New(filepath.Join(t.TempDir(), "agent-notifications"))
+	require.NoError(t, c.Sessions.SetLevel("antigravity", facts.SessionID, sessionquiet.Quiet))
+	require.Equal(t, "session_quiet", c.Consume(context.Background(), facts, deadline).Reason, "level is read under the antigravity provider")
+	require.Empty(t, requests)
+	c.Sessions = sessionquiet.New(filepath.Join(t.TempDir(), "agent-notifications"))
+	facts.Timestamp = "2026-10-01T05:00:01Z" // the quiet attempt already claimed the first
+	require.Equal(t, "submitted", c.Consume(context.Background(), facts, deadline).Status)
+	require.Len(t, requests, 1)
+	require.Equal(t, notification.Content{Title: "Antigravity", Body: "Antigravity completed a task", Category: "info"}, requests[0].Content)
+	require.Len(t, sent, 1)
+	require.Equal(t, "antigravity", sent[0].AgentSource)
+	require.Equal(t, "Antigravity completed a task", sent[0].Message)
+	require.Equal(t, "Antigravity", cfgTitle)
+	sessions, err := c.Sessions.List(10)
+	require.NoError(t, err)
+	require.Len(t, sessions, 1)
+	require.Equal(t, "antigravity", sessions[0].Provider)
+}
+
+func TestConsumerAntigravityContinuationQuiet(t *testing.T) {
+	c, facts, deadline := antigravityConsumer(t)
+	facts.StopHookActive = true
+	c.Desktop = deliveryFunc(func(context.Context, notification.Request) notification.Receipt {
+		t.Fatal("continuation must not alert")
+		return notification.Receipt{}
+	})
+	require.Equal(t, "suppressed", c.Consume(context.Background(), facts, deadline).Status)
+}
+
+func TestConsumerGeminiDefaults(t *testing.T) {
+	c, facts, deadline := consumerFixture(t)
+	c.Sessions = sessionquiet.New(filepath.Join(t.TempDir(), "agent-notifications"))
+	var req notification.Request
+	var sent webhook.SendContext
+	var cfgTitle string
+	c.Desktop = deliveryFunc(func(_ context.Context, r notification.Request) notification.Receipt {
+		req = r
+		return notification.Receipt{Status: "submitted"}
+	})
+	c.SendWebhook = func(_ context.Context, cfg *config.Config, m webhook.SendContext) error {
+		sent, cfgTitle = m, cfg.Statuses[string(m.Status)].Title
+		return nil
+	}
+	require.Equal(t, "submitted", c.Consume(context.Background(), facts, deadline).Status)
+	require.Equal(t, notification.Content{Title: "Gemini CLI", Body: "Gemini CLI completed a turn", Category: "info"}, req.Content)
+	require.Equal(t, "gemini", sent.AgentSource)
+	require.Equal(t, "Gemini CLI", cfgTitle)
+	sessions, err := c.Sessions.List(10)
+	require.NoError(t, err)
+	require.Len(t, sessions, 1)
+	require.Equal(t, "gemini", sessions[0].Provider)
 }
