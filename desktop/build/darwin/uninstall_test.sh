@@ -26,10 +26,10 @@ before() { # before <file> <a> <b>: line of a precedes line of b
 	[ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]
 }
 
-new_case() { # sets T H APP ROOT LOG and the stubs
+new_case() { # sets T H APP OLD ROOT LOG and the stubs
 	T=$(mktemp -d)
 	TMPS+=("$T")
-	H="$T/home" APP="$T/home/Applications/agent-chime.app" LOG="$T/log"
+	H="$T/home" APP="$T/home/Applications/Agent Chime.app" OLD="$T/home/Applications/agent-chime.app" LOG="$T/log"
 	ROOT="$H/Library/Application Support/agent-notifications"
 	mkdir -p "$H" "$T/bin" "$T/trash"
 	: >"$LOG"
@@ -100,7 +100,7 @@ ledger() { # ledger <claude runtime root> <helper bundle>
 
 run() { # run <args...>: runs the script on the case's home; sets OUT and RC
 	[ -z "${CLAUDE_LIST:-}" ] || plugins "$CLAUDE_LIST"
-	OUT=$(env -u CODEX_HOME -u CLAUDE_CONFIG_DIR PATH="$T/bin:$PATH" AGENT_CHIME_HOME="$H" AGENT_CHIME_APP="$APP" AGENT_CHIME_LSREGISTER="$T/bin/lsregister" \
+	OUT=$(env -u CODEX_HOME -u CLAUDE_CONFIG_DIR PATH="$T/bin:$PATH" AGENT_CHIME_HOME="$H" AGENT_CHIME_APP="$APP" AGENT_CHIME_OLD_APP="$OLD" AGENT_CHIME_LSREGISTER="$T/bin/lsregister" \
 		AGENT_CHIME_TRASH="${TRASH_SEAM-$T/bin/trash}" bash "$SCRIPT" "$@" </dev/null 2>&1)
 	RC=$?
 }
@@ -180,6 +180,7 @@ ln -s "$(command -v sleep)" "$APP/Contents/MacOS/agent-chime"
 "$APP/Contents/MacOS/agent-chime" 300 & STRAY=$!
 disown "$STRAY"
 echo "$STRAY" >"$T/pid"
+for _ in $(seq 100); do pgrep -f "$APP/Contents/MacOS/agent-chime" >/dev/null && break; sleep 0.05; done # until the fork has exec'd, its command line is still the shell's
 STRAY_PIDFILE="$T/pid" run --yes
 kill "$STRAY" 2>/dev/null
 check "stray process is stopped before trash" bash -c 'grep -q "^trash " "$1" && ! grep -q "stray-alive" "$1"' _ "$LOG"
@@ -199,10 +200,10 @@ run --help
 check "--help: prints usage, changes nothing" bash -c 'echo "$1" | grep -q "^usage:" && [ "$2" = 0 ] && [ -d "$3" ] && [ ! -s "$4" ]' _ "$OUT" "$RC" "$ROOT" "$LOG"
 
 new_case; plant_app; plant_home
-mkdir -p "$H/.Trash/agent-chime.app"
+mkdir -p "$H/.Trash/Agent Chime.app"
 CLAUDE_LIST="claude-notifications-go@agent-chime" TRASH_SEAM="" run --yes
 check "default trash: app moved, unique name on a clash" bash -c '
-	[ ! -e "$1" ] && [ -d "$2/.Trash/agent-chime.app" ] && [ "$(ls "$2/.Trash" | grep -c "^agent-chime.app")" = 2 ]' _ "$APP" "$H"
+	[ ! -e "$1" ] && [ -d "$2/.Trash/Agent Chime.app" ] && [ "$(ls "$2/.Trash" | grep -c "^Agent Chime.app")" = 2 ]' _ "$APP" "$H"
 check "default trash: the three agent-chime folders stay separate" bash -c '
 	[ "$(ls "$1/.Trash" | grep -c "^agent-chime \?[0-9]*$")" = 3 ] &&
 	[ "$(ls "$1"/.Trash/agent-chime*/m1 2>/dev/null | wc -l)" -eq 1 ] && [ "$(ls "$1"/.Trash/agent-chime*/m2 2>/dev/null | wc -l)" -eq 1 ] &&
@@ -297,6 +298,66 @@ printf '{"RuntimeRoot":"r","Attestation":null,"Published":null,"Native":{"Path":
 	"$ROOT/native/A.app" "$H/.claude/plugins/cache/agent-chime/p/1" >"$ROOT/ownership.json"
 run --yes
 check "ledger with null values: still parsed, not treated as the original" bash -c '[ ! -e "$1" ] && grep -q "setup-codex" "$2" && grep -q "consumer claude-hooks --target $3/.claude/plugins/cache/agent-chime/p/1/bin" "$2"' _ "$ROOT" "$LOG" "$H"
+
+# The bundle is "Agent Chime.app" (a space). Installs updated in place keep /Applications/agent-chime.app.
+new_case; plant_app; plant_home
+run --help
+check "--help: names the default bundle with a space and the old fallback" bash -c 'grep -qF "/Applications/Agent Chime.app" <<<"$1" && grep -qF "/Applications/agent-chime.app" <<<"$1"' _ "$OUT"
+
+new_case; plant_app; plant_home
+CLAUDE_LIST="claude-notifications-go@agent-chime" run --yes --app "$APP"
+check "--app with a space: stopped, unregistered and trashed" bash -c '[ ! -e "$1" ] && [ -d "$2/Agent Chime.app" ] && grep -qF "lsreg -u $1" "$3"' _ "$APP" "$T/trash" "$LOG"
+
+new_case; APP_NEW="$APP"; APP="$OLD"; plant_app; APP="$APP_NEW"; plant_home
+CLAUDE_LIST="claude-notifications-go@agent-chime" run --yes
+check "old name: used when the new default is missing" bash -c '[ ! -e "$1" ] && [ -d "$2/agent-chime.app" ] && grep -qF "lsreg -u $1" "$3" && grep -q "setup-codex" "$3"' _ "$OLD" "$T/trash" "$LOG"
+
+new_case; plant_app; plant_home; APP_NEW="$APP"; APP="$OLD"; plant_app; APP="$APP_NEW"
+CLAUDE_LIST="claude-notifications-go@agent-chime" run --yes
+check "old name: not touched when the new default exists" bash -c '[ -d "$1" ] && [ ! -e "$2" ] && ! grep -qF "$1" "$3"' _ "$OLD" "$APP" "$LOG"
+
+new_case; plant_home; mkplist "$OLD" io.github.k97.agent-chime; mkdir -p "$OLD/Contents/Resources/engine/bin"
+run --yes --app "$APP"
+check "old name: not used when --app is given" bash -c '[ -d "$1" ] && ! grep -qF "lsreg -u $1" "$2"' _ "$OLD" "$LOG"
+
+new_case; plant_app; plant_home; mkplist "$OLD" io.github.k97.agent-chime
+CLAUDE_LIST="claude-notifications-go@agent-chime" run --yes
+check "both names present: only the new one removed, the older copy is listed as left" bash -c '[ -d "$1" ] && [ ! -e "$2" ] && grep -qF "an older copy of the app is still at $1" <<<"$3"' _ "$OLD" "$APP" "$OUT"
+
+new_case; plant_app; plant_home; mkplist "$OLD" com.example.other
+CLAUDE_LIST="claude-notifications-go@agent-chime" run --yes
+check "both names present, older one foreign: no left line" bash -c '[ -d "$1" ] && ! grep -qF "older copy" <<<"$2"' _ "$OLD" "$OUT"
+
+new_case; plant_home; mkplist "$OLD" com.example.other
+run --yes
+check "old name with a foreign bundle id: left alone" bash -c '[ -d "$1" ] && ! grep -qF "lsreg -u $1" "$2" && grep -q "not an Agent Chime bundle" <<<"$3"' _ "$OLD" "$LOG" "$OUT"
+
+# plutil on older macOS rejects JSON null; this stub does too, so the script must rewrite it first.
+null_shim() {
+	cat >"$T/bin/plutil" <<'STUB'
+#!/bin/sh
+for a; do [ -f "$a" ] && grep -q null "$a" && { echo "plutil: null" >&2; exit 1; }; done
+exec /usr/bin/plutil "$@"
+STUB
+	chmod +x "$T/bin/plutil"
+}
+ledger_works() { # the ledger was read: not treated as the original, and its paths were used
+	bash -c '[ ! -e "$1" ] && grep -q "setup-codex" "$2" && grep -q "consumer claude-hooks --target $3/.claude/plugins/cache/agent-chime/p/1/bin" "$2" && ! grep -q "cannot be read" <<<"$4"' _ "$ROOT" "$LOG" "$H" "$OUT"
+}
+
+new_case; plant_app; plant_home; null_shim
+{
+	printf '{\n  "RuntimeRoot": "r",\n  "Attestation": null,\n  "Native": {\n    "Path": "%s",\n    "Files": null\n  },\n' "$ROOT/native/A.app"
+	printf '  "Consumers": {\n    "claude-hooks": {\n      "RuntimeRoot": "%s",\n      "Commands": null\n    }\n  },\n  "Published": null\n}\n' "$H/.claude/plugins/cache/agent-chime/p/1"
+} >"$ROOT/ownership.json"
+run --yes
+check "indented ledger with null fields (middle and last): parsed, not treated as the original" ledger_works
+
+new_case; plant_app; plant_home; null_shim
+printf '{"RuntimeRoot":"r","Attestation":null,"Native":{"Path":"%s","Files":null},"Consumers":{"claude-hooks":{"RuntimeRoot":"%s","Commands":null}},"Published":null}' \
+	"$ROOT/native/A.app" "$H/.claude/plugins/cache/agent-chime/p/1" >"$ROOT/ownership.json"
+run --yes
+check "compact ledger with null fields: still parsed" ledger_works
 
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

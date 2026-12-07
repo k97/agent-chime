@@ -15,10 +15,21 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 - **Preferences > Danger > Uninstall Agent Chime…** (macOS). It removes Agent
   Chime from every agent, forgets its settings and moves the app to the Trash.
   Each release also publishes the script as `agent-chime-uninstall.sh`.
+  With the original installation also present, it removes only Agent Chime's own
+  pieces and lists what it left. Its log is `agent-chime-uninstall.log` in your
+  user cache folder.
 
 ### Changed
 
-- Remove also forgets the agent's sound choices and sessions.
+- The app in Finder and `/Applications` is now named **Agent Chime** (was `agent-chime`).
+  Copies updated in place keep the old name; the uninstaller falls back to it when
+  `Agent Chime.app` is missing.
+- Remove also forgets the agent's sound choices and sessions. Next to the
+  original installation, Claude Code's are kept, because the two share them.
+
+### Fixed
+
+- The uninstaller reads the ownership record when it is indented with empty (`null`) fields.
 
 ## [0.1.0-alpha.4] - 2026-12-07
 

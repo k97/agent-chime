@@ -1,0 +1,6 @@
+# Testing
+
+- **For every seam a test replaces, name what it hides and check the real thing once.** Green tests here have hidden: a confirm dialog that always read as Cancel (Wails 3 `MessageDialog.Show()` is asynchronous on macOS; wait on a channel the button callbacks send to), a stub engine that had a flag no shipped engine has, and a compact-JSON fixture where the real file is `MarshalIndent` output (`"Native": null` with a space). Read the library's source, use a fixture in the real format, try the oldest engine in the field, or check by hand in a dev build.
+- **Shell-script tests set every seam variable in every case** (`AGENT_CHIME_HOME`, `_APP`, `_TRASH`, `_LSREGISTER`), and the script refuses a seam without a home. One missing variable moves real folders.
+- **Some engine tests touch the real Mac.** Tests that launch or register apps with LaunchServices skip on macOS unless `AGENT_CHIME_NATIVE_LAUNCH_TESTS=1`; registration reaches the real database even under a temporary HOME. Never set it locally; build the helper with `--no-register`.
+- **Pending shared state:** a change to a value several fields share (such as a service waiting for its chat ID) needs a check of every other field's save, not only its own.
