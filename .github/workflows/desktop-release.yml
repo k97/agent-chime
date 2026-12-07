@@ -71,6 +71,10 @@ jobs:
           wails3 task common:build:frontend
           go test ./...
       - name: Build the universal app
+        env:
+          # Measurement Protocol API secret for usage counts (desktop/usage.go); Task reads it from the
+          # environment into the release ldflags. Unset: the build sends nothing.
+          GA_API_SECRET: ${{ secrets.GA_API_SECRET }}
         run: |
           actool="$(/usr/bin/actool --version | plutil -extract 'com\.apple\.actool\.version.short-bundle-version' raw -o - -)"
           if ! [ "${actool%%.*}" -ge 27 ] 2>/dev/null; then echo "::error::actool '$actool' cannot compile the app icon; it needs Xcode 27 or later"; exit 1; fi
