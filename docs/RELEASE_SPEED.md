@@ -260,8 +260,10 @@ Trusted Ubuntu Go 1.25 and 1.26 jobs use `CI_LINUX_RUNNER` when configured,
 with the existing GitHub-hosted fallback for external fork PRs. Final macOS and
 recovery input receipts also use that Linux runner; the native qualification
 itself remains on its original operating system. The frozen Cursor physical
-Ubuntu/kernel qualification runs as a separate required `cursor-physical` job on
-`ubuntu-24.04`; its exact positive markers and retained evidence remain required. This changes scheduling,
+Ubuntu/kernel qualification runs as a separate `cursor-physical` job on
+`ubuntu-24.04`. It depends on the runner kernel, so it is not required: it uses
+job-level `continue-on-error` and is not part of the native input evidence. Its
+result and retained evidence still show on every full run. This changes scheduling,
 not the scope or authority of a successful receipt.
 
 Ubuntu command tests run as complementary `cmd-setup` and `cmd-other` groups.
