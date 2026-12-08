@@ -121,6 +121,13 @@ assert.ok(!calls.some(c => (c[0] === "Load" || c[0] === "SoundList") && (c[1] ==
 let html = sounds.render(ctx);
 assert.deepEqual([...html.matchAll(/name="agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "opencode", "cursor"]);
 assert.match(html, /value="cursor" checked/);
+assert.match(html, /<fieldset class="seg agents"><legend>/, "four tabs keep their labels");
+// Over six tabs are icons only; each input keeps its name for screen readers.
+const many = sounds.render({...ctx, observers: ["opencode", "cursor", "gemini", "antigravity", "pi", "qoder"].map(a => seen(a))});
+assert.match(many, /<fieldset class="seg agents icons"><legend>/);
+const inputs = [...many.matchAll(/<input type="radio" name="agent"[^>]*>/g)].map(m => m[0]);
+assert.equal(inputs.length, 8);
+for (const i of inputs) assert.match(i, /aria-label="[^"]+"/, i);
 assert.match(html, /data-act="cue-notify"/);
 assert.doesNotMatch(html, /don't reach it|undefined/);
 
@@ -129,8 +136,8 @@ sounds.change(ctx, {dataset: {}, name: "agent", value: "", closest: () => null} 
 assert.doesNotMatch(sounds.render(ctx), /data-act="cue-/);
 await settle();
 html = sounds.render(ctx);
-assert.match(html, /OpenCode keeps its own settings file, so changes here don't reach it\./);
-assert.match(html, /Cursor CLI uses another settings file/);
+assert.match(html, /Keeps its own settings file, so changes here don't reach it\./);
+assert.match(html, /Uses another settings file, so changes here don't reach it\./);
 
 // From an agent's own sounds tab, through an observer tab, to All: the old agent's rows are not shown under All.
 const pick = (value: string) => sounds.change(ctx, {dataset: {}, name: "agent", value, closest: () => null} as any, "change");
@@ -244,10 +251,10 @@ assert.match(sounds.render(ctx), /^<div class="head"><h1>Sounds<\/h1><fieldset(?
 pick("");
 await settle();
 html = sounds.render(ctx);
-assert.match(html, /Pi uses another settings file, so changes here don't reach it\./, "All tab notes Pi's other file");
-assert.match(html, /Qoder plays only the five built-in sounds, so a sound pack chosen here stays silent in Qoder\./, "All tab notes Qoder plays no packs");
+assert.match(html, /Uses another settings file, so changes here don't reach it\./, "All tab notes Pi's other file");
+assert.match(html, /Plays only the five built-in sounds, so a sound pack chosen here stays silent there\./, "All tab notes Qoder plays no packs");
 ctx.observers = [{...seen("pi"), SharedFile: true}];
-assert.match(sounds.render(ctx), /Pi follows these settings unless its own tab overrides them\./);
+assert.match(sounds.render(ctx), /Follows these settings unless its own tab overrides them\./);
 
 assert.doesNotMatch(setup.render(ctx), /default sound|class="agent"/, "Preferences lists no engines");
 // Gemini CLI: a switches tab like Cursor's, read and saved as LoadCues("gemini"); never Load or SoundList.
@@ -273,7 +280,7 @@ assert.deepEqual(sent("SaveCues"), [["SaveCues", "gemini", "g1", [{Status: "ques
 assert.ok(!sent("Load").length && !sent("SoundList").length);
 pick("");
 await settle();
-assert.match(sounds.render(ctx), /Gemini CLI follows these switches unless its own tab overrides them\. It ignores sound files, volume and titles\./);
+assert.match(sounds.render(ctx), /Follows these switches unless its own tab overrides them\. It ignores sound files, volume and titles\./);
 ctx.observers = [seen("gemini", "no-consent")];
 pick("gemini");
 assert.match(sounds.render(ctx), /data-url="https:\/\/github\.com\/k97\/agent-chime\/blob\/HEAD\/docs\/gemini-notifications\.md">Gemini CLI setup guide</, "an unmanaged tab links its guide");
@@ -301,8 +308,23 @@ assert.deepEqual(sent("SaveCues"), [["SaveCues", "antigravity", "a1", [{Status: 
 assert.ok(!sent("Load").length && !sent("SoundList").length);
 pick("");
 await settle();
-assert.match(sounds.render(ctx), /Antigravity follows these switches unless its own tab overrides them\. It ignores sound files, volume and titles\./);
+assert.match(sounds.render(ctx), /Follows these switches unless its own tab overrides them\. It ignores sound files, volume and titles\./);
 ctx.observers = [seen("antigravity", "no-consent")];
 pick("antigravity");
 assert.match(sounds.render(ctx), /data-url="https:\/\/github\.com\/k97\/agent-chime\/blob\/HEAD\/desktop\/README\.md#antigravity">Antigravity setup guide</, "an unmanaged tab links its guide");
+
+// All tab: OpenCode, Gemini and Antigravity make one notes banner; Gemini and Antigravity share a line, every icon is named.
+Object.assign(ctx, {installs: [{Agent: "claude", State: "ready"}], observers: [seen("opencode"), seen("gemini"), seen("antigravity")], observersError: "", path: ""});
+pick("");
+await settle();
+html = sounds.render(ctx);
+const bannerOf = (h: string) => [...h.matchAll(/<p class="notice">(?:(?!<\/p>).)*<\/p>/gs)].map(m => m[0]).filter(b => b.includes('class="line"'));
+assert.equal(bannerOf(html).length, 1);
+const lines = bannerOf(html)[0].split('<span class="line">').slice(1);
+assert.equal(lines.length, 2);
+const shareLine = lines.find(l => l.includes("Follow these switches"))!;
+for (const name of ["Gemini CLI", "Antigravity"]) assert.match(shareLine, new RegExp(`role="img" aria-label="${name}" title="${name}"`));
+assert.match(lines.find(l => l.includes("Keeps its own"))!, /aria-label="OpenCode"/);
+ctx.observers = [];
+assert.doesNotMatch(sounds.render(ctx), /class="line"/, "no notes, no banner");
 console.log("cue tabs ok");

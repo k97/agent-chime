@@ -17,11 +17,12 @@ registerHooks({
 let asked = 0;
 (globalThis as any).fakeApp = {Actions: async () => ({SetUp: "setup", Remove: false, Reason: "", Folder: "", Notice: "", Found: true, Other: false}),
     Uninstall: async () => { asked++; }};
-const {render, click} = await import("../src/setup.ts");
+const {render, click, change} = await import("../src/setup.ts");
 
 const ctx = {installs: [], observers: [], checking: false, path: "", canUninstall: true, render() {}, check() {}, remember: () => null};
+change(ctx as any, {name: "prefs-section", value: "general", dataset: {}} as any, "change"); // Uninstall is under General
 // Offered where the app has the uninstaller; none where it does not (Windows, a dev build).
-assert.match(render(ctx as any), /<button class="btn" data-act="uninstall" >Uninstall Agent Chime…<\/button>/);
+assert.match(render(ctx as any), /<h2 class="danger">Danger zone<\/h2>\s*<div class="group danger">(?:(?!<\/div>).)*<button class="btn" data-act="uninstall" >Uninstall Agent Chime…<\/button>/s);
 assert.ok(!render({...ctx, canUninstall: false} as any).includes('data-act="uninstall"'));
 click(ctx as any, {dataset: {act: "uninstall"}} as any);
 assert.equal(asked, 1);

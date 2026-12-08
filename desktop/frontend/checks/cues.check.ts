@@ -15,9 +15,13 @@ assert.ok(!cueHTML(view, {...seen, State: "no-consent", Reason: "off at setup"})
 const ro = cueHTML({...view, ReadOnly: "old engine"}, seen);
 assert.equal(ro.match(/<input/g)!.length, ro.match(/<input[^>]*disabled/g)!.length);
 assert.ok(!cueHTML(view, {...seen, State: "damaged", Reason: "<img>"}).includes("<img>"));
-assert.match(allNotes([seen])[0], /don't reach it/);
-assert.match(allNotes([{...seen, Agent: "cursor", SharedFile: true}])[0], /ignores sound files/);
-assert.match(allNotes([{...seen, Agent: "cursor"}])[0], /uses another settings file/);
+assert.match(allNotes([seen])[0].text, /don't reach it/);
+assert.match(allNotes([{...seen, Agent: "cursor", SharedFile: true}])[0].text, /^Follows these switches unless its own tab overrides them\. It ignores/);
+assert.match(allNotes([{...seen, Agent: "cursor"}])[0].text, /^Uses another settings file, so changes here don't reach it\.$/);
+assert.equal(allNotes([{...seen, Agent: "pi"}, {...seen, Agent: "cursor"}])[0].text, "Use another settings file, so changes here don't reach them.");
+assert.match(allNotes([{...seen, Agent: "qoder"}])[0].text, /^Plays only/);
+assert.match(allNotes([{...seen, Agent: "gemini"}, {...seen, Agent: "antigravity"}])[0].text, /^Follow these switches unless their own tab.*They ignore/);
+assert.deepEqual(allNotes([{...seen, Agent: "gemini"}, {...seen, Agent: "antigravity"}, seen]).map(n => n.agents), [["gemini", "antigravity"], ["opencode"]]);
 
 // The pinned switches and labels, each switch showing its stored value.
 assert.match(html, /OpenCode plays only your system's default sound\. Sound files, volume and titles can't be changed for it\./);

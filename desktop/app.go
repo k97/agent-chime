@@ -440,7 +440,7 @@ func setupResult(agent string, r setup.Report) SetupResult {
 	next := "Restart " + setupAgents[agent] + "."
 	switch agent {
 	case "codex":
-		next = "In Codex, open /hooks, trust the Agent Chime entries, then start a new session."
+		next = "In Codex, run /hooks and trust Agent Chime, then start a new session."
 	case "claude":
 		next = "Start a new Claude Code session."
 	}
@@ -449,7 +449,7 @@ func setupResult(agent string, r setup.Report) SetupResult {
 
 const (
 	helperWarningPrefix = "runtime committed; native registration reconciliation incomplete: "
-	helperWarning       = "Another notification helper is registered on this Mac. Clicking a notification may open it instead of Agent Chime."
+	helperWarning       = "Another copy of Agent Chime's helper is registered, so a click may open that copy."
 )
 
 // The one engine failure that means another helper is registered, as

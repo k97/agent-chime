@@ -268,9 +268,14 @@ function notifyLabel() {
         <span id="notify-help" class="pop small" popover>${text}</span>`;
 }
 
+// One banner line: the agents' icons (named for screen readers), then what they share.
+const noteLine = (n: {agents: string[]; text: string}) => `<span class="line">${n.agents.map(a =>
+    `<span role="img" aria-label="${agents[a]}" title="${agents[a]}">${icon(agentIcons[a])}</span>`).join('<span class="sr">, </span>')}<span class="sr">: </span>${n.text}</span>`;
+
 export function render(ctx: Ctx): string {
-    const seg = ctx.installs ? `<fieldset class="seg"><legend>Agent</legend>${tabs(ctx).map(a =>
-        `<label><input type="radio" name="agent" value="${a}" ${a === agent ? "checked" : ""}>${icon(agentIcons[a])}${agents[a]}</label>`).join("")}</fieldset>` : "";
+    const list = tabs(ctx); // over six labelled tabs do not fit the default window: icons only, names in aria-label and title
+    const seg = ctx.installs ? `<fieldset class="seg agents${list.length > 6 ? " icons" : ""}"><legend>Agent</legend>${list.map(a =>
+        `<label title="${agents[a]}"><input type="radio" name="agent" value="${a}" ${a === agent ? "checked" : ""} aria-label="${agents[a]}">${icon(agentIcons[a])}<span>${agents[a]}</span></label>`).join("")}</fieldset>` : "";
     const head = `<div class="head"><h1>Sounds</h1>${seg}</div>`;
     if (!ctx.installs) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;
     const seen = observer(ctx);
@@ -290,7 +295,9 @@ export function render(ctx: Ctx): string {
     const level = Math.round((pending ?? (view.SoundEnabled ? view.Volume : 0)) * 100);
     const mute = view.SoundEnabled ? "Mute sound" : "Unmute sound";
     const byStatus = new Map((view.Events ?? []).map(e => [e.Status, e]));
-    const notes = agent ? "" : [...ctx.observersError ? [`Agent Chime could not check which other agents are set up: ${esc(ctx.observersError.replace(/\.$/, ""))}.`] : [], ...allNotes(ctx.observers ?? [])].map(n => box(n)).join("");
+    const lines = agent ? [] : allNotes(ctx.observers ?? []);
+    const notes = agent ? "" : (ctx.observersError ? box(`Agent Chime could not check which other agents are set up: ${esc(ctx.observersError.replace(/\.$/, ""))}.`) : "")
+        + (lines.length ? box(lines.map(noteLine).join("")) : "");
     return head + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limit ? box(limit) : ""}</div>${notes}
       <div class="master">
         <div class="mc"><span class="ctl">${notifyLabel()}${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
