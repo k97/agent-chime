@@ -153,7 +153,8 @@ APPICON_SRC="${REPO_ROOT}/desktop/build/appicon.icon"
 ICON_TMP="$(mktemp -d)"
 if [ -d "$APPICON_SRC" ] && xcrun actool "$APPICON_SRC" --compile "$ICON_TMP" \
         --app-icon appicon --platform macosx --minimum-deployment-target 10.15 \
-        --output-partial-info-plist "$ICON_TMP/partial.plist" >/dev/null; then
+        --output-partial-info-plist "$ICON_TMP/partial.plist" >/dev/null \
+        && [ -s "$ICON_TMP/Assets.car" ]; then
     cp "$ICON_TMP/Assets.car" "${APP_BUNDLE}/Contents/Resources/"
     echo "App icon asset catalog compiled"
 else

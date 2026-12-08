@@ -27,7 +27,7 @@ Nothing in this plan has been reproduced on a running install. Agent Chime is no
   - Terminal.app and other terminals use `claude-notifications focus-window <bundle> <cwd>` (:52-58).
   - kitty with remote control, and tmux, never reach this function (`kitty.go:41`, `tmux.go:115`).
 
-  The `focus-window` script It runs as a separate background process (`OwnedCommand.swift:46,59`). When matching the window title fails, or permissions are missing, it falls back to activating by PID (`ax_focus_darwin.go:33-42,420,427`). macOS 14 and later often ignores activation requests from a background process that did not receive the click.
+  The `focus-window` script runs as a separate background process (`OwnedCommand.swift:46,59`). When matching the window title fails, or permissions are missing, it falls back to activating by PID (`ax_focus_darwin.go:33-42,420,427`). macOS 14 and later often ignores activation requests from a background process that did not receive the click.
 - The helper already supports both flags together. `-execute` plus `-activate` selects `.executeAndActivate` (`ArgumentParser.swift:142`, `ActionExecutor.swift:72-76`): it runs the script, then activates the app from the helper, which is the process the user clicked. The engine already sends both flags for kitty and tmux (`kitty.go:41-58`, `tmux.go:115`).
 - `clickToFocus` defaults to on and nothing in Agent Chime turns it off (`internal/config/config_defaults.go:41`, `desktop/settings/delivery.go:69`).
 - Gemini CLI, Antigravity and OpenCode use the structured `--send-json` path. On macOS its only click action is `desktop_thread_v1`, which covers Codex desktop threads. These agents have **no** click action at all (`internal/notifier/delivery.go:111-121`).
@@ -113,8 +113,6 @@ Method: Claude Code ran with `claude -p` in the given folder, then Finder was br
 
 - **Icon:** confirmed light. The banner shows a white tile with a bell on a dark background.
 - **Main app icon:** dark in the Dock and Finder (owner's screenshots), so the Mac does draw dark icons and Step 1 can meet the issue.
-
-![alpha.5 banner in dark mode](/private/tmp/claude-501/-Users-karthik-orca-workspaces-agent-notify-interface-fix-notification-icon-routing/69e85bdf-4a06-4253-a1ab-f8d9761df58c/scratchpad/alpha5-banner-crop.png)
 
 Physical click (owner, 17:34): a Claude Code alert from Terminal.app, clicked with the mouse while another app was in front. Terminal came to the front 3 s after the alert.
 
