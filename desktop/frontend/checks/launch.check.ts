@@ -36,7 +36,7 @@ registerHooks({
         if (specifier === "./style.css") return data("");
         if (specifier.endsWith(".svg")) return data("export default '';");
         if (specifier === "./about") return data("export const repo = '', version = '', render = () => '', click = () => {}, change = () => {};");
-        // The other views are not under test; setup is real.
+        // The other views are not under test; setup is real, because its Agents banner is where a failed engine check shows.
         if (/^\.\/(sounds|sessions|delivery)$/.test(specifier)) return data(`export {esc} from "${new URL("src/esc.ts", frontend)}";
             export const box = h => h, render = () => { if (globalThis.drawThrows) throw new Error("draw failed"); return ""; }, click = () => {}, change = () => {}, refresh = () => {}, flush = () => {}, open = () => {}, rendered = () => {};`);
         return next(specifier.startsWith(".") && !/\.ts(\?|$)/.test(specifier) ? `${specifier}.ts` : specifier, context);
@@ -63,7 +63,7 @@ const timers: unknown[][] = [], listeners: Record<string, (() => void)[]> = {};
 Object.assign(globalThis, {
     HTMLInputElement: class {},
     addEventListener: (type: string, fn: () => void, opts?: {once?: boolean}) => (listeners[type] ??= []).push(opts?.once ? function once() { listeners[type] = listeners[type].filter(f => f !== once); fn(); } : fn),
-    localStorage: {getItem: () => null, setItem() {}},
+    localStorage: {getItem: (k: string) => k === "view" ? "setup" : null, setItem() {}}, // opens on Preferences, where the engine banner is
     setInterval: (...a: unknown[]) => timers.push(["interval", ...a]),
     setTimeout: (...a: unknown[]) => timers.push(["timeout", ...a]),
     document: Object.assign(new Fake(), {
@@ -102,6 +102,9 @@ await settle();
 assert.equal(screen.removed, true, "a failed first load takes the screen away, or the app is stuck on it");
 assert.equal((globalThis as any).document.body.classes.has("first"), false, "no picker this run");
 assert.doesNotMatch(nav.innerHTML, /class="foot|engine-line|data-act="engine"/, "no engine line in the sidebar: each screen says it in place");
+assert.match(main.innerHTML, /<div class="banner warn" id="engine-banner"[^>]*><strong class="status">(?:(?!<\/strong>).)*No engine found<\/strong>/s,
+    "a failed engine check still shows: Preferences > Agents says No engine found");
+(globalThis as any).localStorage = {getItem: () => null, setItem() {}}; // the runs below open on Sounds
 
 // 3. The page sets no timer of its own but the 5 s sessions poll and the 3 s cap on reading the agents (a maximum, no minimum).
 assert.deepEqual(timers.map(t => [t[0], t[2]]), [["interval", 5000], ["timeout", 3000]]);

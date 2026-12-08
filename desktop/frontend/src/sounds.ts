@@ -301,7 +301,8 @@ export function render(ctx: Ctx): string {
     const mute = view.SoundEnabled ? "Mute sound" : "Unmute sound";
     const byStatus = new Map((view.Events ?? []).map(e => [e.Status, e]));
     const lines = agent ? [] : allNotes(ctx.observers ?? []);
-    notes = [["sounds-limit-closed", limit], ["sounds-notes-closed", lines.map(l => `${l.agents}: ${l.text}`).join("\n")]];
+    // Set here for click(), which acts on the notes as last drawn. The engine note differs per tab, so each tab remembers its own.
+    notes = [[`sounds-limit-closed:${agent ?? ""}`, limit], ["sounds-notes-closed", lines.map(l => `${l.agents}: ${l.text}`).join("\n")]];
     const [limitNote, linesNote] = notes.map(n => !!n[1] && !closed(ctx, n));
     const shown = limitNote || linesNote;
     const notesBtn = notes.some(n => n[1]) ? `<button class="iconbtn" data-act="notes" aria-label="Notes" aria-pressed="${shown}" title="${shown ? "Hide notes" : "Show notes"}">${icon("info-circle-linear")}</button>` : "";
@@ -337,7 +338,7 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
     if (b.dataset.act === "close-note" || b.dataset.act === "notes") { // the notes are no action on the settings: a notice stays
         const shown = notes.some(n => n[1] && !closed(ctx, n));
         if (b.dataset.act === "close-note") notes.filter(n => n[0] === b.dataset.note).forEach(([k, text]) => ctx.remember(k, text));
-        else notes.forEach(([k, text]) => ctx.remember(k, shown ? text : ""));
+        else notes.filter(n => n[1]).forEach(([k, text]) => ctx.remember(k, shown ? text : "")); // only this tab's notes
         ctx.focus = `[data-act="notes"]`; // the closed note's button is gone
         return ctx.render();
     }
