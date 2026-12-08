@@ -196,11 +196,13 @@ new_case; plant_app; plant_home; plant_codex_copy "$CODEX_OURS"
 run --yes
 check "our Codex copy: trashed" trashed "$H/.codex/claude-notifications-go"
 check "our Codex copy: no LEFT line" lacks <(echo "$OUT") "Codex's install copy"
+check "our Codex copy: the plan names it" has <(echo "$OUT") "move its Codex plugin copy"
 
 new_case; plant_app; plant_home; plant_codex_copy "$CODEX_THEIRS"
 run --yes
 check "original's Codex copy: not trashed" test -d "$H/.codex/claude-notifications-go"
 check "original's Codex copy: LEFT line" has <(echo "$OUT") "Codex's install copy"
+check "original's Codex copy: the plan does not name it" lacks <(echo "$OUT") "move its Codex plugin copy"
 
 new_case; plant_app; plant_home; plant_codex_copy "$CODEX_OURS"
 run --yes --original

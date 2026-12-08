@@ -163,6 +163,7 @@ plan() {
 	else
 		note "  - remove its hooks from Claude Code, Codex, Gemini CLI, Antigravity and OpenCode"
 		note "  - move the app, its folders and the control root to the Trash"
+		if codex_copy_ours; then note "  - move its Codex plugin copy, $CODEX_DIR/claude-notifications-go, to the Trash"; fi
 	fi
 }
 
