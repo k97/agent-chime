@@ -38,7 +38,9 @@ new_case() { # sets T H APP OLD ROOT LOG and the stubs
 #!/bin/sh
 echo "engine $*" >>"$LOG"
 case "$*" in
-*setup-codex*) [ -n "${ENGINE_OLD:-}" ] && { echo "unknown option: --remove"; exit 1; } ;;
+*setup-codex*) [ -n "${ENGINE_OLD:-}" ] && { echo "unknown option: --remove"; exit 1; }
+	[ -z "${ENGINE_FAIL_CODEX:-}" ] || { echo "boom"; exit 1; } ;;
+*setup-antigravity*) [ -n "${ENGINE_OLD:-}" ] && { echo "Error: unknown command: setup-antigravity"; exit 1; } ;;
 *setup-opencode*) [ -z "${ENGINE_FAIL_OPENCODE:-}" ] || { echo "boom"; exit 1; } ;;
 *"consumer claude-hooks"*) [ -z "${ENGINE_FAIL_RUNTIME:-}" ] || exit 1 ;;
 esac
@@ -65,7 +67,7 @@ while [ -e "$d" ]; do n=$((n + 1)); d="$T/trash/$(basename "$1") $n"; done
 mv "$1" "$d"
 STUB
 	chmod +x "$T"/bin/*
-	unset ENGINE_OLD ENGINE_FAIL_OPENCODE ENGINE_FAIL_RUNTIME CLAUDE_LIST CLAUDE_UNINSTALL_FAIL STRAY_PIDFILE
+	unset ENGINE_OLD ENGINE_FAIL_CODEX ENGINE_FAIL_OPENCODE ENGINE_FAIL_RUNTIME CLAUDE_LIST CLAUDE_UNINSTALL_FAIL STRAY_PIDFILE
 }
 
 mkplist() { # mkplist <bundle> <id>
@@ -169,6 +171,64 @@ new_case; plant_app; plant_home
 ENGINE_OLD=1 run --yes
 check "old engine: codex skipped with steps" has <(echo "$OUT") "Codex: open /hooks in Codex and remove the Agent Chime entries."
 check "old engine: exits 0 and other agents still removed" bash -c '[ "$1" = 0 ] && grep -q "setup-gemini remove" "$2"' _ "$RC" "$LOG"
+
+new_case; plant_app; plant_home
+ENGINE_OLD=1 run --yes
+check "old engine, no Antigravity consumer: no Antigravity line" lacks <(echo "$OUT") "Antigravity hooks"
+
+new_case; plant_app; plant_home
+printf '{"RuntimeRoot":"r","Native":{"Path":"%s"},"Consumers":{"claude-hooks":{"RuntimeRoot":"r"},"antigravity-notifications":{"Registration":"x"}}}' "$ROOT/native/A.app" >"$ROOT/ownership.json"
+ENGINE_OLD=1 run --yes
+check "old engine, Antigravity consumer: reported" has <(echo "$OUT") "Antigravity hooks: failed, left in place (Error: unknown command: setup-antigravity)"
+
+new_case; plant_app; plant_home
+CLAUDE_LIST="claude-notifications-go@agent-chime" run --yes
+check "claude runtime removed" has "$LOG" "engine internal-install-runtime --remove --consumer claude-hooks"
+
+CODEX_OURS='{"name":"claude-notifications-go","displayName":"Agent Chime","homepage": "https://github.com/k97/agent-chime"}'
+CODEX_THEIRS='{"name":"claude-notifications-go","author":{"name":"777genius"}}'
+plant_codex_copy() { # plant_codex_copy <plugin.json text>
+	mkdir -p "$H/.codex/claude-notifications-go/.claude-plugin"
+	printf '%s\n' "$1" >"$H/.codex/claude-notifications-go/.claude-plugin/plugin.json"
+}
+
+new_case; plant_app; plant_home; plant_codex_copy "$CODEX_OURS"
+run --yes
+check "our Codex copy: trashed" trashed "$H/.codex/claude-notifications-go"
+check "our Codex copy: no LEFT line" lacks <(echo "$OUT") "Codex's install copy"
+
+new_case; plant_app; plant_home; plant_codex_copy "$CODEX_THEIRS"
+run --yes
+check "original's Codex copy: not trashed" test -d "$H/.codex/claude-notifications-go"
+check "original's Codex copy: LEFT line" has <(echo "$OUT") "Codex's install copy"
+
+new_case; plant_app; plant_home; plant_codex_copy "$CODEX_OURS"
+run --yes --original
+check "original present: our-looking Codex copy not trashed" test -d "$H/.codex/claude-notifications-go"
+
+new_case; plant_app; plant_home
+ENGINE_FAIL_CODEX=1 run --yes
+check "codex remove failed: says /hooks" has <(echo "$OUT") "open /hooks in Codex"
+
+new_case; plant_app; plant_home; mkplist "$APP" com.example.other
+mkdir -p "$APP/Contents/MacOS"
+ln -s "$(command -v sleep)" "$APP/Contents/MacOS/agent-chime"
+"$APP/Contents/MacOS/agent-chime" 300 & STRAY=$!
+disown "$STRAY"
+for _ in $(seq 100); do pgrep -f "$APP/Contents/MacOS/agent-chime" >/dev/null && break; sleep 0.05; done
+run --yes
+check "foreign bundle: its process is not stopped" kill -0 "$STRAY"
+kill "$STRAY" 2>/dev/null
+
+new_case; plant_app; plant_home; mkplist "$APP" com.example.other
+mkdir -p "$ROOT/native/A.app/Contents/MacOS"
+ln -s "$(command -v sleep)" "$ROOT/native/A.app/Contents/MacOS/x"
+"$ROOT/native/A.app/Contents/MacOS/x" 300 & STRAY=$!
+disown "$STRAY"
+for _ in $(seq 100); do pgrep -f "$ROOT/native/A.app/Contents/MacOS/x" >/dev/null && break; sleep 0.05; done
+run --yes
+check "native helper stopped with a foreign app" bash -c '! kill -0 "$1" 2>/dev/null' _ "$STRAY"
+kill "$STRAY" 2>/dev/null
 
 new_case; plant_app; plant_home
 CLAUDE_LIST="claude-notifications-go@agent-chime" CLAUDE_UNINSTALL_FAIL=1 run --yes

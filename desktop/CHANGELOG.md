@@ -7,6 +7,12 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Fixed
+
+- Uninstall no longer stops another app that uses the `agent-chime` name, no
+  longer reports an agent the installed app never set up, and moves Agent
+  Chime's Codex install copy to the Trash.
+
 ## [0.1.0-alpha.5] - 2026-12-08
 
 Adds Antigravity, Uninstall and the Routing page.
@@ -151,7 +157,8 @@ Agent Chime is built on
 777genius and is licensed under GPL-3.0-or-later. Icons: Solar by 480 Design,
 CC BY 4.0.
 
-[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.4...HEAD
+[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.5...HEAD
+[0.1.0-alpha.5]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.4...chime-v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.3...chime-v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.2...chime-v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.1...chime-v0.1.0-alpha.2
