@@ -111,7 +111,7 @@ sys.exit(int(os.environ.get('TEST_TEST_EXIT', '0')))
     def test_required_aggregate_rejects_each_missing_failed_or_cancelled_shard(self):
         aggregate = job('test')
         self.assertIn('needs: [scope, go-tests, installer-native, btrfs-setup]', aggregate)
-        self.assertIn('continue-on-error: true', job('cursor-physical'))
+        self.assertIn('\n    continue-on-error: true\n', job('cursor-physical'))  # job level, not a step's
         # Failed shards still fail this gate; a superseded workflow needs no runner.
         self.assertIn('always() && !cancelled()', aggregate)
         self.assertIn('name: Test on Ubuntu (${{ matrix.go }})', aggregate)
