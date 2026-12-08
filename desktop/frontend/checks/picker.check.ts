@@ -21,7 +21,7 @@ const notice = "Another notification helper is active on this Mac.";
 let table: Record<string, A | Error> = {};
 const calls: string[] = [];
 let gate: Record<string, Promise<void>> = {}, failing = new Set<string>(), failText = "";
-const steps: Record<string, string> = {codex: "In Codex, open /hooks, trust the Agent Chime entries, then start a new session.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI.", antigravity: "Restart Antigravity.", claude: "Start a new Claude Code session."};
+const steps: Record<string, string> = {codex: "In Codex, run /hooks and trust Agent Chime, then start a new session.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI.", antigravity: "Restart Antigravity.", claude: "Start a new Claude Code session."};
 let running = 0, overlap = false;
 const result = (what: string, agent: string) => async () => {
     calls.push(`${what}:${agent}`);
@@ -93,7 +93,7 @@ assert.ok(!overlap, "one after another");
 assert.equal(ctx.focus, '[data-act="pk-close"]', "focus goes to Done");
 assert.match(render(ctx, {first: true}), /aria-live="polite"/);
 html = render(ctx, {first: true});
-assert.ok(html.includes("codex is set up. " + steps.codex) && html.includes("gemini is set up. Restart Gemini CLI. Careful."));
+assert.ok(html.includes("codex is set up. " + steps.codex) && html.includes("gemini is set up. Restart Gemini CLI.<br>Careful."));
 assert.ok(html.includes('data-act="pk-close">Done<') && !html.includes("data-act=\"pk-set\""));
 assert.equal(checks, 1, "the app reads the agents again after");
 click(ctx, btn("pk-close"));

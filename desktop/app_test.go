@@ -508,7 +508,7 @@ func mustSetUp(t *testing.T, app *App) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Message+" "+got.NextStep != "Codex is set up. In Codex, open /hooks, trust the Agent Chime entries, then start a new session." {
+	if got.Message+" "+got.NextStep != "Codex is set up. In Codex, run /hooks and trust Agent Chime, then start a new session." {
 		t.Fatalf("SetUp = %+v", got)
 	}
 }
@@ -707,7 +707,7 @@ func TestPlainWarnings(t *testing.T) {
 	const pre = "runtime committed; native registration reconciliation incomplete: "
 	const clause = `LaunchServices still prefers a different callback reader "/Users/someone/Library/Application Support/agent-notifications/native/generation-abc.app"; explicitly reconcile that registration`
 	const raw = pre + clause
-	const plain = "Another notification helper is registered on this Mac. Clicking a notification may open it instead of Agent Chime."
+	const plain = "Another copy of Agent Chime's helper is registered, so a click may open that copy."
 	for _, c := range []struct {
 		name     string
 		in, want []string

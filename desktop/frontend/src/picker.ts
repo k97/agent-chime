@@ -59,12 +59,12 @@ function row(id: string, name: string, logo: IconName, first: boolean): string {
     const done = lines.find(l => l.agent === id);
     if (phase === "results" && done) {
         const glyph = {ok: "check-circle-bold", info: "info-circle-linear", bad: "danger-triangle-linear"} as const;
-        return `<div class="frow pick" data-key="pk-${id}"><div class="pickl"><span class="lead ${done.kind}">${icon(glyph[done.kind])}</span>${head}<span class="small">${esc(done.text)}</span></span></div></div>`;
+        return `<div class="frow pick" data-key="pk-${id}"><div class="pickl"><span class="lead ${done.kind}">${icon(glyph[done.kind])}</span>${head}<span class="small">${lined(done.text)}</span></span></div></div>`;
     }
     const a = found(id), locked = phase !== "ready";
     const notice = a && tickable(a) && a.Notice ? `<span class="small subtle">${esc(a.Notice)}</span>` : "";
     const looked = a && stateLine(id) === notFound ? `<span class="small subtle">Looked in ${esc(a.Folder)}</span>` : "";
-    const result = done ? `<span class="note${done.kind === "bad" ? " bad" : ""}">${esc(done.text)}</span>` : ""; // a Remove's, until the next run
+    const result = done ? `<span class="note${done.kind === "bad" ? " bad" : ""}">${lined(done.text)}</span>` : ""; // a Remove's, until the next run
     const running = phase === "running" && (acting || current) === id;
     // Go offers Remove next to the original's installation only for Agent Chime's own Claude Code setup.
     const remove = !first && a?.Remove && (!a.Other || id === "claude")
@@ -88,7 +88,9 @@ export function render(ctx: Ctx, {first}: {first: boolean}): string {
       <h1>Choose your agents</h1><p class="subtle">Agent Chime sets up the agents you tick. You can change this later in Preferences.</p></div>${list}</div>`;
 }
 
-const text = (r: {Message: string; NextStep: string; Warnings: string[] | null}) => [r.Message, r.NextStep, ...(r.Warnings ?? [])].filter(Boolean).join(" ");
+// Warnings go on their own line: "\n" here, a <br> where it is shown.
+const text = (r: {Message: string; NextStep: string; Warnings: string[] | null}) => [[r.Message, r.NextStep].filter(Boolean).join(" "), ...(r.Warnings ?? [])].filter(Boolean).join("\n");
+const lined = (s: string) => esc(s).replace(/\n/g, "<br>");
 
 // One at a time, never in parallel: each job rewrites shared files. A failure moves on to the next.
 async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][], removing = false) {
