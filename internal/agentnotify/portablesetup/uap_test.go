@@ -2195,7 +2195,7 @@ func TestMaterializerSelectedCursorPublicProjectionAndAcknowledgement(t *testing
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal(projected, &mcp); err != nil || !reflect.DeepEqual(mcp.Servers[portableServerName].Args, []string{"portable-launch", "--locator", name}) {
+	if err := json.Unmarshal(projected, &mcp); err != nil || !reflect.DeepEqual(mcp.Servers[declaredServerName(req.PackageRoot)].Args, []string{"portable-launch", "--locator", name}) {
 		t.Fatalf("actual ProjectArgs locator argv absent: %s %v", projected, err)
 	}
 	stager := providers.Stager{SnapshotBuilder: packagesnapshot.Builder{TempRoot: filepath.Join(filepath.Dir(mat.Roots.StateFile), "tmp")}}
