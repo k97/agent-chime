@@ -71,7 +71,12 @@ input[type="checkbox"], input[type="range"], input[type="radio"] { accent-color:
 .small { font-size: 12px; line-height: 20px; }
 .i { width: 20px; height: 20px; flex: none; }
 
-nav { background: var(--subtle); border-right: 1px solid var(--line); padding: calc(12px + var(--bar)) 12px 12px; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+/* The sidebar material: a translucent tint over the window, set apart by a hairline. Real macOS vibrancy would need a
+   transparent web view, which Wails 3.1 gives only through a private WebKit API (-tags private_mac_apis), so there is no
+   blur: nothing behind the page shows through. Reduced transparency and more contrast get it solid. */
+nav { background: var(--hover); border-right: 1px solid var(--line); padding: calc(12px + var(--bar)) 12px 12px; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+@media (prefers-reduced-transparency: reduce) { nav { background: linear-gradient(var(--hover), var(--hover)) var(--bg); } }
+@media (prefers-contrast: more) { nav { background: linear-gradient(var(--hover), var(--hover)) var(--bg); border-right-color: var(--border); } }
 nav button { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; border: 0; background: none; color: inherit; border-radius: var(--r-m); text-align: left; cursor: pointer; transition: background-color var(--fast); }
 nav button:hover { background: var(--hover); }
 nav button[aria-current="page"] { background: var(--selected); font-weight: 600; }
