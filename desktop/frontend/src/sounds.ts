@@ -273,7 +273,8 @@ const noteLine = (n: {agents: string[]; text: string}) => `<span class="line">${
     `<span role="img" aria-label="${agents[a]}" title="${agents[a]}">${icon(agentIcons[a])}</span>`).join('<span class="sr">, </span>')}<span class="sr">: </span>${n.text}</span>`;
 
 export function render(ctx: Ctx): string {
-    const seg = ctx.installs ? `<fieldset class="seg agents"><legend>Agent</legend>${tabs(ctx).map(a =>
+    const list = tabs(ctx); // over six labelled tabs do not fit the default window: icons only, names in aria-label and title
+    const seg = ctx.installs ? `<fieldset class="seg agents${list.length > 6 ? " icons" : ""}"><legend>Agent</legend>${list.map(a =>
         `<label title="${agents[a]}"><input type="radio" name="agent" value="${a}" ${a === agent ? "checked" : ""} aria-label="${agents[a]}">${icon(agentIcons[a])}<span>${agents[a]}</span></label>`).join("")}</fieldset>` : "";
     const head = `<div class="head"><h1>Sounds</h1>${seg}</div>`;
     if (!ctx.installs) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;

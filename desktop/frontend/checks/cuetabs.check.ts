@@ -121,6 +121,13 @@ assert.ok(!calls.some(c => (c[0] === "Load" || c[0] === "SoundList") && (c[1] ==
 let html = sounds.render(ctx);
 assert.deepEqual([...html.matchAll(/name="agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "opencode", "cursor"]);
 assert.match(html, /value="cursor" checked/);
+assert.match(html, /<fieldset class="seg agents"><legend>/, "four tabs keep their labels");
+// Over six tabs are icons only; each input keeps its name for screen readers.
+const many = sounds.render({...ctx, observers: ["opencode", "cursor", "gemini", "antigravity", "pi", "qoder"].map(a => seen(a))});
+assert.match(many, /<fieldset class="seg agents icons"><legend>/);
+const inputs = [...many.matchAll(/<input type="radio" name="agent"[^>]*>/g)].map(m => m[0]);
+assert.equal(inputs.length, 8);
+for (const i of inputs) assert.match(i, /aria-label="[^"]+"/, i);
 assert.match(html, /data-act="cue-notify"/);
 assert.doesNotMatch(html, /don't reach it|undefined/);
 

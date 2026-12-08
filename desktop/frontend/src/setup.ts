@@ -47,18 +47,15 @@ export function render(ctx: Ctx): string {
     const {html, ok} = engine(ctx.installs, ctx.observers);
     let copyLabel = copied ? "Copied" : "Copy";
     if (busy === "copy") copyLabel = "Copying…";
-    const shown = picker.busy() ? "agents" : section; // a setup run in progress stays in sight
-    const set = ctx.installs ? ctx.installs.filter(i => i.State !== State.Absent).length + (ctx.observers?.length ?? 0) : 0;
     const bar = `<fieldset class="pills"><legend>Section</legend>${sections.map(([id, label, name]) =>
-        `<label><input type="radio" name="prefs-section" value="${id}"${id === shown ? " checked" : ""}>${icon(name)}${label}</label>`).join("")}</fieldset>`;
+        `<label><input type="radio" name="prefs-section" value="${id}"${id === section ? " checked" : ""}>${icon(name)}${label}</label>`).join("")}</fieldset>`;
     const body: Record<string, () => string> = {
-        agents: () => `<div class="banner ${ok ? "" : "warn"}" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong>
-        ${set ? `<span class="small subtle">${set} agent${set === 1 ? "" : "s"} set up</span>` : ""}</div>
+        agents: () => `<div class="banner ${ok ? "" : "warn"}" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong></div>
       ${picker.render(ctx, {first: false})}
       <p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>`,
         general: () => `<h2>System</h2>
       <div class="group">${setting("System notification settings", mac ? "Focus settings apply automatically." : "", "os", `${icon("square-top-down-linear")}Open`)}
-        ${setting("Settings file", `Templates, webhook headers, terminal and other settings without a control here.${ctx.path ? `<br><span translate="no">${esc(ctx.path)}</span>` : ""}`, "file", `${icon("square-top-down-linear")}Open`)}</div>
+        ${setting("Settings file", `Templates, webhook headers, terminal and other settings without a control here.${ctx.path ? `<br><span class="path" translate="no">${esc(ctx.path)}</span>` : ""}`, "file", `${icon("square-top-down-linear")}Open`)}</div>
       <h2>Privacy</h2>
       <div class="group">${usageRow(ctx.usage)}</div>${ctx.canUninstall ? `<h2 class="danger">Danger zone</h2>
       <div class="group danger">${setting("Uninstall Agent Chime", "Removes it from every agent, forgets its settings and moves the app to the Trash.", "uninstall", "Uninstall Agent Chime…")}</div>` : ""}`,
@@ -71,7 +68,7 @@ export function render(ctx: Ctx): string {
     };
     return `<div class="head"><h1>Preferences</h1><button class="btn cta" data-act="check" ${ctx.checking || picker.busy() ? "disabled" : ""}>${icon("refresh-linear")}${ctx.checking ? "Checking…" : "Check again"}</button></div>
       <div aria-live="polite">${failure ? box(failure, true) : ""}</div>
-      ${bar}${body[shown]()}`;
+      ${bar}${body[section]()}`;
 }
 
 const issue = (query: Record<string, string>) => Browser.OpenURL(`${repo}/issues/new?${new URLSearchParams(query)}`);
@@ -138,7 +135,7 @@ export async function setUsage(ctx: Ctx, on: boolean) {
 
 export function change(ctx: Ctx, t: HTMLInputElement, type: string) {
     if (t.name === "prefs-section") { // a switch draws again: nothing is read or saved
-        if (type === "change" && !picker.busy()) section = t.value;
+        if (type === "change" && !picker.busy()) section = t.value; // a setup run (started on Agents) stays in sight
         return type === "change" ? ctx.render() : undefined;
     }
     if (t.dataset.act === "usage") return type === "change" ? void setUsage(ctx, t.checked) : undefined;

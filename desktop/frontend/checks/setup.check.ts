@@ -38,7 +38,7 @@ const general = render(ctx as any);
 assert.match(general, /name="prefs-section" value="general" checked>/);
 assert.ok(general.includes("<h2>System</h2>") && !general.includes('aria-label="Agents"') && !general.includes("engine-banner"));
 // The settings file path is the row's subtitle now, not in the banner.
-assert.match(render({...ctx, path: "/c/agent-notifications.json"} as any), /Settings file<\/span><span class="small subtle">[^<]*<br><span translate="no">\/c\/agent-notifications\.json<\/span><\/span>/);
+assert.match(render({...ctx, path: "/c/agent-notifications.json"} as any), /Settings file<\/span><span class="small subtle">[^<]*<br><span class="path" translate="no">\/c\/agent-notifications\.json<\/span><\/span>/);
 // The settings file row sits under System and opens the file through the app, sending nothing.
 assert.match(general, /Settings file<\/span><span class="small subtle">Templates, webhook headers, terminal and other settings without a control here\.<\/span>(?:(?!<\/div>).)*<button class="btn" data-act="file" >/s);
 assert.ok(general.includes(`data-act="file" >${icon("square-top-down-linear")}Open</button>`), "the settings icon, not the plan icon");
@@ -57,7 +57,8 @@ await picker.load(ctx as any);
 assert.match(render(ctx as any), /data-act="check" >/);
 click(ctx as any, {dataset: {act: "pk-set"}} as any);
 assert.match(render(ctx as any), /data-act="check" disabled>/);
-assert.match(render(ctx as any), /value="agents" checked>(?:(?!<\/fieldset>).)*<\/fieldset><div class="banner/s, "a setup run keeps Agents in sight");
+change(ctx as any, {name: "prefs-section", value: "help", dataset: {}} as any, "change");
+assert.match(render(ctx as any), /value="general" checked>/, "a switch during a setup run is ignored");
 release();
 for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r));
 assert.match(render(ctx as any), /data-act="check" >/);
