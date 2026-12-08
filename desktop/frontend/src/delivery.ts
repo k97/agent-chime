@@ -27,7 +27,7 @@ const typed = new Map<string, {text: string; sent?: boolean}>();
 const queued = new Map<string, number>(); // typed fields with a save waiting or running, so "as the file has it" may be stale
 let adding = false; // a rule.add is queued: a second Add would save the rule twice
 let eventsOpen = false; // the webhook events fold, kept across redraws, tabs and views
-const folds = new Set<string>(); // the open per-agent notes (details.more), kept the same way
+let noteOpen = false; // the fold of what each agent sends, kept the same way
 let section = "timing"; // the section asked for, kept across agents; deliveryHTML shows the first drawn one when it is not drawn
 const sectionIcons: Record<string, IconName> = {timing: "clock-circle-linear", filters: "filter-linear", channels: "plain-linear"};
 const glyphs: Record<string, IconName> = {...Object.fromEntries(events.map(([status, , glyph]) => [status, glyph])), agent_stopping: "check-circle-linear"};
@@ -114,7 +114,7 @@ export function render(ctx: Ctx): string {
     if (seen && seen.State !== ObserverState.ObserverManaged) return top + box(esc(seen.Reason));
     if (loadError) return top + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
     return top + deliveryHTML(views.get(agent) ?? null, {agent, name: agents[agent], observers: ctx.observers ?? [], mac, draft, refused, eventsOpen,
-        section, sectionIcon: s => icon(sectionIcons[s]), scopes: tabs(ctx), folds: Array.from(folds),
+        section, sectionIcon: s => icon(sectionIcons[s]), scopes: tabs(ctx), noteOpen,
         addressTyped: typed.has("webhook.url"), glyph: status => icon(glyphs[status]), openIcon: icon("square-top-down-linear"),
         typed: Object.fromEntries(Array.from(typed).filter(([k]) => k !== "webhook.url").map(([k, e]) => [k, e.text]))}); // never the address
 }
@@ -125,7 +125,8 @@ export function rendered(root: ParentNode) {
     if (address) address.value = typed.get("webhook.url")?.text ?? ""; // a property, not an attribute
     const fold = root.querySelector<HTMLDetailsElement>("details.events");
     if (fold) fold.ontoggle = () => { eventsOpen = fold.open; };
-    root.querySelectorAll<HTMLDetailsElement>("details.more").forEach(d => d.ontoggle = () => { folds[d.open ? "add" : "delete"](d.dataset.fold!); });
+    const note = root.querySelector<HTMLDetailsElement>("details.more");
+    if (note) note.ontoggle = () => { noteOpen = note.open; };
 }
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {

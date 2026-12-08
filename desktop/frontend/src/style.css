@@ -213,7 +213,7 @@ h2.danger { margin-top: 32px; }
 .session .seg { grid-column: 2 / -1; justify-self: start; flex-wrap: wrap; }
 .footnote { margin-top: 16px; }
 .intro { margin-bottom: 16px; }
-/* A short line on Routing that opens on what each agent does. */
+/* A short line under the webhooks that opens on what each agent sends. */
 .more { margin: 0 0 16px; padding: 0 17px; }
 .group + .more { margin-top: 8px; }
 .more summary { width: fit-content; cursor: pointer; }

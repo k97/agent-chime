@@ -138,8 +138,7 @@ assert.deepEqual([...agentTabs.matchAll(/<input type="radio" name="delivery-agen
 assert.match(agentTabs, /<label title="All"><input type="radio" name="delivery-agent" value="" checked aria-label="All"><svg[^]*?<\/svg><span>All<\/span><\/label>/);
 assert.doesNotMatch(html, /<select name="delivery-agent"/);
 const picked = (h: string) => /name="delivery-agent" value="([a-z]*)" checked/.exec(h)?.[1]; // the agent tab drawn as chosen
-// The All intro: one short line, closed, with the agents that ignore these inside the fold.
-assert.match(html, /<details class="more small subtle" data-fold="intro"><summary data-act="fold-intro">Some agents ignore these settings\.<\/summary><p>Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once\.<\/p><\/details>/);
+assert.match(html, /Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once\./);
 assert.match(html, /An older engine may ignore some of these\./);
 
 // Only the view's fields are drawn, grouped on All, with the mute rules and the add row last.
@@ -205,7 +204,7 @@ for (const os of ["darwin", "windows"]) {
         assert.equal(html.includes("<h2>Mute rules</h2>"), !agent || ["claude", "codex", "qoder"].includes(agent), `${os} ${agent}`); // agent scopes: a pointer to All, not Pi
         assert.match(html, /An older engine may ignore some of these\.<\/p>$/);
         // An agent tab draws only what that agent obeys (the view's keys), so the note on agents that ignore them is All's alone.
-        assert.equal(html.includes('data-fold="intro"'), !agent, `${os} ${agent}`);
+        assert.equal(html.includes("ignore these and always notify at once."), !agent, `${os} ${agent}`);
         assert.deepEqual(sectionsFor(deliveryView(agent, os), agent), agent === "pi" ? ["filters", "channels"] : ["timing", "filters", "channels"], `${os} ${agent}`);
     }
 }
@@ -427,9 +426,8 @@ const token = "T0-secret-token", addr = `https://hooks.example.invalid/services/
 const tag = (h: string, id: string) => h.match(new RegExp(`<(?:input|select)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
 const dis = (t: string) => /\sdisabled[\s>]/.test(t);
 const addressBox = {value: ""}, foldBox: any = {open: false, ontoggle: null};
-const noteBoxes: any[] = []; // the details.more the next rendered() binds
-const root: any = {querySelector: (sel: string) => sel.includes("webhook.url") ? addressBox : sel.includes("details") ? foldBox : null,
-    querySelectorAll: (sel: string) => sel === "details.more" ? noteBoxes : []};
+const noteBox: any = {open: false, ontoggle: null};
+const root: any = {querySelector: (sel: string) => sel.includes("webhook.url") ? addressBox : sel === "details.events" ? foldBox : sel === "details.more" ? noteBox : null};
 const shownAddress = () => (addressBox.value = "", delivery.rendered(root), addressBox.value); // what the person sees in the field after a render
 const switchBox = {disabled: true}, whyBox = {textContent: "x"}, presetWhyBox = {textContent: "x"};
 const hooks = {querySelector: (sel: string) => sel.includes("webhook.enabled") ? switchBox : sel.includes("h-preset-why") ? presetWhyBox : sel.includes("h-why") ? whyBox : null};
@@ -446,7 +444,7 @@ const hooksHTML = () => {
     return h;
 };
 // Below the group: one short line, closed, and what each agent sends inside the fold, one item each.
-const copy = `<details class="more small subtle" data-fold="hooks"><summary data-act="fold-hooks">Not every agent sends all of this.</summary><ul><li>Claude Code, Codex and Qoder send everything above.</li><li>Pi, Gemini CLI and Antigravity send without your custom headers or payload fields.</li><li>Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers.</li><li>Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up.</li><li>OpenCode keeps its own settings.</li></ul></details>`;
+const copy = `<details class="more small subtle"><summary data-act="hook-note">Not every agent sends all of this.</summary><ul><li>Claude Code, Codex and Qoder send everything above.</li><li>Pi, Gemini CLI and Antigravity send without your custom headers or payload fields.</li><li>Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers.</li><li>Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up.</li><li>OpenCode keeps its own settings.</li></ul></details>`;
 
 // Agent tabs draw no webhook rows, whatever their view holds; they draw a Webhooks heading and one line (below).
 for (const agent of ["claude", "codex", "qoder", "pi"]) assert.doesNotMatch(whole({...deliveryView(agent), Webhook: webhookView()}, page(agent)), /webhook\./, agent);
@@ -811,23 +809,21 @@ assert.match(hooksHTML(), /<details class="events" open>/);
 foldBox.open = false;
 foldBox.ontoggle();
 assert.doesNotMatch(hooksHTML(), /<details class="events" open>/);
-// The per-agent notes fold the same way, each on its own: opening one leaves the events fold and the other note shut.
-const hooksNote = {open: true, dataset: {fold: "hooks"}, ontoggle: null as any};
-noteBoxes.push(hooksNote);
+// The note on what each agent sends folds the same way, on its own: opening it leaves the events fold shut.
 delivery.rendered(root);
-hooksNote.ontoggle();
-noteBoxes.length = 0;
+noteBox.open = true;
+noteBox.ontoggle();
 html = hooksHTML();
-assert.match(html, /<details class="more small subtle" data-fold="hooks" open>/);
-assert.doesNotMatch(html, /<details class="events" open>|data-fold="intro" open/);
+assert.match(html, /<details class="more small subtle" open>/);
+assert.doesNotMatch(html, /<details class="events" open>/);
 tab("claude");
 await settle();
 tab("");
 await settle();
-assert.match(hooksHTML(), /data-fold="hooks" open>/);
-hooksNote.open = false;
-hooksNote.ontoggle();
-assert.doesNotMatch(hooksHTML(), /data-fold="hooks" open/);
+assert.match(hooksHTML(), /<details class="more small subtle" open>/);
+noteBox.open = false;
+noteBox.ontoggle();
+assert.doesNotMatch(hooksHTML(), /<details class="more small subtle" open>/);
 
 // A conflict drops what was typed: neither shown afterwards nor saved over the new file.
 // Telegram is stored, so the Chat ID row is drawn before and after the reload and the typed ID could show.
