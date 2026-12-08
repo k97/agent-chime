@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -253,7 +254,11 @@ func TestWizardInstallOrUpdateCLIWithoutPackageFetchesRelease(t *testing.T) {
 	asset := portableasset.AssetName(runtime.GOOS, runtime.GOARCH)
 	digest := sha256.Sum256(data)
 	checksums := []byte(hex.EncodeToString(digest[:]) + "  " + asset + "\n")
-	root := "/777genius/agent-notifications/releases/download/v" + config.ConsumerVersion + "/"
+	releaseURL, err := url.Parse(portableasset.DefaultReleaseDownloadRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := releaseURL.Path + "/v" + config.ConsumerVersion + "/"
 	fetches := map[string]int{}
 	originalTransport := http.DefaultTransport
 	http.DefaultTransport = wizardReleaseRoundTrip(func(req *http.Request) (*http.Response, error) {

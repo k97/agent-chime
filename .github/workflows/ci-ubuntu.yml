@@ -1905,6 +1905,8 @@ jobs:
     needs: scope
     if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (!cancelled() && github.event_name != 'workflow_dispatch' && needs.scope.outputs.mode != 'release-tools' && needs.scope.outputs.mode != 'release-equivalent' && needs.scope.outputs.mode != 'docs') }}
     name: Cursor physical Ubuntu qualification (1.26)
+    # Depends on the runner kernel; shown but not required (owner, 2026-12-08).
+    continue-on-error: true
     # The frozen positive materializer requires the qualified Ubuntu/kernel tuple.
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -1989,7 +1991,7 @@ jobs:
 
 
   test:
-    needs: [scope, go-tests, installer-native, cursor-physical, btrfs-setup]
+    needs: [scope, go-tests, installer-native, btrfs-setup]
     if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (always() && !cancelled() && github.event_name != 'workflow_dispatch' && needs.scope.outputs.mode != 'release-tools' && needs.scope.outputs.mode != 'release-equivalent' && needs.scope.outputs.mode != 'docs') }}
     # Keep the established required-check names while retries target only failed shards.
     name: Test on Ubuntu (${{ matrix.go }})
@@ -2007,14 +2009,12 @@ jobs:
           SCOPE_RESULT: ${{ needs.scope.result }}
           GO_TESTS_RESULT: ${{ needs.go-tests.result }}
           INSTALLER_NATIVE_RESULT: ${{ needs.installer-native.result }}
-          CURSOR_PHYSICAL_RESULT: ${{ needs.cursor-physical.result }}
           BTRFS_SETUP_RESULT: ${{ needs.btrfs-setup.result }}
         run: |
           set -euo pipefail
           test "$SCOPE_RESULT" = success
           test "$GO_TESTS_RESULT" = success
           test "$INSTALLER_NATIVE_RESULT" = success
-          test "$CURSOR_PHYSICAL_RESULT" = success
           test "$BTRFS_SETUP_RESULT" = success
 
       - name: Checkout coverage source
@@ -2041,7 +2041,7 @@ jobs:
 
   native-evidence:
     name: Native input evidence (Ubuntu)
-    needs: [scope, go-tests, installer-native, cursor-physical, opencode-plugin, lint, btrfs-setup, test]
+    needs: [scope, go-tests, installer-native, opencode-plugin, lint, btrfs-setup, test]
     if: ${{ (github.event_name != 'pull_request' || github.event.pull_request.draft == false) && (!cancelled() && github.event_name != 'workflow_dispatch' && needs.scope.outputs.mode == 'full') }}
     runs-on: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository && 'ubuntu-latest' || vars.CI_LINUX_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
@@ -2056,7 +2056,7 @@ jobs:
         env:
           CI_MODE: ${{ needs.scope.outputs.mode }}
           NEEDS_JSON: ${{ toJSON(needs) }}
-        run: python3 -B tools/ci_native_evidence.py receipt --workflow ci-ubuntu.yml --output native-input-receipt.json --jobs go-tests installer-native cursor-physical opencode-plugin lint btrfs-setup test
+        run: python3 -B tools/ci_native_evidence.py receipt --workflow ci-ubuntu.yml --output native-input-receipt.json --jobs go-tests installer-native opencode-plugin lint btrfs-setup test
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: native-inputs-ci-ubuntu.yml-${{ github.run_id }}-${{ github.run_attempt }}

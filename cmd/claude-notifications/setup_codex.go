@@ -157,13 +157,13 @@ func removeSetupCodex(opts setupCodexOptions, out io.Writer) error {
 	if codexsetup.HasManagedHooks(res.CodexHome) {
 		return errors.New("these Codex hooks were set up by another installation, so they were left in place")
 	}
-	fmt.Fprintln(out, "Codex notifications removed.")
-	fmt.Fprintf(out, "  hooks file:  %s\n", res.HooksPath)
+	_, _ = fmt.Fprintln(out, "Codex notifications removed.")
+	_, _ = fmt.Fprintf(out, "  hooks file:  %s\n", res.HooksPath)
 	if res.BackupPath != "" {
-		fmt.Fprintf(out, "  backup:      %s\n", res.BackupPath)
+		_, _ = fmt.Fprintf(out, "  backup:      %s\n", res.BackupPath)
 	}
 	if res.ForeignKept > 0 {
-		fmt.Fprintf(out, "  preserved:   %d hook handler(s) from other tools\n", res.ForeignKept)
+		_, _ = fmt.Fprintf(out, "  preserved:   %d hook handler(s) from other tools\n", res.ForeignKept)
 	}
 	return nil
 }
