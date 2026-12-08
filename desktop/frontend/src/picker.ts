@@ -6,7 +6,7 @@ import {icon, type IconName} from "./icons";
 import {esc} from "./esc";
 import type {Ctx} from "./main";
 
-// The agents the app sets up, in the order of the list and of a run; then the ones it cannot yet, named on one "Coming later" line.
+// The agents the app sets up, in the order of the list and of a run; then the ones it cannot yet, named on one "can't set these up yet" line.
 // Claude Code last: it is the slowest and needs the network.
 const supported: [id: string, name: string, logo: IconName][] = [["codex", "Codex", "codex-logo"], ["opencode", "OpenCode", "opencode-logo"], ["gemini", "Gemini CLI", "gemini-cli-logo"], ["antigravity", "Antigravity", "antigravity-logo"], ["claude", "Claude Code", "claude-code-logo"]];
 const soon: [id: string, name: string, logo: IconName][] = [["qoder", "Qoder", "qoder-logo"], ["cursor", "Cursor CLI", "cursor-logo"], ["pi", "Pi", "pi-logo"]];
@@ -97,7 +97,7 @@ export function render(ctx: Ctx, {first, note = ""}: {first: boolean; note?: str
     // In Preferences the bar shows only while Apply has something to do, or for Done after a run.
     const bar = first || phase === "results" || jobs.length ? `<div class="pkbar"><span class="small subtle" aria-live="polite">${meta}</span><span class="pkbtns">${buttons}</span></div>` : "";
     const list = `<div class="group" role="group" aria-label="Agents" aria-live="polite" aria-busy="${phase === "running"}">${rowsHtml}</div>
-      <p class="small subtle sub">Coming later: ${soon.map(([, name]) => name).join(", ")}</p>
+      <p class="small subtle sub">Agent Chime can't set these up yet: ${soon.map(([, name]) => name).join(", ")}</p>
       ${other ? `<p class="small subtle after">You can still change sounds and delivery in Agent Chime.</p>` : ""}`;
     if (!first) return `<h2>Agents</h2>${list}${note}${bar}`;
     return `<div class="pickwrap"><div class="pickhead"><picture><source media="(prefers-color-scheme: dark)" srcset="${iconDark}"><img src="${iconLight}" alt="" width="44" height="44"></picture>
