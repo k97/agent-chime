@@ -14,10 +14,10 @@ export type Draft = {status: string; branch: string; name: string; folder: strin
  *  typed holds text being typed, by field, drawn instead of the stored value (never the address: addressTyped says one is);
  *  eventsOpen is the webhook events fold; glyph draws an event's icon; openIcon is the one on Open settings file;
  *  section is the one asked for (the first drawn shows when it is not drawn); sectionIcon draws a section's icon;
- *  scopes are the agents the menu offers. */
+ *  scopes are the agents the tabs offer; folds are the open disclosures, by data-fold. */
 export type Seen = {agent: string; name: string; observers: {Agent: string; SharedFile: boolean}[]; mac?: boolean; draft?: Draft; refused?: string;
     typed?: Record<string, string>; addressTyped?: boolean; eventsOpen?: boolean; glyph?: (status: string) => string; openIcon?: string;
-    section?: string; sectionIcon?: (s: string) => string; scopes?: string[]};
+    section?: string; sectionIcon?: (s: string) => string; scopes?: string[]; folds?: string[]};
 export type Section = "timing" | "filters" | "channels";
 
 export const emptyDraft: Draft = {status: "", branch: "any", name: "", folder: ""};
@@ -56,7 +56,13 @@ export const presets: [string, string][] = [["slack", "Slack"], ["discord", "Dis
 const formats: [string, string][] = [["json", "JSON"], ["text", "Text"]];
 const hookLabels = Object.fromEntries([...events, ["agent_stopping", "Agent stopped"]]);
 const attrs = `autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"`; // what is typed is a secret or an id: the system must not rewrite it
-const hookCopy = "Claude Code, Codex and Qoder send everything above. Pi, Gemini CLI and Antigravity send without your custom headers or payload fields. Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers. Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up. OpenCode keeps its own settings.";
+// What each agent sends, one line each, inside a fold under the webhook group.
+const hookCopy = ["Claude Code, Codex and Qoder send everything above.", "Pi, Gemini CLI and Antigravity send without your custom headers or payload fields.",
+    "Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers.",
+    "Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up.", "OpenCode keeps its own settings."];
+/** A short line that opens on the detail; id names it in Seen.folds, which keeps it open across redraws. */
+const fold = (id: string, line: string, detail: string[], s: Seen) => `<details class="more small subtle" data-fold="${id}"${s.folds?.includes(id) ? " open" : ""}><summary>${line}</summary>${
+    detail.length > 1 ? `<ul>${detail.map(d => `<li>${d}</li>`).join("")}</ul>` : `<p>${detail[0]}</p>`}</details>`;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]!);
 const notice = (html: string) => `<p class="notice"><span>${html}</span></p>`;
@@ -165,7 +171,7 @@ function webhook(w: Webhook, s: Seen) {
             e.Enabled ? " checked" : ""}${e.EventOff ? ` disabled aria-describedby="${off}"` : ""}></div>`;
     };
     return `<h2>Webhooks</h2><div class="group hooks">${rows}<details class="events"${s.eventsOpen ? " open" : ""}><summary data-act="events">Choose events</summary>${
-        (w.Events ?? []).filter(shown).map(event).join("")}</details></div><p class="sub small subtle">${hookCopy}</p>`;
+        (w.Events ?? []).filter(shown).map(event).join("")}</details></div>${fold("hooks", "Not every agent sends all of this.", hookCopy, s)}`;
 }
 
 // Every Delivery tab edits the shared file except Pi's, which edits its own: the flag is checked for Pi only.
@@ -193,7 +199,7 @@ export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
         `<label><input type="radio" name="delivery-section" value="${id}"${id === shown ? " checked" : ""}>${seen.sectionIcon?.(id) ?? ""}${label}${dot(id)}</label>`).join("")}</fieldset>` : "";
     const pointer = all && seen.scopes?.includes("claude") ? `<div class="frow" data-key="more"><span><span class="name">Claude Code has more filters.</span></span><button class="btn" data-act="show-claude">Show Claude Code</button></div>` : "";
     const toAll = (what: string) => `<h2>${what}</h2><p class="sub small subtle">${what} are set for all agents. <button class="linkbtn" data-act="show-all">Switch to All agents</button></p>`;
-    const top = all ? `<p class="intro small subtle">Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once.</p>`
+    const top = all ? fold("intro", "Some agents ignore these settings.", ["Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once."], seen)
         + seen.observers.filter(o => others[o.Agent] && !o.SharedFile).map(o => notice(`${others[o.Agent]} uses another settings file, so changes here don't reach it.`)).join("") : "";
     const body = !shown ? "" : group(sections.find(([id]) => id === shown)![2], fields.filter(f => sectionFor(f.Key) === shown), shown === "filters" ? pointer : "")
         + (all && shown === "filters" ? rules(view.Rules ?? [], seen.draft ?? emptyDraft) : "")

@@ -138,7 +138,8 @@ assert.deepEqual([...agentTabs.matchAll(/<input type="radio" name="delivery-agen
 assert.match(agentTabs, /<label title="All"><input type="radio" name="delivery-agent" value="" checked aria-label="All"><svg[^]*?<\/svg><span>All<\/span><\/label>/);
 assert.doesNotMatch(html, /<select name="delivery-agent"/);
 const picked = (h: string) => /name="delivery-agent" value="([a-z]*)" checked/.exec(h)?.[1]; // the agent tab drawn as chosen
-assert.match(html, /Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once\./);
+// The All intro: one short line, closed, with the agents that ignore these inside the fold.
+assert.match(html, /<details class="more small subtle" data-fold="intro"><summary>Some agents ignore these settings\.<\/summary><p>Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once\.<\/p><\/details>/);
 assert.match(html, /An older engine may ignore some of these\./);
 
 // Only the view's fields are drawn, grouped on All, with the mute rules and the add row last.
@@ -423,7 +424,9 @@ const token = "T0-secret-token", addr = `https://hooks.example.invalid/services/
 const tag = (h: string, id: string) => h.match(new RegExp(`<(?:input|select)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
 const dis = (t: string) => /\sdisabled[\s>]/.test(t);
 const addressBox = {value: ""}, foldBox: any = {open: false, ontoggle: null};
-const root: any = {querySelector: (sel: string) => sel.includes("webhook.url") ? addressBox : sel.includes("details") ? foldBox : null};
+const noteBoxes: any[] = []; // the details.more the next rendered() binds
+const root: any = {querySelector: (sel: string) => sel.includes("webhook.url") ? addressBox : sel.includes("details") ? foldBox : null,
+    querySelectorAll: (sel: string) => sel === "details.more" ? noteBoxes : []};
 const shownAddress = () => (addressBox.value = "", delivery.rendered(root), addressBox.value); // what the person sees in the field after a render
 const switchBox = {disabled: true}, whyBox = {textContent: "x"}, presetWhyBox = {textContent: "x"};
 const hooks = {querySelector: (sel: string) => sel.includes("webhook.enabled") ? switchBox : sel.includes("h-preset-why") ? presetWhyBox : sel.includes("h-why") ? whyBox : null};
@@ -439,7 +442,8 @@ const hooksHTML = () => {
     assert.match(h, /data-key="webhook\.preset"/); // the webhook group is drawn, so what is missing from it is really missing
     return h;
 };
-const copy = "Claude Code, Codex and Qoder send everything above. Pi, Gemini CLI and Antigravity send without your custom headers or payload fields. Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers. Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up. OpenCode keeps its own settings.";
+// Below the group: one short line, closed, and what each agent sends inside the fold, one item each.
+const copy = `<details class="more small subtle" data-fold="hooks"><summary>Not every agent sends all of this.</summary><ul><li>Claude Code, Codex and Qoder send everything above.</li><li>Pi, Gemini CLI and Antigravity send without your custom headers or payload fields.</li><li>Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers.</li><li>Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up.</li><li>OpenCode keeps its own settings.</li></ul></details>`;
 
 // Agent tabs draw no webhook rows, whatever their view holds; they draw a Webhooks heading and one line (below).
 for (const agent of ["claude", "codex", "qoder", "pi"]) assert.doesNotMatch(whole({...deliveryView(agent), Webhook: webhookView()}, page(agent)), /webhook\./, agent);
@@ -452,9 +456,9 @@ for (const [value, label] of [["slack", "Slack"], ["discord", "Discord"], ["tele
 assert.doesNotMatch(html, /id="h-chat"|id="h-format"/, "chat ID only for Telegram, format only for Custom");
 assert.ok(html.includes(copy));
 assert.ok(html.indexOf("</details>") < html.indexOf(copy) && html.indexOf(copy) < html.indexOf("An older engine may ignore"));
-const foldHTML = /<details class="events">\s*<summary[^>]*>Choose events<\/summary>(.*)<\/details>/s.exec(html)![1];
+const foldHTML = /<details class="events">\s*<summary[^>]*>Choose events<\/summary>(.*?)<\/details>/s.exec(html)![1];
 assert.deepEqual([...foldHTML.matchAll(/data-key="([^"]*)"/g)].map(m => m[1]), hookKeys(hookEvents).filter(k => k.startsWith("webhook.event."))); // this page has Qoder and a shared Cursor CLI
-assert.ok(html.indexOf('data-key="webhook.enabled"') < html.indexOf("<details"), "Enabled sits above the events");
+assert.ok(html.indexOf('data-key="webhook.enabled"') < html.indexOf('<details class="events"'), "Enabled sits above the events");
 assert.match(html, /data-key="webhook\.enabled" data-hold-focus/);
 // The address: a password field, always empty, no value attribute, and the system leaves what is typed alone.
 let address = tag(html, "h-url");
@@ -804,6 +808,23 @@ assert.match(hooksHTML(), /<details class="events" open>/);
 foldBox.open = false;
 foldBox.ontoggle();
 assert.doesNotMatch(hooksHTML(), /<details class="events" open>/);
+// The per-agent notes fold the same way, each on its own: opening one leaves the events fold and the other note shut.
+const hooksNote = {open: true, dataset: {fold: "hooks"}, ontoggle: null as any};
+noteBoxes.push(hooksNote);
+delivery.rendered(root);
+hooksNote.ontoggle();
+noteBoxes.length = 0;
+html = hooksHTML();
+assert.match(html, /<details class="more small subtle" data-fold="hooks" open>/);
+assert.doesNotMatch(html, /<details class="events" open>|data-fold="intro" open/);
+tab("claude");
+await settle();
+tab("");
+await settle();
+assert.match(hooksHTML(), /data-fold="hooks" open>/);
+hooksNote.open = false;
+hooksNote.ontoggle();
+assert.doesNotMatch(hooksHTML(), /data-fold="hooks" open/);
 
 // A conflict drops what was typed: neither shown afterwards nor saved over the new file.
 // Telegram is stored, so the Chat ID row is drawn before and after the reload and the typed ID could show.
