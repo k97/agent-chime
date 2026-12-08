@@ -46,6 +46,8 @@ const bodies = {
     "mcp-logo": "<g fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"12\" transform=\"scale(.133333)\"><path d=\"M18 84.8528L85.8822 16.9706C95.2548 7.59798 110.451 7.59798 119.823 16.9706V16.9706C129.196 26.3431 129.196 41.5391 119.823 50.9117L68.5581 102.177\"/><path d=\"M69.2652 101.47L119.823 50.9117C129.196 41.5391 144.392 41.5391 153.765 50.9117L154.118 51.2652C163.491 60.6378 163.491 75.8338 154.118 85.2063L92.7248 146.6C89.6006 149.724 89.6006 154.789 92.7248 157.913L105.331 170.52\"/><path d=\"M102.853 33.9411L52.6482 84.1457C43.2756 93.5183 43.2756 108.714 52.6482 118.087V118.087C62.0208 127.459 77.2167 127.459 86.5893 118.087L136.794 67.8822\"/></g>",
     // Carbon by IBM, Apache-2.0, scaled from 32 to 24: the one exception to Solar. See desktop/THIRD_PARTY_NOTICES.md.
     "session-prompt": "<g fill=\"currentColor\" transform=\"scale(.75)\"><path d=\"M27 25.5859 25 23.5859 25 21 23 21 23 24.4141 25.5859 27 27 25.5859z\"/><path d=\"m24,31c-3.8599,0-7-3.1401-7-7s3.1401-7,7-7,7,3.1401,7,7-3.1401,7-7,7Zm0-12c-2.7571,0-5,2.2429-5,5s2.2429,5,5,5,5-2.2429,5-5-2.2429-5-5-5Z\"/><path d=\"m28,15h2V5c0-1.103-.8975-2-2-2h-3v2h3v10Z\"/><circle cx=\"9\" cy=\"13\" r=\"2\"/><circle cx=\"16\" cy=\"13\" r=\"2\"/><circle cx=\"23\" cy=\"13\" r=\"2\"/><path d=\"m7,23h-3c-1.103,0-2-.8975-2-2V5c0-1.103.897-2,2-2h3v2h-3v16h3v2Z\"/></g>",
+    // Two strokes in Solar's linear style, drawn here: Solar has no bare close icon.
+    "close-linear": "<path fill=\"none\" stroke=\"currentColor\" stroke-linecap=\"round\" stroke-width=\"1.5\" d=\"M18 6 6 18M6 6l12 12\"/>",
 };
 
 export type IconName = keyof typeof bodies;

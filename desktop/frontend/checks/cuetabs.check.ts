@@ -318,7 +318,7 @@ Object.assign(ctx, {installs: [{Agent: "claude", State: "ready"}], observers: [s
 pick("");
 await settle();
 html = sounds.render(ctx);
-const bannerOf = (h: string) => [...h.matchAll(/<p class="notice">(?:(?!<\/p>).)*<\/p>/gs)].map(m => m[0]).filter(b => b.includes('class="line"'));
+const bannerOf = (h: string) => [...h.matchAll(/<p class="notice[^"]*">(?:(?!<\/p>).)*<\/p>/gs)].map(m => m[0]).filter(b => b.includes('class="line"'));
 assert.equal(bannerOf(html).length, 1);
 const lines = bannerOf(html)[0].split('<span class="line">').slice(1);
 assert.equal(lines.length, 2);
@@ -327,4 +327,59 @@ for (const name of ["Gemini CLI", "Antigravity"]) assert.match(shareLine, new Re
 assert.match(lines.find(l => l.includes("Keeps its own"))!, /aria-label="OpenCode"/);
 ctx.observers = [];
 assert.doesNotMatch(sounds.render(ctx), /class="line"/, "no notes, no banner");
+assert.doesNotMatch(sounds.render(ctx), /data-act="notes"|close-note/, "nothing to show: no toggle by the heading");
+assert.match(sounds.render(ctx), /<div class="head"><h1>Sounds<\/h1><fieldset/);
+
+// The engine note and the agents' notes close; closed, they stay closed across launches while their text is the same,
+// and the toggle by the heading brings them back. Error notices never close.
+Object.assign(ctx, {installs: [{Agent: "codex", State: "absent"}], observers: [seen("opencode")], observersError: ""});
+store.clear();
+pick("");
+await settle();
+const engineNote = "Play and Send test need the Claude Code or Codex engine";
+const toggleOf = (h: string) => h.match(/<div class="lbl"><h1>Sounds<\/h1><button class="iconbtn" data-act="notes" aria-label="Notes" aria-pressed="(true|false)" title="(Hide|Show) notes">/)?.slice(1);
+html = sounds.render(ctx);
+assert.deepEqual(toggleOf(html), ["true", "Hide"]);
+assert.match(html, new RegExp(`<p class="notice soft"><svg(?:(?!</p>).)*${engineNote}(?:(?!</p>).)*<button class="iconbtn close" data-act="close-note" data-note="sounds-limit-closed" aria-label="Close note" title="Close">`, "s"));
+assert.equal(bannerOf(html).length, 1);
+assert.match(bannerOf(html)[0], /^<p class="notice soft">.*data-note="sounds-notes-closed"/s);
+sounds.click(ctx, button({act: "close-note", note: "sounds-limit-closed"}));
+html = sounds.render(ctx);
+assert.ok(!html.includes(engineNote) && bannerOf(html).length === 1, "only the closed note goes");
+assert.equal(ctx.focus, '[data-act="notes"]', "focus moves to the toggle, as the close button is gone");
+assert.deepEqual(toggleOf(html), ["true", "Hide"], "a note still shows");
+assert.match(store.get("sounds-limit-closed")!, new RegExp(`^${engineNote}`));
+sounds.click(ctx, button({act: "close-note", note: "sounds-notes-closed"}));
+assert.deepEqual(toggleOf(sounds.render(ctx)), ["false", "Show"]);
+assert.equal(bannerOf(sounds.render(ctx)).length, 0);
+// A new launch: a fresh module, the same storage.
+const relaunched = await import("../src/sounds.ts?relaunch");
+relaunched.refresh(ctx);
+await settle();
+html = relaunched.render(ctx);
+assert.ok(html.includes("<fieldset") && html.includes('class="master"'), "the screen is drawn");
+assert.ok(!html.includes(engineNote) && bannerOf(html).length === 0, "closed notes stay closed after a relaunch");
+assert.deepEqual(toggleOf(html), ["false", "Show"]);
+// A different note is not one the user closed: it shows.
+ctx.installs = [{Agent: "codex", State: "not-downloaded"}];
+assert.match(relaunched.render(ctx), /Play and Send test need the engine, and the Codex plugin is installed without it\./);
+ctx.installs = [{Agent: "codex", State: "absent"}];
+assert.deepEqual(toggleOf(relaunched.render(ctx)), ["false", "Show"]); // a click acts on the screen as last drawn
+// The toggle brings every note back, and hides them all again.
+relaunched.click(ctx, button({act: "notes"}));
+html = relaunched.render(ctx);
+assert.ok(html.includes(engineNote) && bannerOf(html).length === 1);
+assert.deepEqual(toggleOf(html), ["true", "Hide"]);
+relaunched.click(ctx, button({act: "notes"}));
+assert.ok(!relaunched.render(ctx).includes(engineNote));
+relaunched.click(ctx, button({act: "notes"}));
+// A failed save says so in a notice that has no close button, and closing a note keeps it.
+(globalThis as any).App.Save = async () => { throw new Error("disk <full>"); };
+relaunched.change(ctx, input("notify", false), "change");
+await settle();
+const failed = () => relaunched.render(ctx).match(/<p class="notice[^"]*">(?:(?!<\/p>).)*disk &lt;full&gt;(?:(?!<\/p>).)*<\/p>/s)?.[0];
+assert.ok(failed() && failed()!.startsWith('<p class="notice">') && !failed()!.includes("close-note"), "an error notice cannot be closed");
+relaunched.click(ctx, button({act: "close-note", note: "sounds-limit-closed"}));
+relaunched.click(ctx, button({act: "notes"}));
+assert.ok(failed(), "closing or hiding the notes leaves the error");
 console.log("cue tabs ok");
