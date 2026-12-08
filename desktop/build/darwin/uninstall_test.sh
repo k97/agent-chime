@@ -39,7 +39,9 @@ new_case() { # sets T H APP OLD ROOT LOG and the stubs
 echo "engine $*" >>"$LOG"
 case "$*" in
 *setup-codex*) [ -n "${ENGINE_OLD:-}" ] && { echo "unknown option: --remove"; exit 1; }
-	[ -z "${ENGINE_FAIL_CODEX:-}" ] || { echo "boom"; exit 1; } ;;
+	[ -z "${ENGINE_FAIL_CODEX:-}" ] || { echo "boom"; exit 1; }
+	# As the real remove does: the ledger's files go (plugin.json), the user's config/config.json stays.
+	rm -f "$T/home/.codex/claude-notifications-go/.claude-plugin/plugin.json" ;;
 *setup-antigravity*) [ -n "${ENGINE_OLD:-}" ] && { echo "Error: unknown command: setup-antigravity"; exit 1; } ;;
 *setup-opencode*) [ -z "${ENGINE_FAIL_OPENCODE:-}" ] || { echo "boom"; exit 1; } ;;
 *"consumer claude-hooks"*) [ -z "${ENGINE_FAIL_RUNTIME:-}" ] || exit 1 ;;
@@ -213,6 +215,12 @@ ENGINE_FAIL_CODEX=1 run --yes
 check "codex remove failed: says /hooks" has <(echo "$OUT") "open /hooks in Codex"
 check "codex remove failed: names the failure, not the old-engine line" has <(echo "$OUT") "Codex: failed, left in place (boom)"
 check "codex remove failed: our Codex copy still trashed" trashed "$H/.codex/claude-notifications-go"
+
+new_case; plant_app; plant_home; plant_codex_copy "$CODEX_OURS"
+mkdir -p "$H/.codex/claude-notifications-go/config" && echo '{"custom":true}' >"$H/.codex/claude-notifications-go/config/config.json"
+run --yes
+check "Codex remove drops plugin.json: our copy still trashed, config with it" test -f "$T/trash/claude-notifications-go/config/config.json"
+check "Codex remove drops plugin.json: no LEFT line" lacks <(echo "$OUT") "Codex's install copy"
 
 new_case; plant_app; plant_home; mkplist "$APP" com.example.other
 mkdir -p "$APP/Contents/MacOS"
