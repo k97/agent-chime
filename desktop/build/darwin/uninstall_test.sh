@@ -206,9 +206,11 @@ new_case; plant_app; plant_home; plant_codex_copy "$CODEX_OURS"
 run --yes --original
 check "original present: our-looking Codex copy not trashed" test -d "$H/.codex/claude-notifications-go"
 
-new_case; plant_app; plant_home
+new_case; plant_app; plant_home; plant_codex_copy "$CODEX_OURS"
 ENGINE_FAIL_CODEX=1 run --yes
 check "codex remove failed: says /hooks" has <(echo "$OUT") "open /hooks in Codex"
+check "codex remove failed: names the failure, not the old-engine line" has <(echo "$OUT") "Codex: failed, left in place (boom)"
+check "codex remove failed: our Codex copy still trashed" trashed "$H/.codex/claude-notifications-go"
 
 new_case; plant_app; plant_home; mkplist "$APP" com.example.other
 mkdir -p "$APP/Contents/MacOS"
@@ -218,6 +220,7 @@ disown "$STRAY"
 for _ in $(seq 100); do pgrep -f "$APP/Contents/MacOS/agent-chime" >/dev/null && break; sleep 0.05; done
 run --yes
 check "foreign bundle: its process is not stopped" kill -0 "$STRAY"
+check "foreign bundle: kept at the default path" test -d "$APP"
 kill "$STRAY" 2>/dev/null
 
 new_case; plant_app; plant_home; mkplist "$APP" com.example.other
