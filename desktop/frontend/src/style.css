@@ -121,12 +121,17 @@ fieldset.pills { border: 0; margin: 0 0 20px; padding: 0; display: flex; flex-wr
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex: none; }
 .pills label:has(:checked) .dot { background: var(--on-cta); }
 
-.master { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; padding: 14px 16px; background: var(--selected); border: 1px solid var(--line); border-radius: var(--r-l); margin-bottom: 20px; }
-.master .mc { display: flex; align-items: center; gap: 10px; }
+/* The groups wrap on their own: Volume fills the rest of its row, so it takes all of row 2 once it no longer fits beside
+   the switches. The width it needs differs per tab (the "Only <agent>" notes), so no breakpoint decides that. */
+.master { container: master / inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 12px 16px; background: var(--selected); border: 1px solid var(--line); border-radius: var(--r-l); margin-bottom: 20px; }
+.master .mc { display: flex; align-items: center; gap: 10px; min-height: 32px; } /* the mute button's height: every row the same */
 .ctl { display: grid; }
-.volume { margin-left: auto; }
-.volume input { width: 140px; }
-output { min-width: 72px; font-variant-numeric: tabular-nums; }
+.volume { flex: 1 1 auto; }
+.volume .iconbtn { margin-left: -6px; } /* the glyph, not the button, lines up with the labels */
+.volume input { flex: 1 1 140px; min-width: 120px; }
+/* An agent tab's two switches with their notes need about 480px inside the box: below that each group gets its own row, switches in a column. */
+@container master (max-width: 480px) { .master .mc { flex-basis: 100%; } .master .ctl { margin-right: auto; } }
+output { min-width: 72px; font-variant-numeric: tabular-nums; text-align: end; } /* flush with the switches above when the groups stack */
 .lbl { display: flex; align-items: center; gap: 4px; }
 .iconbtn.info { width: 22px; height: 22px; color: var(--text-subtle); } /* 30 by 26px hit area, without growing the row */
 .iconbtn.info::after { inset: -4px -4px 0; } /* clear of "Use default" below */
