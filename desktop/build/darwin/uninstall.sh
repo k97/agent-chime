@@ -66,7 +66,7 @@ ENGINE_NAME="claude-notifications-darwin-$ARCH"
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT # only the engine copy made below
 
-ENGINE="" ORIGINAL=0 APP_OK=0 KEEP_CLAUDE_CACHE=0 TRASH_FAILED=0
+ENGINE="" ORIGINAL=0 APP_OK=0 KEEP_CLAUDE_CACHE=0 TRASH_FAILED=0 CODEX_COPY_OURS=0
 REMOVED=() SKIPPED=() LEFT=() TRASHED=() WHY=()
 note() { printf '%s\n' "$*"; }
 
@@ -163,7 +163,7 @@ plan() {
 	else
 		note "  - remove its hooks from Claude Code, Codex, Gemini CLI, Antigravity and OpenCode"
 		note "  - move the app, its folders and the control root to the Trash"
-		if codex_copy_ours; then note "  - move its Codex plugin copy, $CODEX_DIR/claude-notifications-go, to the Trash"; fi
+		if [ "$CODEX_COPY_OURS" = 1 ]; then note "  - move its Codex plugin copy, $CODEX_DIR/claude-notifications-go, to the Trash"; fi
 	fi
 }
 
@@ -309,6 +309,7 @@ trash_all() { # trash_all <label>
 	done
 }
 
+# Asked once in main, before any removal: the last one deletes the ledger's files (plugin.json) and keeps the user's config/config.json.
 codex_copy_ours() { grep -qF '"homepage": "https://github.com/k97/agent-chime"' "$CODEX_DIR/claude-notifications-go/.claude-plugin/plugin.json" 2>/dev/null; }
 
 # Step 5
@@ -320,7 +321,8 @@ trash_paths() {
 	[ "$APP_OK" = 0 ] || TRASHED+=("$APP")
 	[ "$ORIGINAL" = 1 ] || TRASHED+=("$ROOT")
 	[ "$KEEP_CLAUDE_CACHE" = 1 ] || TRASHED+=("$CLAUDE_CACHE")
-	if [ "$ORIGINAL" = 0 ] && codex_copy_ours; then TRASHED+=("$CODEX_DIR/claude-notifications-go"); fi
+	# A plugin.json still here must still be ours: the original may have installed while the prompt waited.
+	if [ "$ORIGINAL" = 0 ] && [ "$CODEX_COPY_OURS" = 1 ] && { [ ! -e "$CODEX_DIR/claude-notifications-go/.claude-plugin/plugin.json" ] || codex_copy_ours; }; then TRASHED+=("$CODEX_DIR/claude-notifications-go"); fi
 	trash_all "trashed"
 }
 
@@ -351,6 +353,7 @@ main() {
 	find_claude
 	validate_app
 	detect_original
+	if codex_copy_ours; then CODEX_COPY_OURS=1; fi
 	plan
 	confirm
 	stop_app
