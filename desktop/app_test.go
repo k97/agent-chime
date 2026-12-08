@@ -1174,6 +1174,24 @@ func TestRemoveAntigravity(t *testing.T) {
 	}
 }
 
+func TestRemoveAntigravityShowsNotice(t *testing.T) {
+	app, _, _ := setupApp(t)
+	var calls [][]string
+	base := engineRuns(&calls, nil)
+	app.run = func(ctx context.Context, bin string, env []string, args ...string) (string, error) {
+		if len(args) > 0 && args[0] == "setup-antigravity" {
+			return "setup-antigravity: /Users/someone/.gemini/config/hooks.json has an \"agent-chime\" entry that was changed after Agent Chime wrote it; it was left in place. Remove it yourself if you no longer want it.\nAntigravity notifications remove complete\n", nil
+		}
+		return base(ctx, bin, env, args...)
+	}
+	app.controlRoot, _ = observertest.Antigravity(t, "", engineFiles(t)("engine"), "antigravity-event")
+	got, err := app.Remove("antigravity")
+	if err != nil || got.Message != "Agent Chime's setup is removed from Antigravity." || len(got.Warnings) != 1 ||
+		!strings.Contains(got.Warnings[0], "left in place") || !strings.Contains(got.Warnings[0], "~/.gemini/config/hooks.json") {
+		t.Fatalf("Remove = %+v, %v", got, err)
+	}
+}
+
 func TestSetUpAndRemoveOpenCodeGemini(t *testing.T) {
 	app, _, bundle := setupApp(t)
 	openCodeGemini(t)

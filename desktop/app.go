@@ -221,7 +221,7 @@ var setupAgents = map[string]string{"codex": "Codex", "opencode": "OpenCode", "g
 var consumerIDs = map[string]string{"opencode": desktopinstall.OpenCodeConsumerID, "gemini": desktopinstall.GeminiConsumerID, "antigravity": desktopinstall.AntigravityConsumerID, "claude": claudeConsumerID}
 
 // engineSetup is the setup and removal of an agent the bundled engine sets up.
-func engineSetup(agent string) (func(context.Context, engine.Runner, setup.Env) (setup.Report, error), func(context.Context, engine.Runner, setup.Env) error, error) {
+func engineSetup(agent string) (func(context.Context, engine.Runner, setup.Env) (setup.Report, error), func(context.Context, engine.Runner, setup.Env) ([]string, error), error) {
 	switch agent {
 	case "opencode":
 		return setup.OpenCode, setup.RemoveOpenCode, nil
@@ -507,6 +507,7 @@ func (a *App) Remove(agent string) (SetupResult, error) {
 		forgetErr = a.forgetOpenCode()
 	}
 	note := ""
+	var warnings []string
 	switch agent {
 	case "codex":
 		err = setup.RemoveCodex(context.Background(), setup.Env{CodexHome: act.Folder, ControlRoot: a.controlRoot})
@@ -514,9 +515,10 @@ func (a *App) Remove(agent string) (SetupResult, error) {
 		note, err = a.removeClaude()
 	default:
 		e := setup.Env{ControlRoot: a.controlRoot, Engine: engineBinary(bundleDir(), a.os(), runtime.GOARCH)}
-		var remove func(context.Context, engine.Runner, setup.Env) error
+		var remove func(context.Context, engine.Runner, setup.Env) ([]string, error)
 		if _, remove, err = engineSetup(agent); err == nil {
-			err = plainError(remove(context.Background(), a.runner(), e))
+			warnings, err = remove(context.Background(), a.runner(), e)
+			err = plainError(err)
 		}
 	}
 	a.Installs()
@@ -542,7 +544,7 @@ func (a *App) Remove(agent string) (SetupResult, error) {
 	if forgetErr != nil {
 		message += " Its sound choices could not be cleared: " + strings.TrimSuffix(plainError(forgetErr).Error(), ".") + "."
 	}
-	return SetupResult{Message: message}, nil
+	return SetupResult{Message: message, Warnings: plainWarnings(warnings)}, nil
 }
 
 // forgetOpenCode clears OpenCode's managed cues. Without a managed OpenCode there is nothing to clear.

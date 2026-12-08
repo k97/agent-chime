@@ -129,7 +129,7 @@ func TestAntigravityInstallArgs(t *testing.T) {
 	}
 	e, _ := engineEnv(t, false)
 	r := &recorder{t: t}
-	if err := RemoveAntigravity(context.Background(), r.run, e); err != nil {
+	if _, err := RemoveAntigravity(context.Background(), r.run, e); err != nil {
 		t.Fatal(err)
 	}
 	wantCalls(t, r.calls, [][]string{{"/b/bin/claude-notifications-x", "setup-antigravity", "remove", "--control-root", "/c"}})
@@ -138,7 +138,9 @@ func TestAntigravityInstallArgs(t *testing.T) {
 func TestRemoveArgs(t *testing.T) {
 	e, _ := engineEnv(t, true) // FirstRuntime never reaches a removal
 	r := &recorder{t: t}
-	if err := errors.Join(RemoveOpenCode(context.Background(), r.run, e), RemoveGemini(context.Background(), r.run, e)); err != nil {
+	_, openErr := RemoveOpenCode(context.Background(), r.run, e)
+	_, geminiErr := RemoveGemini(context.Background(), r.run, e)
+	if err := errors.Join(openErr, geminiErr); err != nil {
 		t.Fatal(err)
 	}
 	wantCalls(t, r.calls, [][]string{
@@ -151,7 +153,7 @@ func TestRemoveArgs(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.ControlRoot, r.calls = "", nil
-	if err := RemoveGemini(context.Background(), r.run, e); err != nil {
+	if _, err := RemoveGemini(context.Background(), r.run, e); err != nil {
 		t.Fatal(err)
 	}
 	wantCalls(t, r.calls, [][]string{{"/b/bin/claude-notifications-x", "setup-gemini", "remove", "--control-root", root}})
@@ -171,7 +173,7 @@ func TestEngineFailureIsPlain(t *testing.T) {
 		t.Fatalf("ran on after the failure: %q", r.calls)
 	}
 	r = &recorder{t: t, err: cause}
-	if err := RemoveGemini(context.Background(), r.run, e); err == nil || err.Error() != "The engine could not run." {
+	if _, err := RemoveGemini(context.Background(), r.run, e); err == nil || err.Error() != "The engine could not run." {
 		t.Fatalf("no output: %v", err)
 	}
 }
@@ -210,5 +212,21 @@ func TestEngineSettingsProblem(t *testing.T) {
 		if got, err := install(context.Background(), r.run, e); err != nil || got.SettingsProblem != want {
 			t.Errorf("%s: %q, %v", name, got.SettingsProblem, err)
 		}
+	}
+}
+
+// Remove returns the engine's notices; a failed removal returns none.
+func TestRemoveAntigravityNotices(t *testing.T) {
+	const notice = `has an "agent-chime" entry that was changed after Agent Chime wrote it; it was left in place. Remove it yourself if you no longer want it.`
+	out := "setup-antigravity: /Users/someone/.gemini/config/hooks.json " + notice + "\nAntigravity notifications remove complete\n"
+	e, _ := engineEnv(t, false)
+	r := &recorder{t: t, out: out}
+	got, err := RemoveAntigravity(context.Background(), r.run, e)
+	if want := []string{"/Users/someone/.gemini/config/hooks.json " + notice}; err != nil || !slices.Equal(got, want) {
+		t.Fatalf("got %q, %v", got, err)
+	}
+	r.err = errors.New("exit status 1")
+	if got, err := RemoveAntigravity(context.Background(), r.run, e); got != nil || err == nil {
+		t.Fatalf("failed removal = %q, %v", got, err)
 	}
 }

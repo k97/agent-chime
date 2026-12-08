@@ -12,6 +12,8 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 - Uninstall no longer stops another app that uses the `agent-chime` name, no
   longer reports an agent the installed app never set up, and moves Agent
   Chime's Codex install copy to the Trash.
+- Remove for Gemini CLI and Antigravity now shows when it left an entry you had
+  changed.
 
 ## [0.1.0-alpha.5] - 2026-12-08
 
