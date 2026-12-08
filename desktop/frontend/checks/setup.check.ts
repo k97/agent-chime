@@ -17,7 +17,7 @@ registerHooks({
     },
 });
 (globalThis as any).fakeApp = {Actions: async () => ({SetUp: "setup", Remove: false, Reason: "", Folder: "", Notice: "", Found: true, Other: false})};
-const {render, click} = await import("../src/setup.ts");
+const {render, click, change} = await import("../src/setup.ts");
 const {icon} = await import("../src/icons.ts");
 
 // Preferences shows the picker's Agents group first, then the engines; the old Codex-only row is gone.
@@ -27,10 +27,22 @@ const page = render(ctx as any);
 assert.equal(page.match(/<h2>Agents<\/h2>/g)!.length, 1, "one Agents heading; the engine rows have none");
 assert.ok(page.includes('aria-label="Agents"') && !page.includes("Engines</h2>"));
 assert.ok(!page.includes("Codex hooks") && !page.includes('data-act="setup"'));
+// The section bar opens on Agents: engine status and the picker, no System group.
+assert.match(page, /<fieldset class="pills"><legend>Section<\/legend>/);
+assert.match(page, /name="prefs-section" value="agents" checked>/);
+assert.ok(page.includes('id="engine-banner" tabindex="-1"') && !page.includes("<h2>System</h2>"));
+// Choosing General draws it, with the System group and no picker.
+change(ctx as any, {name: "prefs-section", value: "general", dataset: {}} as any, "change");
+assert.equal(rendered, 1, "a section switch draws again");
+const general = render(ctx as any);
+assert.match(general, /name="prefs-section" value="general" checked>/);
+assert.ok(general.includes("<h2>System</h2>") && !general.includes('aria-label="Agents"') && !general.includes("engine-banner"));
+// The settings file path is the row's subtitle now, not in the banner.
+assert.match(render({...ctx, path: "/c/agent-notifications.json"} as any), /Settings file<\/span><span class="small subtle">[^<]*<br><span translate="no">\/c\/agent-notifications\.json<\/span><\/span>/);
 // The settings file row sits under System and opens the file through the app, sending nothing.
-assert.match(page, /Settings file<\/span><span class="small subtle">Templates, webhook headers, terminal and other settings without a control here\.<\/span>(?:(?!<\/div>).)*<button class="btn" data-act="file" >/s);
-assert.ok(page.includes(`data-act="file" >${icon("square-top-down-linear")}Open</button>`), "the settings icon, not the plan icon");
-assert.ok(!page.includes(icon("document-text-linear")));
+assert.match(general, /Settings file<\/span><span class="small subtle">Templates, webhook headers, terminal and other settings without a control here\.<\/span>(?:(?!<\/div>).)*<button class="btn" data-act="file" >/s);
+assert.ok(general.includes(`data-act="file" >${icon("square-top-down-linear")}Open</button>`), "the settings icon, not the plan icon");
+assert.ok(!general.includes(icon("document-text-linear")));
 let opened = 0;
 (globalThis as any).fakeApp.OpenSettingsFile = async (...a: unknown[]) => { assert.deepEqual(a, []); opened++; };
 click(ctx as any, {dataset: {act: "file"}} as any);
@@ -45,6 +57,7 @@ await picker.load(ctx as any);
 assert.match(render(ctx as any), /data-act="check" >/);
 click(ctx as any, {dataset: {act: "pk-set"}} as any);
 assert.match(render(ctx as any), /data-act="check" disabled>/);
+assert.match(render(ctx as any), /value="agents" checked>(?:(?!<\/fieldset>).)*<\/fieldset><div class="banner/s, "a setup run keeps Agents in sight");
 release();
 for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r));
 assert.match(render(ctx as any), /data-act="check" >/);

@@ -184,6 +184,7 @@ nav.addEventListener("click", e => {
     if (!b && !engine) return;
     if (current === "sounds") sounds.flush(); // a volume burst is saved before another view reads the file
     current = engine ? "setup" : b!.dataset.view as ViewName;
+    if (engine) setup.showAgents(); // the banner it focuses is on Agents
     ctx.remember("view", current);
     // Each reads its settings again: the other may have saved since.
     if (current === "sounds" && ctx.installs) sounds.refresh(ctx);

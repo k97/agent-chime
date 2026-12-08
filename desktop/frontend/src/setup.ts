@@ -1,7 +1,7 @@
 import {Browser, Clipboard} from "@wailsio/runtime";
 import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
 import {ObserverState, State, type Install, type Observer} from "../bindings/github.com/777genius/agent-notifications/desktop/engine/models";
-import {icon} from "./icons";
+import {icon, type IconName} from "./icons";
 import {box, esc} from "./sounds";
 import {repo, version} from "./about";
 import {usageRow} from "./usagerows";
@@ -12,6 +12,11 @@ const names: Record<string, string> = {claude: "Claude Code", codex: "Codex", op
 const mac = navigator.userAgent.includes("Mac");
 let failure = "", copied = false, copyReset = 0;
 let busy = ""; // the action that is collecting diagnostics
+let section = "agents"; // the section shown, kept across redraws, as Routing keeps its own
+const sections: [string, string, IconName][] = [["agents", "Agents", "boxicons-grid-circle"], ["general", "General", "settings-linear"], ["help", "Help", "question-circle-linear"]];
+
+/** Shows the Agents section: the sidebar's engine line opens Preferences on the engine status. */
+export const showAgents = () => { section = "agents"; };
 
 const ready = (i: Install) => i.State === State.Ready;
 
@@ -42,24 +47,31 @@ export function render(ctx: Ctx): string {
     const {html, ok} = engine(ctx.installs, ctx.observers);
     let copyLabel = copied ? "Copied" : "Copy";
     if (busy === "copy") copyLabel = "Copying…";
-    return `<div class="head"><h1>Preferences</h1><button class="btn cta" data-act="check" ${ctx.checking || picker.busy() ? "disabled" : ""}>${icon("refresh-linear")}${ctx.checking ? "Checking…" : "Check again"}</button></div>
-      <div aria-live="polite">${failure ? box(failure, true) : ""}</div>
-      <div class="banner ${ok ? "" : "warn"}" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong>
-        ${ctx.path ? `<span class="small subtle">Settings file: <span translate="no">${esc(ctx.path)}</span></span>` : ""}</div>
+    const shown = picker.busy() ? "agents" : section; // a setup run in progress stays in sight
+    const set = ctx.installs ? ctx.installs.filter(i => i.State !== State.Absent).length + (ctx.observers?.length ?? 0) : 0;
+    const bar = `<fieldset class="pills"><legend>Section</legend>${sections.map(([id, label, name]) =>
+        `<label><input type="radio" name="prefs-section" value="${id}"${id === shown ? " checked" : ""}>${icon(name)}${label}</label>`).join("")}</fieldset>`;
+    const body: Record<string, () => string> = {
+        agents: () => `<div class="banner ${ok ? "" : "warn"}" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong>
+        ${set ? `<span class="small subtle">${set} agent${set === 1 ? "" : "s"} set up</span>` : ""}</div>
       ${picker.render(ctx, {first: false})}
-      <p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>
-      <h2>System</h2>
+      <p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>`,
+        general: () => `<h2>System</h2>
       <div class="group">${setting("System notification settings", mac ? "Focus settings apply automatically." : "", "os", `${icon("square-top-down-linear")}Open`)}
-        ${setting("Settings file", "Templates, webhook headers, terminal and other settings without a control here.", "file", `${icon("square-top-down-linear")}Open`)}</div>
+        ${setting("Settings file", `Templates, webhook headers, terminal and other settings without a control here.${ctx.path ? `<br><span translate="no">${esc(ctx.path)}</span>` : ""}`, "file", `${icon("square-top-down-linear")}Open`)}</div>
       <h2>Privacy</h2>
-      <div class="group">${usageRow(ctx.usage)}</div>
-      <h2>Support</h2>
+      <div class="group">${usageRow(ctx.usage)}</div>${ctx.canUninstall ? `<h2 class="danger">Danger zone</h2>
+      <div class="group danger">${setting("Uninstall Agent Chime", "Removes it from every agent, forgets its settings and moves the app to the Trash.", "uninstall", "Uninstall Agent Chime…")}</div>` : ""}`,
+        help: () => `<h2>Support</h2>
       <div class="group">
         ${setting("Copy diagnostics", "System, engine and settings details, with recent engine errors", "copy", copyLabel, !!busy)}
         ${setting("Report a bug", "Copies diagnostics, then opens a GitHub issue to paste them into", "bug", busy === "bug" ? "Copying…" : "Report…", !!busy)}
         ${setting("Request a feature", "Suggest a new feature or improvement", "feature", "Request…")}
-      </div>${ctx.canUninstall ? `<h2>Danger</h2>
-      <div class="group">${setting("Uninstall Agent Chime", "Removes it from every agent, forgets its settings and moves the app to the Trash.", "uninstall", "Uninstall Agent Chime…")}</div>` : ""}`;
+      </div>`,
+    };
+    return `<div class="head"><h1>Preferences</h1><button class="btn cta" data-act="check" ${ctx.checking || picker.busy() ? "disabled" : ""}>${icon("refresh-linear")}${ctx.checking ? "Checking…" : "Check again"}</button></div>
+      <div aria-live="polite">${failure ? box(failure, true) : ""}</div>
+      ${bar}${body[shown]()}`;
 }
 
 const issue = (query: Record<string, string>) => Browser.OpenURL(`${repo}/issues/new?${new URLSearchParams(query)}`);
@@ -125,6 +137,10 @@ export async function setUsage(ctx: Ctx, on: boolean) {
 }
 
 export function change(ctx: Ctx, t: HTMLInputElement, type: string) {
+    if (t.name === "prefs-section") { // a switch draws again: nothing is read or saved
+        if (type === "change" && !picker.busy()) section = t.value;
+        return type === "change" ? ctx.render() : undefined;
+    }
     if (t.dataset.act === "usage") return type === "change" ? void setUsage(ctx, t.checked) : undefined;
     picker.change(ctx, t, type);
 }

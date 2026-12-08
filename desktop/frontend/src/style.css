@@ -174,7 +174,7 @@ h2 { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-sub
 .group { border: 1px solid var(--line); border-radius: var(--r-l); overflow: hidden; }
 .group > .frow + .frow { border-top: 1px solid var(--line); }
 .frow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; padding: 12px 16px; min-height: 56px; }
-.frow > span:not(.num, .select) { display: grid; flex: 1 1 160px; min-width: 0; } /* the control wraps below when narrow */
+.frow > span:not(.num, .select) { display: grid; flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; } /* the control wraps below when narrow */
 .frow > .select { min-width: 140px; }
 .num { display: flex; align-items: center; gap: 8px; }
 input[type="number"] { width: 72px; min-width: 0; min-height: 32px; padding: 0 10px; border-radius: var(--r-s); border: 1px solid var(--border); background: var(--bg); color: inherit; font-variant-numeric: tabular-nums; }
@@ -194,9 +194,14 @@ h2 + .sub { margin: 0 0 8px; }
 .frow.app .btn { margin-left: auto; }
 .frow.app img { display: block; }
 .frow > .btn { flex: none; }
-.banner { display: grid; gap: 4px; padding: 12px 16px; border: 1px solid var(--line); border-radius: var(--r-l); overflow-wrap: anywhere; }
-.banner.warn { background: var(--warn-surface); border-color: transparent; }
+/* The engine status on Preferences: one line, tinted only when not all is well. */
+.banner { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; min-height: 36px; padding: 6px 17px; border-radius: var(--r-m); overflow-wrap: anywhere; }
+.banner.warn { background: var(--warn-surface); padding-inline: 12px; }
 .banner.warn .subtle { color: var(--text); }
+/* Danger zone: Uninstall, set apart in the alert colour. */
+h2.danger { margin-top: 32px; }
+.group.danger { border-color: color-mix(in srgb, var(--alert-text) 45%, transparent); }
+.group.danger .btn { color: var(--alert-text); }
 .start { display: flex; align-items: center; gap: 8px; }
 .start .select { min-width: 140px; }
 .session { display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; gap: 8px 12px; align-items: center; padding: 14px 16px; }
