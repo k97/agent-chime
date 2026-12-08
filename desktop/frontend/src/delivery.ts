@@ -105,7 +105,7 @@ function done(key: string, entry: {text: string}, saved: boolean) {
 const carried = (service: {text: string} | undefined, saved: boolean) => { if (saved && typed.get("webhook.preset") === service) typed.delete("webhook.preset"); };
 
 export function render(ctx: Ctx): string {
-    // data-act names the group, so ctx.focus can send focus to its checked radio.
+    // data-act on the fieldset, not the radios: main.ts restores focus by act before value, so the first radio would win.
     const seg = ctx.installs ? agentSeg(tabs(ctx), agent ?? "", "delivery-agent", "Settings for", ' data-act="scope"') : "";
     const head = `<div class="head"><h1>Routing</h1>${seg}</div>`;
     if (!ctx.installs || agent === null) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;
@@ -116,7 +116,6 @@ export function render(ctx: Ctx): string {
     return top + deliveryHTML(views.get(agent) ?? null, {agent, name: agents[agent], observers: ctx.observers ?? [], mac, draft, refused, eventsOpen,
         section, sectionIcon: s => icon(sectionIcons[s]), scopes: tabs(ctx), folds: Array.from(folds),
         addressTyped: typed.has("webhook.url"), glyph: status => icon(glyphs[status]), openIcon: icon("square-top-down-linear"),
-        serviceIcon: p => icon(p === "custom" ? "plain-linear" : "chat-round-line-linear"), // shortcut: no service logos are bundled; generic icons until they are
         typed: Object.fromEntries(Array.from(typed).filter(([k]) => k !== "webhook.url").map(([k, e]) => [k, e.text]))}); // never the address
 }
 

@@ -146,8 +146,7 @@ function render() {
     nav.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.dataset.view === current ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
     nav.querySelector("#engine-line")!.innerHTML = setup.engine(ctx.installs, ctx.observers).html;
     if (!inMain) return;
-    // A radio is found by its value: its act is shared with the rest of its group.
-    const selector = act && f?.type !== "radio" ? (key ? `[data-key="${key}"] [data-act="${act}"]` : `[data-act="${act}"]`) : name ? `input[name="${name}"][value="${CSS.escape(value ?? "")}"]` : "";
+    const selector = act ? (key ? `[data-key="${key}"] [data-act="${act}"]` : `[data-act="${act}"]`) : name ? `input[name="${name}"][value="${CSS.escape(value ?? "")}"]` : "";
     const next = hint && main.querySelector<HTMLInputElement>(hint) || selector && main.querySelector<HTMLInputElement>(selector) || main;
     next.focus();
     if (caret && next instanceof HTMLInputElement) next.setSelectionRange(caret[0], caret[1]); // keep typing where it was
