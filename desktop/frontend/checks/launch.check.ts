@@ -36,7 +36,7 @@ registerHooks({
         if (specifier === "./style.css") return data("");
         if (specifier.endsWith(".svg")) return data("export default '';");
         if (specifier === "./about") return data("export const repo = '', version = '', render = () => '', click = () => {}, change = () => {};");
-        // The other views are not under test; setup is real, because its engine line is where a failed load shows.
+        // The other views are not under test; setup is real.
         if (/^\.\/(sounds|sessions|delivery)$/.test(specifier)) return data(`export {esc} from "${new URL("src/esc.ts", frontend)}";
             export const box = h => h, render = () => { if (globalThis.drawThrows) throw new Error("draw failed"); return ""; }, click = () => {}, change = () => {}, refresh = () => {}, flush = () => {}, open = () => {}, rendered = () => {};`);
         return next(specifier.startsWith(".") && !/\.ts(\?|$)/.test(specifier) ? `${specifier}.ts` : specifier, context);
@@ -101,7 +101,7 @@ assert.deepEqual(cap.map(t => t[2]), [3000], "3 s after the first load ends, and
 await settle();
 assert.equal(screen.removed, true, "a failed first load takes the screen away, or the app is stuck on it");
 assert.equal((globalThis as any).document.body.classes.has("first"), false, "no picker this run");
-assert.match(nav.found.get("#engine-line")!.innerHTML, /No engine found/, "and the app shows its own error state");
+assert.doesNotMatch(nav.innerHTML, /class="foot|engine-line|data-act="engine"/, "no engine line in the sidebar: each screen says it in place");
 
 // 3. The page sets no timer of its own but the 5 s sessions poll and the 3 s cap on reading the agents (a maximum, no minimum).
 assert.deepEqual(timers.map(t => [t[0], t[2]]), [["interval", 5000], ["timeout", 3000]]);

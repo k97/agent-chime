@@ -78,12 +78,10 @@ nav button[aria-current="page"] { background: var(--selected); font-weight: 600;
 nav button .on, nav button[aria-current="page"] .off { display: none; }
 nav .side { width: 40px; padding: 0; justify-content: center; color: var(--text-subtle); }
 body.rail { grid-template-columns: var(--rail) 1fr; }
-body.rail nav .label, body.rail .foot { display: none; }
+body.rail nav .label { display: none; }
 body.rail nav button { justify-content: center; padding: 0; }
 body.rail nav .side { width: auto; }
 nav button[aria-current="page"] .on { display: block; }
-.foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); display: grid; }
-nav .foot button { gap: 8px; }
 /* macOS: the toggle sits beside the traffic lights, centred on them (16px from the top). */
 .mac body nav .side { position: fixed; top: 4px; left: 80px; width: 24px; height: 24px; min-height: 24px; z-index: 11; --wails-draggable: no-drag; }
 .mac body nav .side::after { content: ""; position: absolute; inset: -2px -6px; }
@@ -256,7 +254,7 @@ main > :has(+ .pkbar) { margin-bottom: 16px; } /* clear of the bar at the end of
 .after { margin-top: 8px; }
 @media (max-width: 720px) {
   body { grid-template-columns: var(--rail) 1fr; }
-  nav .label, .foot, nav .side { display: none; }
+  nav .label, nav .side { display: none; }
   nav button { justify-content: center; padding: 0; }
   main { padding: 16px 12px; }
   .pkbar { margin-inline: -12px; padding-inline: 12px; }
