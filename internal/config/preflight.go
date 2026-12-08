@@ -28,9 +28,16 @@ type UpdatePreflightResult struct {
 }
 
 // shippedTemplateSHA256 holds the SHA-256 of config/config.json at every
-// release tag (engine v1.0.0..v2.0.0, chime-v0.1.0-alpha.1..6). Untagged
-// intermediate versions are left out. When config/config.json changes, add the
-// new hash here; TestShippedTemplatesIncludeCurrent fails until you do.
+// release tag (engine v1.0.0..v2.0.0, notifier-v1, chime-v0.1.0-alpha.1..6).
+// Untagged intermediate versions are left out. When config/config.json
+// changes, add the new hash here; TestShippedTemplatesIncludeCurrent fails
+// until you do.
+//
+// Known, accepted collision: an edited old template can byte-match another
+// release's (v1.31 with suppressQuestionAfterAnyNotificationSeconds 7 -> 0
+// equals v1.27..v1.30) and is then treated as untouched. Since about v1.20 the
+// app read ~/.claude/claude-notifications-go/config.json, which is selected
+// directly and never reaches this check, so such edits rarely took effect.
 var shippedTemplateSHA256 = map[string]bool{
 	"7a709391844f91b9b4e4641d5eb3724a100849fd2e591f7e24dcdd65e40fa68d": true, // v1.0.0..v1.0.3
 	"979eba608b41ce1831e0d0d8f1e044bd4b682c68c2b98a099f8f30afbac4a2fe": true, // v1.1.0..v1.3.0

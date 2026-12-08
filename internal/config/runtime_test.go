@@ -116,7 +116,7 @@ func TestStorageValidationDoesNotNeedRuntimeSecret(t *testing.T) {
 
 // A shipped template holds no user settings, so it is ignored whatever the
 // manifest says; an edited copy still needs an explicit import.
-func TestRuntimeTemplateIgnoredEditsRequireReleaseProvenance(t *testing.T) {
+func TestRuntimeIgnoresTemplateRefusesEdits(t *testing.T) {
 	for _, version := range []string{"", "0.1.0", ConsumerVersion} {
 		for _, edited := range []bool{false, true} {
 			t.Run(version+map[bool]string{false: "/template", true: "/edited"}[edited], func(t *testing.T) {

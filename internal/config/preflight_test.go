@@ -162,12 +162,17 @@ func TestPreflightProtectsAbsentNativeCaseAlias(t *testing.T) {
 
 func TestCheckHistoricalIgnoresOnlyTemplateBytes(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.json")
+	older, err := os.ReadFile(filepath.Join("testdata", "template-v1.30.0.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name string
 		data []byte
 		safe bool
 	}{
 		{"template", configtemplate.Bytes(), true},
+		{"older-shipped", older, true},
 		{"crlf", bytes.ReplaceAll(configtemplate.Bytes(), []byte("\n"), []byte("\r\n")), false},
 		{"custom", []byte(`{"notifications":{"desktop":{"enabled":false}}}`), false},
 	} {
