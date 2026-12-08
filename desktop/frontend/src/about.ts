@@ -1,7 +1,7 @@
 import {Browser} from "@wailsio/runtime";
 import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
-import iconDark from "./assets/icon-dark.svg";
-import iconLight from "./assets/icon-light.svg";
+import iconDark from "./assets/icon-dark.png";
+import iconLight from "./assets/icon-light.png";
 import {icon} from "./icons";
 import {box, esc} from "./sounds";
 import type {Ctx} from "./main";

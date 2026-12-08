@@ -7,7 +7,7 @@ const data = (js: string) => ({url: `data:text/javascript,${encodeURIComponent(j
 registerHooks({
     resolve(specifier, context, next) {
         if (specifier.endsWith("/agent-notifications/desktop")) return data("export const App = new Proxy({}, {get: (_, n) => globalThis.fakeApp[n]});");
-        if (specifier.endsWith(".svg")) return data("export default '';");
+        if (specifier.endsWith(".png")) return data("export default '';");
         return next(specifier.startsWith(".") && !specifier.endsWith(".ts") ? `${specifier}.ts` : specifier, context);
     },
 });

@@ -33,7 +33,7 @@ const fake = `data:text/javascript,export const App = globalThis.App, Browser = 
 registerHooks({
     resolve(specifier, context, next) {
         if (specifier.includes("/bindings/") || specifier === "@wailsio/runtime") return {url: fake, shortCircuit: true};
-        if (specifier.endsWith(".svg")) return {url: "data:text/javascript,export default ''", shortCircuit: true};
+        if (specifier.endsWith(".png")) return {url: "data:text/javascript,export default ''", shortCircuit: true};
         return next(/^\.\/[a-z]+$/i.test(specifier) ? `${specifier}.ts` : specifier, context);
     },
 });

@@ -11,7 +11,7 @@ registerHooks({
             export const ObserverState = {ObserverManaged: "managed"};`);
         if (specifier === "@wailsio/runtime") return data("export const Browser = {}, Clipboard = {};");
         if (specifier === "./sounds") return data(`export const box = html => html; export {esc} from "${new URL("../src/esc.ts", import.meta.url)}";`);
-        if (specifier.endsWith(".svg")) return data("export default '';");
+        if (specifier.endsWith(".png")) return data("export default '';");
         if (specifier === "./about") return data("export const repo = '', version = '';");
         return next(specifier.startsWith(".") && !specifier.endsWith(".ts") ? `${specifier}.ts` : specifier, context);
     },

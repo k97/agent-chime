@@ -43,7 +43,7 @@ The `:root` block of the mockup is the source; Task 6 copies it into `style.css`
 | Number | `<input type="number">` with the unit written after it |
 | Settings groups | A small heading over a bordered group of rows: label and caption left, control right; the control wraps below when narrow |
 | Webhook address | `<input type="password">`, always empty; the masked stored address is its placeholder |
-| Launch screen | Fills the window while the app starts, with no sidebar: the app icon at 128 px (`desktop/frontend/src/assets/icon-light.svg` or `icon-dark.svg`), "Agent Chime" in the view title style, "Starting…" in subtle text and an indeterminate `<progress>` in the accent colour |
+| Launch screen | Fills the window while the app starts, with no sidebar: the app icon at 128 px (`desktop/frontend/src/assets/icon-light.png` or `icon-dark.png`), "Agent Chime" in the view title style, "Starting…" in subtle text and an indeterminate `<progress>` in the accent colour |
 | Webhook events | Native `<details>` as the last row of the Webhooks group, summary "Choose events" with the system's own triangle, closed at first and kept open across redraws once opened. Summary in the row name style (500), 56 px high, `--hover` on hover, `--line` above it and between the event rows, focus ring drawn inward because the group clips; each row is the event icon, name and switch |
 | Buttons | `<button>` |
 
