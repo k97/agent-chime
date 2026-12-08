@@ -139,7 +139,7 @@ assert.match(agentTabs, /<label title="All"><input type="radio" name="delivery-a
 assert.doesNotMatch(html, /<select name="delivery-agent"/);
 const picked = (h: string) => /name="delivery-agent" value="([a-z]*)" checked/.exec(h)?.[1]; // the agent tab drawn as chosen
 // The All intro: one short line, closed, with the agents that ignore these inside the fold.
-assert.match(html, /<details class="more small subtle" data-fold="intro"><summary>Some agents ignore these settings\.<\/summary><p>Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once\.<\/p><\/details>/);
+assert.match(html, /<details class="more small subtle" data-fold="intro"><summary data-act="fold-intro">Some agents ignore these settings\.<\/summary><p>Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once\.<\/p><\/details>/);
 assert.match(html, /An older engine may ignore some of these\./);
 
 // Only the view's fields are drawn, grouped on All, with the mute rules and the add row last.
@@ -447,7 +447,7 @@ const hooksHTML = () => {
     return h;
 };
 // Below the group: one short line, closed, and what each agent sends inside the fold, one item each.
-const copy = `<details class="more small subtle" data-fold="hooks"><summary>Not every agent sends all of this.</summary><ul><li>Claude Code, Codex and Qoder send everything above.</li><li>Pi, Gemini CLI and Antigravity send without your custom headers or payload fields.</li><li>Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers.</li><li>Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up.</li><li>OpenCode keeps its own settings.</li></ul></details>`;
+const copy = `<details class="more small subtle" data-fold="hooks"><summary data-act="fold-hooks">Not every agent sends all of this.</summary><ul><li>Claude Code, Codex and Qoder send everything above.</li><li>Pi, Gemini CLI and Antigravity send without your custom headers or payload fields.</li><li>Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers.</li><li>Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up.</li><li>OpenCode keeps its own settings.</li></ul></details>`;
 
 // Agent tabs draw no webhook rows, whatever their view holds; they draw a Webhooks heading and one line (below).
 for (const agent of ["claude", "codex", "qoder", "pi"]) assert.doesNotMatch(whole({...deliveryView(agent), Webhook: webhookView()}, page(agent)), /webhook\./, agent);

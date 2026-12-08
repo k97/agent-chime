@@ -61,7 +61,7 @@ const hookCopy = ["Claude Code, Codex and Qoder send everything above.", "Pi, Ge
     "Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers.",
     "Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up.", "OpenCode keeps its own settings."];
 /** A short line that opens on the detail; id names it in Seen.folds, which keeps it open across redraws. */
-const fold = (id: string, line: string, detail: string[], s: Seen) => `<details class="more small subtle" data-fold="${id}"${s.folds?.includes(id) ? " open" : ""}><summary>${line}</summary>${
+const fold = (id: string, line: string, detail: string[], s: Seen) => `<details class="more small subtle" data-fold="${id}"${s.folds?.includes(id) ? " open" : ""}><summary data-act="fold-${id}">${line}</summary>${
     detail.length > 1 ? `<ul>${detail.map(d => `<li>${d}</li>`).join("")}</ul>` : `<p>${detail[0]}</p>`}</details>`;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]!);
