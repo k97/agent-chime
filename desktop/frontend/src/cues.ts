@@ -11,7 +11,9 @@ import type {Ctx} from "./main";
 type Notice = {html: string; bad?: boolean};
 
 export const message = (e: unknown) => esc(e instanceof Error ? e.message : String(e));
-export const box = (html: string, bad = false) => `<p class="notice">${icon(bad ? "danger-triangle-linear" : "info-circle-linear")}<span>${html}</span></p>`;
+/** close, only for an informational note (never an error), adds a button that closes it; it names the note. */
+export const box = (html: string, bad = false, close = "") => `<p class="notice${close && !bad ? " soft" : ""}">${icon(bad ? "danger-triangle-linear" : "info-circle-linear")}<span>${html}</span>${close && !bad
+    ? `<button class="iconbtn close" data-act="close-note" data-note="${close}" aria-label="Close note" title="Close">${icon("close-linear")}</button>` : ""}</p>`;
 
 let queue = Promise.resolve();
 /** Loads and saves of every tab run one at a time: Cursor can edit the file the other tabs edit. */

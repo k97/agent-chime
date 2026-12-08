@@ -109,8 +109,7 @@ function rescueDrag(bar: Element) {
 
 nav.id = "nav";
 nav.innerHTML = `<button class="side" data-act="sidebar" aria-label="Sidebar" aria-controls="nav">${icon("panel-left-linear")}</button>
-    ${navItem("sounds", "Sounds", "bell-linear", "bell-bold")}${navItem("sessions", "Sessions", "session-prompt")}${navItem("delivery", "Routing", "tuning-2-linear", "tuning-2-bold")}${navItem("setup", "Preferences", "settings-linear", "settings-bold")}${navItem("about", "About", "info-circle-linear", "info-circle-bold")}
-    <div class="foot small subtle"><button class="status" data-act="engine" id="engine-line"></button></div>`;
+    ${navItem("sounds", "Sounds", "bell-linear", "bell-bold")}${navItem("sessions", "Sessions", "session-prompt")}${navItem("delivery", "Routing", "tuning-2-linear", "tuning-2-bold")}${navItem("setup", "Preferences", "settings-linear", "settings-bold")}${navItem("about", "About", "info-circle-linear", "info-circle-bold")}`;
 
 // An icon with no bold form is the same selected or not.
 function navItem(view: ViewName, label: string, off: IconName, on = off) {
@@ -144,7 +143,6 @@ function render() {
     document.body.classList.toggle("first", ctx.first);
     if (current === "delivery" && !ctx.first) delivery.rendered(main); // before focus returns, so the caret lands in the text put back
     nav.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.dataset.view === current ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-    nav.querySelector("#engine-line")!.innerHTML = setup.engine(ctx.installs, ctx.observers).html;
     if (!inMain) return;
     const selector = act ? (key ? `[data-key="${key}"] [data-act="${act}"]` : `[data-act="${act}"]`) : name ? `input[name="${name}"][value="${CSS.escape(value ?? "")}"]` : "";
     const next = hint && main.querySelector<HTMLInputElement>(hint) || selector && main.querySelector<HTMLInputElement>(selector) || main;
@@ -179,19 +177,16 @@ nav.addEventListener("click", e => {
         ctx.remember("sidebar", rail ? "rail" : "full");
         return sidebar(rail);
     }
-    const engine = (e.target as Element).closest("[data-act=engine]");
     const b = (e.target as Element).closest<HTMLElement>("[data-view]");
-    if (!b && !engine) return;
+    if (!b) return;
     if (current === "sounds") sounds.flush(); // a volume burst is saved before another view reads the file
-    current = engine ? "setup" : b!.dataset.view as ViewName;
-    if (engine) setup.showAgents(); // the banner it focuses is on Agents
+    current = b.dataset.view as ViewName;
     ctx.remember("view", current);
     // Each reads its settings again: the other may have saved since.
     if (current === "sounds" && ctx.installs) sounds.refresh(ctx);
     if (current === "delivery") delivery.open(ctx);
     render();
     reloadSessions();
-    if (engine) main.querySelector<HTMLElement>("#engine-banner")!.focus(); // also scrolls it into view
 });
 main.addEventListener("click", e => {
     const b = (e.target as Element).closest("button");

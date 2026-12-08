@@ -71,19 +71,21 @@ input[type="checkbox"], input[type="range"], input[type="radio"] { accent-color:
 .small { font-size: 12px; line-height: 20px; }
 .i { width: 20px; height: 20px; flex: none; }
 
-nav { background: var(--subtle); border-right: 1px solid var(--line); padding: calc(12px + var(--bar)) 12px 12px; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+/* The sidebar: a tint over the window's opaque --bg, so a flat colour, set apart by a hairline. Real macOS vibrancy would
+   need a transparent web view, which Wails 3.1 gives only through a private WebKit API (-tags private_mac_apis): a
+   backdrop-filter here would blur nothing. More contrast gets a stronger separator. */
+nav { background: var(--hover); border-right: 1px solid var(--line); padding: calc(12px + var(--bar)) 12px 12px; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
+@media (prefers-contrast: more) { nav { border-right-color: var(--border); } }
 nav button { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; border: 0; background: none; color: inherit; border-radius: var(--r-m); text-align: left; cursor: pointer; transition: background-color var(--fast); }
 nav button:hover { background: var(--hover); }
 nav button[aria-current="page"] { background: var(--selected); font-weight: 600; }
 nav button .on, nav button[aria-current="page"] .off { display: none; }
 nav .side { width: 40px; padding: 0; justify-content: center; color: var(--text-subtle); }
 body.rail { grid-template-columns: var(--rail) 1fr; }
-body.rail nav .label, body.rail .foot { display: none; }
+body.rail nav .label { display: none; }
 body.rail nav button { justify-content: center; padding: 0; }
 body.rail nav .side { width: auto; }
 nav button[aria-current="page"] .on { display: block; }
-.foot { margin-top: auto; padding-top: 8px; border-top: 1px solid var(--line); display: grid; }
-nav .foot button { gap: 8px; }
 /* macOS: the toggle sits beside the traffic lights, centred on them (16px from the top). */
 .mac body nav .side { position: fixed; top: 4px; left: 80px; width: 24px; height: 24px; min-height: 24px; z-index: 11; --wails-draggable: no-drag; }
 .mac body nav .side::after { content: ""; position: absolute; inset: -2px -6px; }
@@ -169,7 +171,14 @@ input[type="text"], input[type="password"] { flex: 1; min-width: 0; min-height: 
 .btn.cta { background: var(--cta); border-color: var(--cta); color: var(--on-cta); }
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .notice { display: flex; gap: 10px; align-items: flex-start; background: var(--warn-surface); color: var(--text); border-radius: var(--r-m); padding: 10px 14px; margin-bottom: 16px; overflow-wrap: anywhere; }
-.notice .i { color: var(--warn-text); margin-top: 1px; }
+.notice > .i { color: var(--warn-text); margin-top: 1px; }
+/* An informational note the user can close: quieter than a warning. */
+.notice.soft { background: var(--subtle); box-shadow: inset 0 0 0 1px var(--line); }
+.notice.soft > .i { color: var(--text-subtle); }
+.notice .close { flex: none; width: 28px; height: 28px; margin: -3px -8px -3px auto; color: var(--text-subtle); }
+.notice .close .i { width: 16px; height: 16px; }
+.head .lbl .iconbtn { color: var(--text-subtle); }
+.head .lbl .iconbtn[aria-pressed="true"] { color: var(--primary); }
 .notice .line { display: block; }
 .notice .line + .line { margin-top: 4px; }
 .notice .line .i { width: 1em; height: 1em; margin: 0 4px 0 0; vertical-align: -.125em; color: inherit; }
@@ -256,7 +265,7 @@ main > :has(+ .pkbar) { margin-bottom: 16px; } /* clear of the bar at the end of
 .after { margin-top: 8px; }
 @media (max-width: 720px) {
   body { grid-template-columns: var(--rail) 1fr; }
-  nav .label, .foot, nav .side { display: none; }
+  nav .label, nav .side { display: none; }
   nav button { justify-content: center; padding: 0; }
   main { padding: 16px 12px; }
   .pkbar { margin-inline: -12px; padding-inline: 12px; }

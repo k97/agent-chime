@@ -33,6 +33,10 @@ let agent: string | null = null; // read from storage on the first refresh
 let view: View | null = null, list: SoundInfo[] = [], loadError = "";
 let notice: {html: string; bad?: boolean} | null = null;
 let open = "", playing = "", sent = "";
+// The closable notes on screen, by the key that remembers each one closed: [key, text]. A note stays closed
+// across launches while its text is the one closed; a different text shows again.
+let notes: [string, string][] = [];
+const closed = (ctx: Ctx, [k, text]: [string, string]) => ctx.remember(k) === text;
 type Draft = {status: string; value: string; scope: string};
 // Titles being typed, not saved yet, by scope and event. Each stays until its own save succeeds.
 const drafts = new Map<string, Draft>();
@@ -276,15 +280,16 @@ export function render(ctx: Ctx): string {
     const list = tabs(ctx); // over six labelled tabs do not fit the default window: icons only, names in aria-label and title
     const seg = ctx.installs ? `<fieldset class="seg agents${list.length > 6 ? " icons" : ""}"><legend>Agent</legend>${list.map(a =>
         `<label title="${agents[a]}"><input type="radio" name="agent" value="${a}" ${a === agent ? "checked" : ""} aria-label="${agents[a]}">${icon(agentIcons[a])}<span>${agents[a]}</span></label>`).join("")}</fieldset>` : "";
-    const head = `<div class="head"><h1>Sounds</h1>${seg}</div>`;
-    if (!ctx.installs) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;
+    // With a note to show, a toggle by the heading shows or hides the notes; it brings back a closed one.
+    const head = (btn = "") => `<div class="head">${btn ? `<div class="lbl"><h1>Sounds</h1>${btn}</div>` : "<h1>Sounds</h1>"}${seg}</div>`;
+    if (!ctx.installs) return head() + `<p class="subtle" role="status">Looking for installed engines…</p>`;
     const seen = observer(ctx);
-    if (seen) return head + (notice ? box(notice.html, notice.bad) : "") + cues.render(seen);
+    if (seen) return head() + (notice ? box(notice.html, notice.bad) : "") + cues.render(seen);
     const found = listed(ctx); // by now only a Pi or Qoder tab can still match an observer
-    if (found && found.State !== ObserverState.ObserverManaged) return head + box(esc(found.Reason));
-    const loading = head + `<p class="subtle" role="status">Loading settings…</p>`;
+    if (found && found.State !== ObserverState.ObserverManaged) return head() + box(esc(found.Reason));
+    const loading = head() + `<p class="subtle" role="status">Loading settings…</p>`;
     if (behind) return loading;
-    if (loadError) return head + recoveredBoxes() + (notice ? box(notice.html, notice.bad) : "") + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
+    if (loadError) return head() + recoveredBoxes() + (notice ? box(notice.html, notice.bad) : "") + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
     if (!view) return loading;
 
     const installs = scoped(ctx);
@@ -296,9 +301,14 @@ export function render(ctx: Ctx): string {
     const mute = view.SoundEnabled ? "Mute sound" : "Unmute sound";
     const byStatus = new Map((view.Events ?? []).map(e => [e.Status, e]));
     const lines = agent ? [] : allNotes(ctx.observers ?? []);
-    const notes = agent ? "" : (ctx.observersError ? box(`Agent Chime could not check which other agents are set up: ${esc(ctx.observersError.replace(/\.$/, ""))}.`) : "")
-        + (lines.length ? box(lines.map(noteLine).join("")) : "");
-    return head + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limit ? box(limit) : ""}</div>${notes}
+    // Set here for click(), which acts on the notes as last drawn. The engine note differs per tab, so each tab remembers its own.
+    notes = [[`sounds-limit-closed:${agent ?? ""}`, limit], ["sounds-notes-closed", lines.map(l => `${l.agents}: ${l.text}`).join("\n")]];
+    const [limitNote, linesNote] = notes.map(n => !!n[1] && !closed(ctx, n));
+    const shown = limitNote || linesNote;
+    const notesBtn = notes.some(n => n[1]) ? `<button class="iconbtn" data-act="notes" aria-label="Notes" aria-pressed="${shown}" title="${shown ? "Hide notes" : "Show notes"}">${icon("info-circle-linear")}</button>` : "";
+    const others = agent ? "" : (ctx.observersError ? box(`Agent Chime could not check which other agents are set up: ${esc(ctx.observersError.replace(/\.$/, ""))}.`) : "")
+        + (linesNote ? box(lines.map(noteLine).join(""), false, notes[1][0]) : "");
+    return head(notesBtn) + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limitNote ? box(limit, false, notes[0][0]) : ""}</div>${others}
       <div class="master">
         <div class="mc"><span class="ctl">${notifyLabel()}${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
         <div class="mc"><span class="ctl"><label for="m-sound">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`)}</span>${toggle(view.SoundEnabled, "sound-master", `id="m-sound"`)}</div>
@@ -324,6 +334,13 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
         pop.style.top = `${at.bottom + 6}px`;
         pop.style.left = `${at.left}px`;
         return;
+    }
+    if (b.dataset.act === "close-note" || b.dataset.act === "notes") { // the notes are no action on the settings: a notice stays
+        const shown = notes.some(n => n[1] && !closed(ctx, n));
+        if (b.dataset.act === "close-note") notes.filter(n => n[0] === b.dataset.note).forEach(([k, text]) => ctx.remember(k, text));
+        else notes.filter(n => n[1]).forEach(([k, text]) => ctx.remember(k, shown ? text : "")); // only this tab's notes
+        ctx.focus = `[data-act="notes"]`; // the closed note's button is gone
+        return ctx.render();
     }
     notice = null; // a notice stays until the user's next action
     const status = b.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";

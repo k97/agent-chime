@@ -15,14 +15,11 @@ let busy = ""; // the action that is collecting diagnostics
 let section = "agents"; // the section shown, kept across redraws, as Routing keeps its own
 const sections: [string, string, IconName][] = [["agents", "Agents", "boxicons-grid-circle"], ["general", "General", "settings-linear"], ["help", "Help", "question-circle-linear"]];
 
-/** Shows the Agents section: the sidebar's engine line opens Preferences on the engine status. */
-export const showAgents = () => { section = "agents"; };
-
 const ready = (i: Install) => i.State === State.Ready;
 
 const managed = (o: Observer) => o.State === ObserverState.ObserverManaged;
 
-/** The engines in one line, for the sidebar and the banner: icon, words and whether all is well. */
+/** The engines in one line, for the banner: icon, words and whether all is well. */
 export function engine(installs: Install[] | null, observers: Observer[] | null): {html: string; ok: boolean} {
     if (!installs) return {html: `${icon("refresh-linear")}Checking engines…`, ok: true};
     const found = installs.filter(i => i.State !== State.Absent);
