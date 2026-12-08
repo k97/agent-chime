@@ -14,10 +14,10 @@ export type Draft = {status: string; branch: string; name: string; folder: strin
  *  typed holds text being typed, by field, drawn instead of the stored value (never the address: addressTyped says one is);
  *  eventsOpen is the webhook events fold; glyph draws an event's icon; openIcon is the one on Open settings file;
  *  section is the one asked for (the first drawn shows when it is not drawn); sectionIcon draws a section's icon;
- *  scopes are the agents the tabs offer; folds are the open disclosures, by data-fold. */
+ *  scopes are the agents the tabs offer; folds are the open disclosures, by data-fold; serviceIcon draws a webhook service's icon. */
 export type Seen = {agent: string; name: string; observers: {Agent: string; SharedFile: boolean}[]; mac?: boolean; draft?: Draft; refused?: string;
     typed?: Record<string, string>; addressTyped?: boolean; eventsOpen?: boolean; glyph?: (status: string) => string; openIcon?: string;
-    section?: string; sectionIcon?: (s: string) => string; scopes?: string[]; folds?: string[]};
+    section?: string; sectionIcon?: (s: string) => string; scopes?: string[]; folds?: string[]; serviceIcon?: (preset: string) => string};
 export type Section = "timing" | "filters" | "channels";
 
 export const emptyDraft: Draft = {status: "", branch: "any", name: "", folder: ""};
@@ -151,9 +151,12 @@ function webhook(w: Webhook, s: Seen) {
     const chat = s.typed?.["webhook.chatId"] ?? w.ChatID, why = hookNeeds(w, !!s.addressTyped, chat, preset);
     const variable = w.UsesVariable ? `<span class="note" id="h-url-var">The address uses a variable. It must be set where the agent runs.</span>` : "";
     // The address is never a value attribute: the page puts what was typed back after a draw (delivery.rendered).
+    // The service as tabs, each with its icon; a stored value they don't offer, empty or unknown, is its own chosen tab.
+    const services = presets.some(([v]) => v === preset) ? presets : [[preset, esc(preset) || "Not set"], ...presets];
     const rows = [
-        line("webhook.preset", "h-preset", "Service", choice(`id="h-preset" data-act="hook"`, presets, preset),
-            `<span class="small subtle" id="h-preset-why">${chatHint(!!pending, chat)}</span>`),
+        `<div class="frow" data-key="webhook.preset"><span><span class="name" id="h-preset-name">Service</span><span class="small subtle" id="h-preset-why">${chatHint(!!pending, chat)}</span></span>`
+            + `<fieldset class="seg" id="h-preset" aria-labelledby="h-preset-name">${services.map(([v, label]) => `<label><input type="radio" name="h-preset" value="${esc(v)}" data-act="hook"${
+            v === preset ? " checked" : ""}>${s.serviceIcon?.(v) ?? ""}<span>${label}</span></label>`).join("")}</fieldset></div>`,
         line("webhook.url", "h-url", "Address", `<input type="password" id="h-url" data-act="hook" placeholder="${esc(w.Address || "https://…")}" ${attrs}${variable ? ` aria-describedby="h-url-var"` : ""}>`, variable),
         preset === "telegram" ? line("webhook.chatId", "h-chat", "Chat ID", `<input type="text" id="h-chat" data-act="hook" value="${esc(chat)}" ${attrs}>`) : "",
         preset === "custom" ? line("webhook.format", "h-format", "Format", choice(`id="h-format" data-act="hook"`, formats, w.Format)) : "",

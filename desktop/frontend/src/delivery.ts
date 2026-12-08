@@ -116,6 +116,7 @@ export function render(ctx: Ctx): string {
     return top + deliveryHTML(views.get(agent) ?? null, {agent, name: agents[agent], observers: ctx.observers ?? [], mac, draft, refused, eventsOpen,
         section, sectionIcon: s => icon(sectionIcons[s]), scopes: tabs(ctx), folds: Array.from(folds),
         addressTyped: typed.has("webhook.url"), glyph: status => icon(glyphs[status]), openIcon: icon("square-top-down-linear"),
+        serviceIcon: p => icon(p === "custom" ? "plain-linear" : "chat-round-line-linear"), // shortcut: no service logos are bundled; generic icons until they are
         typed: Object.fromEntries(Array.from(typed).filter(([k]) => k !== "webhook.url").map(([k, e]) => [k, e.text]))}); // never the address
 }
 

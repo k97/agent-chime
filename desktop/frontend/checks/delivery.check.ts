@@ -424,7 +424,8 @@ await settle();
 
 // Webhooks: on the All tab only. The address is a secret: it is never drawn, never in an attribute, never remembered.
 const token = "T0-secret-token", addr = `https://hooks.example.invalid/services/${token}`;
-const tag = (h: string, id: string) => h.match(new RegExp(`<(?:input|select)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
+const tag = (h: string, id: string) => h.match(new RegExp(`<(?:input|select|fieldset)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
+const service = (h: string) => /name="h-preset" value="([^"]*)" data-act="hook" checked/.exec(h)?.[1]; // the service tab drawn as chosen
 const dis = (t: string) => /\sdisabled[\s>]/.test(t);
 const addressBox = {value: ""}, foldBox: any = {open: false, ontoggle: null};
 const noteBoxes: any[] = []; // the details.more the next rendered() binds
@@ -451,11 +452,15 @@ const copy = `<details class="more small subtle" data-fold="hooks"><summary>Not 
 // Agent tabs draw no webhook rows, whatever their view holds; they draw a Webhooks heading and one line (below).
 for (const agent of ["claude", "codex", "qoder", "pi"]) assert.doesNotMatch(whole({...deliveryView(agent), Webhook: webhookView()}, page(agent)), /webhook\./, agent);
 
-// The group: service menu, address, Enabled, then the events inside a native details, closed at first.
+// The group: service tabs, address, Enabled, then the events inside a native details, closed at first.
 html = hooksHTML();
 assert.match(html, /<h2>Webhooks<\/h2>/);
+// The service: radios in a group named by the visible Service label, each with its icon before its name, Slack chosen.
+assert.match(html, /<span class="name" id="h-preset-name">Service<\/span>[^]*?<fieldset class="seg" id="h-preset" aria-labelledby="h-preset-name">/);
 for (const [value, label] of [["slack", "Slack"], ["discord", "Discord"], ["telegram", "Telegram"], ["lark", "Lark"], ["custom", "Custom"]])
-    assert.ok(html.includes(`<option value="${value}"${value === "slack" ? " selected" : ""}>${label}</option>`), label);
+    assert.match(html, new RegExp(`<label><input type="radio" name="h-preset" value="${value}" data-act="hook"${value === "slack" ? " checked" : ""}><svg class="i" [^>]*aria-hidden="true">.*?</svg><span>${label}</span></label>`), label);
+assert.equal(service(html), "slack");
+assert.doesNotMatch(html, /<select id="h-preset"/);
 assert.doesNotMatch(html, /id="h-chat"|id="h-format"/, "chat ID only for Telegram, format only for Custom");
 assert.ok(html.includes(copy));
 assert.ok(html.indexOf("</details>") < html.indexOf(copy) && html.indexOf(copy) < html.indexOf("An older engine may ignore"));
@@ -544,7 +549,7 @@ delivery.change(ctx, hookEl("webhook.preset", {value: "telegram"}), "change");
 await settle();
 assert.deepEqual(saves(), [], "pending, not saved");
 html = hooksHTML();
-assert.ok(html.includes('<option value="telegram" selected>Telegram</option>'), "the menu shows the pending service");
+assert.ok(service(html) === "telegram", "the menu shows the pending service");
 assert.deepEqual(drawn(html).filter(k => k.startsWith("webhook.")).slice(0, 4), ["webhook.preset", "webhook.url", "webhook.chatId", "webhook.enabled"]);
 assert.match(html, /id="h-preset-why">Telegram also needs a chat ID\.</);
 assert.doesNotMatch(tag(html, "h-preset"), /aria-describedby/, "the reason is read once, from the switch it blocks");
@@ -558,7 +563,7 @@ assert.deepEqual([switchBox.disabled, whyBox.textContent, presetWhyBox.textConte
 await redraw();
 html = hooksHTML();
 assert.match(html, /id="h-chat"[^>]* value="-100200"/, "typed chat ID kept over a redraw");
-assert.ok(html.includes('<option value="telegram" selected>Telegram</option>'), "and so is the pending service");
+assert.ok(service(html) === "telegram", "and so is the pending service");
 calls.length = 0;
 typeIn("webhook.chatId", "-100200", "keydown");
 typeIn("webhook.chatId", "-100200", "focusout");
@@ -623,7 +628,7 @@ await pending();
 assert.ok(chatRow());
 await pending("slack");
 assert.deepEqual(saves(), []);
-assert.ok(!chatRow() && !hooksHTML().includes('<option value="telegram" selected'));
+assert.ok(!chatRow() && service(hooksHTML()) !== "telegram");
 await pending();
 await pending("discord");
 assert.deepEqual(saves(), [[["webhook.preset", "discord"]]]);
@@ -637,7 +642,7 @@ await pending("slack");
 await pending();
 assert.ok(chatRow() && /id="h-chat"(?![^>]* value="-1")/.test(hooksHTML()), "the old entry went with the pending service");
 await redraw(); // a save ends while the chat ID is blank: the service stays pending, and so does the row
-assert.ok(chatRow() && hooksHTML().includes('<option value="telegram" selected>Telegram</option>'));
+assert.ok(chatRow() && service(hooksHTML()) === "telegram");
 typeIn("webhook.chatId", "-2");
 await redraw(); // ... and while one is being typed
 assert.ok(chatRow() && /id="h-chat"[^>]* value="-2"/.test(hooksHTML()));
@@ -682,7 +687,7 @@ typeIn("webhook.url", second, "focusout");
 await settle();
 assert.deepEqual(saves(), [[["webhook.url", second]]]);
 html = hooksHTML();
-assert.ok(chatRow() && html.includes('<option value="telegram" selected>Telegram</option>'), "still pending after the address saved");
+assert.ok(chatRow() && service(html) === "telegram", "still pending after the address saved");
 assert.match(html, /id="h-preset-why">Telegram also needs a chat ID\.</);
 calls.length = 0;
 typeIn("webhook.chatId", "-100700");
@@ -716,7 +721,7 @@ calls.length = 0;
 typeIn("webhook.chatId", "-100800", "focusout");
 await settle();
 html = hooksHTML();
-assert.ok(chatRow() && /id="h-chat"[^>]* value="-100800"/.test(html) && html.includes('<option value="telegram" selected>Telegram</option>'), "chat ID and service kept");
+assert.ok(chatRow() && /id="h-chat"[^>]* value="-100800"/.test(html) && service(html) === "telegram", "chat ID and service kept");
 typeIn("webhook.chatId", "-100800", "focusout");
 await settle();
 assert.deepEqual(saves(), [[["webhook.preset", "telegram"], ["webhook.chatId", "-100800"]], [["webhook.preset", "telegram"], ["webhook.chatId", "-100800"]]]);
@@ -746,14 +751,15 @@ assert.equal(shown("delaySeconds"), "4");
 Object.assign(hook, {preset: "slack", chat: "", url: addr});
 await reload();
 
-// A stored service or format that is empty or unknown shows as the select's own value, never as another choice.
-for (const [preset, option] of [["", '<option value="" selected></option>'], ["teams", '<option value="teams" selected>teams</option>']]) {
+// A stored service or format that is empty or unknown shows as its own chosen tab or option, never as another choice.
+for (const [preset, option] of [["", '<input type="radio" name="h-preset" value="" data-act="hook" checked>'], ["teams", '<input type="radio" name="h-preset" value="teams" data-act="hook" checked>']]) {
     hook.preset = preset;
     hook.format = preset ? "xml" : "";
     await reload();
     html = hooksHTML();
     assert.ok(html.includes(option), `preset ${preset}`);
-    assert.ok(!/<option value="(slack|discord|telegram|lark|custom)" selected/.test(html), `preset ${preset}`);
+    assert.equal(service(html), preset, `preset ${preset}`);
+    assert.match(html, new RegExp(`value="${preset}" data-act="hook" checked><svg[^]*?</svg><span>${preset || "Not set"}</span>`), `preset ${preset}`);
     hook.preset = "custom";
     await reload();
     assert.ok(hooksHTML().includes(hook.format ? '<option value="xml" selected>xml</option>' : '<option value="" selected></option>'), `format ${hook.format}`);
@@ -1002,16 +1008,15 @@ showSection("filters");
 delivery.change(ctx, draft("d-folder", "keep-me"), "input");
 showSection("channels");
 delivery.change(ctx, hookEl("webhook.preset", {value: "telegram"}), "change");
-assert.match(hooksHTML(), /<option value="telegram" selected>/);
+assert.equal(service(hooksHTML()), "telegram");
 showSection("filters");
 assert.match(delivery.render(ctx), /data-act="d-folder" value="keep-me"/);
-assert.match(hooksHTML(), /<option value="telegram" selected>/);
+assert.equal(service(hooksHTML()), "telegram");
 tab("claude");
 await settle();
 tab("");
 await settle();
-assert.doesNotMatch(hooksHTML(), /<option value="telegram" selected>/);
-assert.match(html = hooksHTML(), /<option value="slack" selected>/);
+assert.equal(service(html = hooksHTML()), "slack");
 showSection("filters");
 assert.match(delivery.render(ctx), /data-act="d-folder" value="keep-me"/);
 delivery.change(ctx, draft("d-folder", ""), "input");
