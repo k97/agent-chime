@@ -56,8 +56,9 @@ func ValidationAssets(pluginRoot string) AssetContext {
 	return AssetContext{PluginRoot: pluginRoot, LookupEnv: func(string) (string, bool) { return "CONFIG_ENV_PLACEHOLDER", true }}
 }
 
-// currentBundleVersion requires explicit installed version provenance. Matching
-// template bytes alone cannot bless a bundle from an unknown/older release.
+// currentBundleVersion requires explicit installed version provenance before
+// this release's template becomes a candidate's baseline. CheckHistorical
+// ignores template bytes from any release; other bytes still need a baseline.
 func currentBundleVersion(root string) bool {
 	snapshot, err := ReadFileSnapshot(filepath.Join(root, ".claude-plugin", "plugin.json"), MaxDocumentBytes)
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	configtemplate "github.com/777genius/agent-notifications/config"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -44,6 +45,10 @@ func CheckHistorical(legacy LegacyContext, read func(string, int) (Snapshot, err
 				return err
 			}
 			return &Error{Code: ConfigLegacyImportRequired, Path: c.Path}
+		}
+		// The shipped template holds no user settings, whatever release left it.
+		if bytes.Equal(snap.Bytes, configtemplate.Bytes()) {
+			continue
 		}
 		baseline := c.TrustedBaseline
 		if c.BaselinePath != "" {
