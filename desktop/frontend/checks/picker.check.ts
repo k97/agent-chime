@@ -197,45 +197,49 @@ await reset({codex: new Error("boom"), opencode: new Error("boom"), gemini: new 
 assert.equal(needsFirst(ctx), false, "nothing could be read: do not ask");
 assert.ok(render(ctx, {first: false}).includes("boom"));
 
-// 8. Preferences: the same rows with the Agents heading, Remove per agent, one Set up.
-await reset({codex: act({Remove: true, SetUp: "repair"}), opencode: act(), gemini: act({Found: false})});
+// 8. Preferences: the same rows with the Agents heading, Remove per agent, and a bar while Apply has something to do.
+// Nothing pending (set up, or not found): no bar, no Set up.
+await reset({codex: act({Remove: true, SetUp: "repair"}), opencode: act({Found: false}), gemini: act({Found: false})});
 ctx.first = false;
 html = render(ctx, {first: false});
-assert.ok(!/ checked/.test(rowOf(html, "opencode")) && !/ checked/.test(rowOf(html, "codex")), "in Preferences nothing starts ticked");
 assert.ok(html.startsWith("<h2>Agents</h2>") && !html.includes("Choose your agents") && !html.includes("Not now"));
 assert.ok(html.includes("Coming later: Qoder, Cursor CLI, Pi"));
-assert.equal(barOf(html), "", "no change: no bar, no Set up");
-// A tick shows the bar: what Apply will do, Revert and Apply. Revert brings back the opening ticks and hides it.
-tick("opencode", true);
-html = render(ctx, {first: false});
-assert.match(barOf(html), /<span class="small subtle" aria-live="polite">Set up OpenCode<\/span>/);
-assert.ok(barOf(html).includes('data-act="pk-revert" >Revert<') && barOf(html).includes('data-act="pk-set" >Apply<'));
-assert.ok(!barOf(html).includes("Remove"), "a tick never removes");
-tick("opencode", false);
-assert.equal(barOf(render(ctx, {first: false})), "", "ticked back: no change");
-tick("opencode", true);
-click(ctx, btn("pk-revert"));
-html = render(ctx, {first: false});
-assert.ok(barOf(html) === "" && !/ checked/.test(rowOf(html, "opencode")), "Revert unticks and hides the bar");
-assert.equal(ctx.focus, '[data-act="pk-tick"]:enabled', "focus stays in the list");
-assert.deepEqual(calls, [], "Revert runs nothing");
-render(ctx, {first: true}); tick("opencode", true); click(ctx, btn("pk-close"));
-assert.equal(barOf(render(ctx, {first: false})), "", "a first-launch tick is no change in Preferences");
+assert.ok(!/ checked/.test(rowOf(html, "codex")), "a repair row starts unticked");
+assert.equal(barOf(html), "", "nothing pending: no bar");
 assert.match(rowOf(html, "codex"), /Set up by Agent Chime</);
 assert.match(rowOf(html, "codex"), /data-act="pk-remove" data-agent="codex"/);
 assert.ok(!/pk-remove/.test(rowOf(html, "opencode")) && !/pk-remove/.test(rowOf(html, "gemini")));
 assert.ok(rowOf(html, "gemini").includes("Not found on this Mac"));
-// Empty ticks: a newer engine inside (update) starts ticked and says so; a repair row does not run.
+// A pending agent: found and not set up, or an update inside, starts ticked, and the bar shows on open with what Apply does.
 await reset({codex: act({Remove: true, SetUp: "repair"}), opencode: act(), gemini: act({Remove: true, SetUp: "update"})});
 html = render(ctx, {first: false});
-assert.ok(rowOf(html, "gemini").includes("Set up by Agent Chime. An update is ready.") && !/ checked/.test(rowOf(html, "gemini")));
+assert.ok(/ checked/.test(rowOf(html, "opencode")) && / checked/.test(rowOf(html, "gemini")) && !/ checked/.test(rowOf(html, "codex")));
+assert.ok(rowOf(html, "gemini").includes("Set up by Agent Chime. An update is ready."));
+assert.match(barOf(html), /<span class="small subtle" aria-live="polite">Set up OpenCode · Update Gemini CLI<\/span>/);
+assert.ok(barOf(html).includes('data-act="pk-revert" >Revert<') && barOf(html).includes('data-act="pk-set" >Apply<'));
+assert.ok(!barOf(html).includes("Remove"), "a tick never removes");
+// A repair ticked by hand is a Set up; Revert brings back the opening ticks, the bar stays, focus to the first box.
+tick("codex", true); tick("gemini", false);
+assert.match(barOf(render(ctx, {first: false})), /aria-live="polite">Set up Codex, OpenCode</);
+click(ctx, btn("pk-revert"));
+html = render(ctx, {first: false});
+assert.ok(!/ checked/.test(rowOf(html, "codex")) && / checked/.test(rowOf(html, "gemini")), "Revert: the opening ticks");
+assert.match(barOf(html), /aria-live="polite">Set up OpenCode · Update Gemini CLI</);
+assert.equal(ctx.focus, '[data-act="pk-tick"]:enabled', "focus to the first box");
+assert.deepEqual(calls, [], "Revert runs nothing");
+// Untick all: no bar.
+tick("opencode", false); tick("gemini", false);
+assert.equal(barOf(render(ctx, {first: false})), "", "nothing ticked: no bar");
 click(ctx, btn("pk-set"));
 assert.deepEqual(calls, [], "Apply with nothing ticked runs nothing");
-tick("gemini", true); tick("opencode", true);
-assert.match(barOf(render(ctx, {first: false})), /aria-live="polite">Set up OpenCode, Gemini CLI</, "in the order Apply runs them");
+// A first-launch tick does not carry into Preferences.
+render(ctx, {first: true}); tick("opencode", false); click(ctx, btn("pk-close"));
+assert.ok(/ checked/.test(rowOf(render(ctx, {first: false}), "opencode")), "the defaults again after first launch closes");
+// Apply runs the ticked agents in order; a repair row does not run.
 click(ctx, btn("pk-set"));
 await settle();
 assert.deepEqual(calls, ["set:opencode", "set:gemini"], "Codex is not set up again");
+assert.ok(barOf(render(ctx, {first: false})).includes('data-act="pk-close">Done<'), "Done in the bar after a run");
 click(ctx, btn("pk-close"));
 // A Remove: one at a time while it runs; then the result shows on its row and the other rows work again, no Done.
 const setUpRow = act({Remove: true, SetUp: "repair"});
@@ -255,6 +259,8 @@ assert.ok(rowOf(html, "codex").includes('<span class="note">codex is removed.</s
 assert.ok(!/ checked/.test(rowOf(html, "codex")), "the agent just removed is not ticked to be set up again");
 assert.match(rowOf(html, "opencode"), /data-act="pk-remove" data-agent="opencode" aria-label="[^"]*" >/);
 assert.equal(ctx.focus, '[data-key="pk-codex"] [data-act="pk-tick"]');
+click(ctx, btn("pk-revert"));
+assert.ok(!/ checked/.test(rowOf(render(ctx, {first: false}), "codex")), "nor after Revert: unticked is how the view opened");
 failing.add("opencode");
 click(ctx, btn("pk-remove", "opencode"));
 await settle();

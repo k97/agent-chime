@@ -18,15 +18,15 @@ type Line = {agent: string; kind: "ok" | "info" | "bad"; text: string};
 const rows: Record<string, Actions | string | undefined> = {}; // an Actions, or the error text of the read
 const ticks: Record<string, boolean> = {}; // what the user chose; unset means the default
 let phase: "ready" | "running" | "results" = "ready", acting = "", current = "", lines: Line[] = []; // acting: the agent being removed; current: being set up
-let prefs = false; // the picker last drawn is the one in Preferences
-const untick = () => { for (const k in ticks) delete ticks[k]; };
+let opened: Record<string, boolean> = {}; // the ticks the picker opened with, for Revert
+/** Starts the ticks over from the defaults, with `to` on top, and takes that as what the picker opened with. */
+const reset = (to: Record<string, boolean> = {}) => { for (const k in ticks) delete ticks[k]; Object.assign(ticks, to); opened = {...to}; };
 
 const name = (agent: string) => [...supported, ...soon].find(r => r[0] === agent)![1];
 const found = (agent: string) => { const a = rows[agent]; return typeof a === "object" ? a : null; };
 const tickable = (a: Actions | null) => !!a && a.Found && !!a.SetUp && !a.Other;
-// First launch: not set up yet, or a newer engine is inside, starts ticked; a repair is the user's call.
-// Preferences: nothing starts ticked, so every tick is a change for its bar to apply.
-const ticked = (agent: string) => { const a = found(agent); return tickable(a) && (ticks[agent] ?? (!prefs && (!a!.Remove || a!.SetUp === "update"))); };
+// Not set up yet, or a newer engine is inside: start ticked. A repair is the user's call.
+const ticked = (agent: string) => { const a = found(agent); return tickable(a) && (ticks[agent] ?? (!a!.Remove || a!.SetUp === "update")); };
 const loaded = () => supported.some(([id]) => found(id));
 const allOther = () => loaded() && supported.every(([id]) => found(id)?.Other);
 
@@ -78,9 +78,8 @@ function row(id: string, name: string, logo: IconName, first: boolean): string {
 
 /** note: Preferences' own words under the list, above the bar. */
 export function render(ctx: Ctx, {first, note = ""}: {first: boolean; note?: string}): string {
-    prefs = !first;
     const rowsHtml = supported.map(([id, name, logo]) => row(id, name, logo, first)).join("");
-    const other = allOther(), jobs = supported.filter(([id]) => ticked(id)).map(([, name]) => name);
+    const other = allOther(), jobs = supported.filter(([id]) => ticked(id));
     const off = phase === "running" ? `aria-disabled="true"` : "";
     const set = `<button class="btn cta" data-act="pk-set" ${phase === "ready" && jobs.length ? "" : off || "disabled"}>${first ? "Set up" : "Apply"}</button>`;
     let meta = "", buttons = `<button class="btn cta" data-act="pk-close">Done</button>`;
@@ -90,10 +89,12 @@ export function render(ctx: Ctx, {first, note = ""}: {first: boolean; note?: str
         meta = jobs.length ? `${jobs.length} agent${jobs.length === 1 ? "" : "s"} ticked` : "No agents ticked";
         buttons = `<button class="btn" data-act="pk-close" ${off}>${other ? "Continue" : "Not now"}</button>` + set;
     } else {
-        meta = `Set up ${jobs.join(", ")}`; // what Apply runs: a tick only ever sets up, Remove is the row's own button
+        // What Apply runs, as Go names it: a tick only ever sets up or updates; Remove is the row's own button.
+        const names = (update: boolean) => jobs.filter(([id]) => (found(id)!.SetUp === "update") === update).map(([, name]) => name).join(", ");
+        meta = [names(false) && `Set up ${names(false)}`, names(true) && `Update ${names(true)}`].filter(Boolean).join(" · ");
         buttons = `<button class="btn" data-act="pk-revert" ${off}>Revert</button>` + set;
     }
-    // In Preferences the bar shows only while a tick is changed, or for Done after a run.
+    // In Preferences the bar shows only while Apply has something to do, or for Done after a run.
     const bar = first || phase === "results" || jobs.length ? `<div class="pkbar"><span class="small subtle" aria-live="polite">${meta}</span><span class="pkbtns">${buttons}</span></div>` : "";
     const list = `<div class="group" role="group" aria-label="Agents" aria-live="polite" aria-busy="${phase === "running"}">${rowsHtml}</div>
       <p class="small subtle sub">Coming later: ${soon.map(([, name]) => name).join(", ")}</p>
@@ -125,9 +126,9 @@ async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][
             lines.push({agent, kind: "bad", text: `${name(agent)} was not ${removing ? "removed" : "set up"}. ${e instanceof Error ? e.message : String(e)}`});
         }
     }
-    untick(); // the next time starts from the defaults
+    reset(removing ? {[acting]: false} : {}); // the next time starts from the defaults; the agent just removed is not set up again unless ticked
     if (removing) { // no Done: read the rows again while locked, so no stale Remove shows, then every row works again
-        await load(ctx); // the agent just removed stays unticked: Remove is in Preferences, where nothing starts ticked
+        await load(ctx);
         ctx.focus = `[data-key="pk-${acting}"] [data-act="pk-tick"]`;
     } else ctx.focus = '[data-act="pk-close"]';
     phase = removing ? "ready" : "results";
@@ -148,17 +149,17 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
             if (phase !== "ready" || !found(agent)?.Remove || found(agent)?.Other && agent !== "claude") return;
             acting = agent;
             return void run(ctx, [[agent, () => App.Remove(agent)]], true);
-        case "pk-revert": // back to the ticks the picker opened with: none
+        case "pk-revert": // back to the ticks the picker opened with
             if (phase !== "ready") return;
-            untick();
-            ctx.focus = '[data-act="pk-tick"]:enabled'; // the bar and its button go away
+            reset(opened);
+            ctx.focus = '[data-act="pk-tick"]:enabled'; // the bar and its button may go away
             return ctx.render();
         case "pk-close":
             if (phase === "running") return;
             ctx.remember(doneKey, "1");
             phase = "ready";
             lines = [];
-            untick(); // a first-launch tick is no change to apply in Preferences
+            reset(); // a first-launch tick does not carry into Preferences
             ctx.first = false;
             return ctx.render();
     }
