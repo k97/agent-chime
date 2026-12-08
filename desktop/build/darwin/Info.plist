@@ -14,7 +14,7 @@
         <key>CFBundleGetInfoString</key>
             <string>Agent Chime</string>
         <key>CFBundleShortVersionString</key>
-            <string>0.1.0-alpha.4</string>
+            <string>0.1.0-alpha.5</string>
         <key>CFBundleIconFile</key>
             <string>icons</string>
         <key>CFBundleIconName</key>

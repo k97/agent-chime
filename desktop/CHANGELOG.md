@@ -7,6 +7,10 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+## [0.1.0-alpha.5] - 2026-12-08
+
+Adds Antigravity, Uninstall and the Routing page.
+
 ### Added
 
 - **Antigravity** (`agy`) can be set up and removed under Preferences > Agents
