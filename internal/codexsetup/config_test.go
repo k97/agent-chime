@@ -218,3 +218,32 @@ func TestConfigReinstallAfterRemoveIgnoresTemplateDefaults(t *testing.T) {
 		})
 	}
 }
+
+// A template leftover must not wave through a customised file elsewhere.
+func TestConfigPreflightRefusesCustomBesideTemplate(t *testing.T) {
+	source := fakeBundle(t)
+	if err := os.Unsetenv(config.OverrideEnv); err != nil {
+		t.Fatal(err)
+	} // restored by fakeBundle's Setenv cleanup
+	destination := t.TempDir()
+	for _, root := range []string{source, destination} {
+		if err := os.MkdirAll(filepath.Join(root, "config"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, "config", "config.json"), configtemplate.Bytes(), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	custom := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "claude-notifications-go", "config.json")
+	if err := os.MkdirAll(filepath.Dir(custom), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(custom, []byte(`{"notifications":{"desktop":{"enabled":false}}}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	err := preflightConfig(source, destination, true)
+	var ce *config.Error
+	if !errors.As(err, &ce) || ce.Code != config.ConfigLegacyImportRequired || ce.Path != custom {
+		t.Fatalf("custom settings beside a template leftover not protected: %v", err)
+	}
+}
