@@ -7,6 +7,24 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+## [0.1.0-alpha.6] - 2026-12-08
+
+A new icon and a tidier Preferences page.
+
+### Changed
+
+- New app icon: a silver bell with an orange spark. Alerts use it too, and
+  follow dark mode.
+- Preferences is split into Agents, General and Help, like Routing. The engine
+  status is one line, the settings file path is under General, and Uninstall
+  sits in its own danger zone.
+- The Sounds page's All tab shows one banner for how other agents use these
+  settings, with each agent's icon, instead of one banner per agent.
+- With many agents, or in a narrow window, the Sounds agent tabs show only
+  their icons.
+- The setup result for Codex is shorter, and a warning shows on its own line.
+- A set-up agent's tick is the spark orange instead of green.
+
 ### Fixed
 
 - Uninstall no longer stops another app that uses the `agent-chime` name, no
@@ -160,7 +178,8 @@ Agent Chime is built on
 777genius and is licensed under GPL-3.0-or-later. Icons: Solar by 480 Design,
 CC BY 4.0.
 
-[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.5...HEAD
+[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.6...HEAD
+[0.1.0-alpha.6]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.5...chime-v0.1.0-alpha.6
 [0.1.0-alpha.5]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.4...chime-v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.3...chime-v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.2...chime-v0.1.0-alpha.3
