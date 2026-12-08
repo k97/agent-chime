@@ -40,7 +40,7 @@ echo "engine $*" >>"$LOG"
 case "$*" in
 *setup-codex*) [ -n "${ENGINE_OLD:-}" ] && { echo "unknown option: --remove"; exit 1; }
 	[ -z "${ENGINE_FAIL_CODEX:-}" ] || { echo "boom"; exit 1; }
-	# As the real remove does: the ledger's files go (plugin.json), the user's config/config.json stays.
+	# As the real removals do (the last one deletes the ledger's files): plugin.json goes, the user's config/config.json stays.
 	rm -f "$T/home/.codex/claude-notifications-go/.claude-plugin/plugin.json" ;;
 *setup-antigravity*) [ -n "${ENGINE_OLD:-}" ] && { echo "Error: unknown command: setup-antigravity"; exit 1; } ;;
 *setup-opencode*) [ -z "${ENGINE_FAIL_OPENCODE:-}" ] || { echo "boom"; exit 1; } ;;
