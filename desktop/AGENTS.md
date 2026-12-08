@@ -20,6 +20,8 @@ Project skills: `releasing-agent-chime` and `adding-an-agent-to-agent-chime` in
 
 Run the `stage-gate` skill at each boundary, even when the work looks finished — dispatch a fresh reviewer, do not gate your own work: plan written → `--plan`, code written before push → `--dev`, merged → `--release`.
 
+Gate commits: auto
+
 ## Verification
 
 Run from `desktop/`. Define `throwaway` (README, "Throwaway profile") in the same
