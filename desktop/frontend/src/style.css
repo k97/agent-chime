@@ -97,7 +97,9 @@ main { overflow-y: auto; scrollbar-gutter: stable; padding: 24px 28px; min-width
 fieldset.seg { border: 0; margin: 0; padding: 3px; display: inline-flex; gap: 2px; background: var(--subtle); border-radius: calc(var(--r-m) + 3px); }
 .seg legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .seg .i { width: 16px; height: 16px; }
-.head .seg { flex-wrap: wrap; } /* up to five agents */
+.head { container-type: inline-size; }
+/* six labelled agent tabs measure about 630px; below that show icons only (names stay in aria-label and title) */
+@container (max-width: 660px) { .seg.agents label span { display: none; } }
 .seg label { position: relative; padding: 4px 12px; min-height: 32px; display: flex; gap: 6px; align-items: center; border-radius: var(--r-m); font-size: 13px; cursor: pointer; }
 .seg input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
 .seg label:has(:checked) { background: var(--raised); box-shadow: 0 0 0 1px var(--line), 0 1px 2px #0000001a; font-weight: 600; }

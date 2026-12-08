@@ -269,8 +269,8 @@ function notifyLabel() {
 }
 
 export function render(ctx: Ctx): string {
-    const seg = ctx.installs ? `<fieldset class="seg"><legend>Agent</legend>${tabs(ctx).map(a =>
-        `<label><input type="radio" name="agent" value="${a}" ${a === agent ? "checked" : ""}>${icon(agentIcons[a])}${agents[a]}</label>`).join("")}</fieldset>` : "";
+    const seg = ctx.installs ? `<fieldset class="seg agents"><legend>Agent</legend>${tabs(ctx).map(a =>
+        `<label title="${agents[a]}"><input type="radio" name="agent" value="${a}" ${a === agent ? "checked" : ""} aria-label="${agents[a]}">${icon(agentIcons[a])}<span>${agents[a]}</span></label>`).join("")}</fieldset>` : "";
     const head = `<div class="head"><h1>Sounds</h1>${seg}</div>`;
     if (!ctx.installs) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;
     const seen = observer(ctx);
