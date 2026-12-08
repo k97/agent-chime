@@ -5,10 +5,10 @@ import {ObserverState, State} from "../bindings/github.com/777genius/agent-notif
 import type {DeliveryChange} from "../bindings/github.com/777genius/agent-notifications/desktop/settings/models";
 import * as cues from "./cues";
 import {box, message, mustReload, reloadNotice} from "./cues";
-import {chatHint, deliveryHTML, emptyDraft, hookNeeds, limits, menu, presets, ruleOf, type DeliveryView} from "./deliveryrows";
+import {chatHint, deliveryHTML, emptyDraft, hookNeeds, limits, presets, ruleOf, type DeliveryView} from "./deliveryrows";
 import {esc} from "./esc";
 import {icon, type IconName} from "./icons";
-import {agents, events, flush} from "./sounds";
+import {agents, agentSeg, events, flush} from "./sounds";
 import type {Ctx} from "./main";
 
 const mac = navigator.userAgent.includes("Mac");
@@ -27,6 +27,7 @@ const typed = new Map<string, {text: string; sent?: boolean}>();
 const queued = new Map<string, number>(); // typed fields with a save waiting or running, so "as the file has it" may be stale
 let adding = false; // a rule.add is queued: a second Add would save the rule twice
 let eventsOpen = false; // the webhook events fold, kept across redraws, tabs and views
+let noteOpen = false; // the fold of what each agent sends, kept the same way
 let section = "timing"; // the section asked for, kept across agents; deliveryHTML shows the first drawn one when it is not drawn
 const sectionIcons: Record<string, IconName> = {timing: "clock-circle-linear", filters: "filter-linear", channels: "plain-linear"};
 const glyphs: Record<string, IconName> = {...Object.fromEntries(events.map(([status, , glyph]) => [status, glyph])), agent_stopping: "check-circle-linear"};
@@ -104,7 +105,8 @@ function done(key: string, entry: {text: string}, saved: boolean) {
 const carried = (service: {text: string} | undefined, saved: boolean) => { if (saved && typed.get("webhook.preset") === service) typed.delete("webhook.preset"); };
 
 export function render(ctx: Ctx): string {
-    const seg = ctx.installs ? `<label class="scope">Settings for ${menu('name="delivery-agent" data-act="scope"', tabs(ctx).map(a => [a, a ? agents[a] : "All agents"]), agent ?? "")}</label>` : "";
+    // data-act on the fieldset, not the radios: main.ts restores focus by act before value, so the first radio would win.
+    const seg = ctx.installs ? agentSeg(tabs(ctx), agent ?? "", "delivery-agent", "Settings for", ' data-act="scope"') : "";
     const head = `<div class="head"><h1>Routing</h1>${seg}</div>`;
     if (!ctx.installs || agent === null) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;
     const top = head + `<div aria-live="polite">${notice ? box(notice.html, notice.bad) : ""}</div>`;
@@ -112,7 +114,7 @@ export function render(ctx: Ctx): string {
     if (seen && seen.State !== ObserverState.ObserverManaged) return top + box(esc(seen.Reason));
     if (loadError) return top + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
     return top + deliveryHTML(views.get(agent) ?? null, {agent, name: agents[agent], observers: ctx.observers ?? [], mac, draft, refused, eventsOpen,
-        section, sectionIcon: s => icon(sectionIcons[s]), scopes: tabs(ctx),
+        section, sectionIcon: s => icon(sectionIcons[s]), scopes: tabs(ctx), noteOpen,
         addressTyped: typed.has("webhook.url"), glyph: status => icon(glyphs[status]), openIcon: icon("square-top-down-linear"),
         typed: Object.fromEntries(Array.from(typed).filter(([k]) => k !== "webhook.url").map(([k, e]) => [k, e.text]))}); // never the address
 }
@@ -123,6 +125,8 @@ export function rendered(root: ParentNode) {
     if (address) address.value = typed.get("webhook.url")?.text ?? ""; // a property, not an attribute
     const fold = root.querySelector<HTMLDetailsElement>("details.events");
     if (fold) fold.ontoggle = () => { eventsOpen = fold.open; };
+    const note = root.querySelector<HTMLDetailsElement>("details.more");
+    if (note) note.ontoggle = () => { noteOpen = note.open; };
 }
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
@@ -154,10 +158,10 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
         }
         case "open-file": // sends nothing: the app finds the file itself
             return void App.OpenSettingsFile().catch(e => { notice = {html: message(e), bad: true}; ctx.render(); });
-        case "show-claude": // the link goes away: focus returns to the menu
+        case "show-claude": // the link goes away: focus returns to the agent tabs
         case "show-all":
             choose(ctx, b.dataset.act === "show-all" ? "" : "claude");
-            ctx.focus = '[data-act="scope"]';
+            ctx.focus = '[data-act="scope"] input:checked';
             return ctx.render();
         case "reload":
             open(ctx);

@@ -132,12 +132,12 @@ assert.deepEqual(calls.map(c => c[0]), ["Save", "LoadDelivery"]);
 // Tabs: All, Claude Code and Codex when installed, Qoder and Pi when registered.
 let html = delivery.render(ctx);
 assert.match(html, /<h1>Routing<\/h1>/);
-// The agent menu: one select, All agents first; the old radios are gone.
-assert.ok(html.includes('<label class="scope">Settings for <span class="select"><select name="delivery-agent" data-act="scope">'));
-const agentMenu = html.match(/<select name="delivery-agent"[\s\S]*?<\/select>/)![0];
-assert.deepEqual([...agentMenu.matchAll(/<option value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "qoder", "pi"]);
-assert.match(agentMenu, /^<select name="delivery-agent" data-act="scope"><option value="" selected>All agents<\/option>/);
-assert.doesNotMatch(html, /type="radio" name="delivery-agent"/);
+// The agent tabs: the segmented control Sounds draws (icons and names), All first; the old menu is gone.
+const agentTabs = /<fieldset class="seg agents" data-act="scope"><legend>Settings for<\/legend>[\s\S]*?<\/fieldset>/.exec(html)![0];
+assert.deepEqual([...agentTabs.matchAll(/<input type="radio" name="delivery-agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "qoder", "pi"]);
+assert.match(agentTabs, /<label title="All"><input type="radio" name="delivery-agent" value="" checked aria-label="All"><svg[^]*?<\/svg><span>All<\/span><\/label>/);
+assert.doesNotMatch(html, /<select name="delivery-agent"/);
+const picked = (h: string) => /name="delivery-agent" value="([a-z]*)" checked/.exec(h)?.[1]; // the agent tab drawn as chosen
 assert.match(html, /Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once\./);
 assert.match(html, /An older engine may ignore some of these\./);
 
@@ -203,6 +203,9 @@ for (const os of ["darwin", "windows"]) {
         assert.equal(html.includes("Claude Code, Codex and Qoder only."), !agent); // the All-only line under the Mute rules heading
         assert.equal(html.includes("<h2>Mute rules</h2>"), !agent || ["claude", "codex", "qoder"].includes(agent), `${os} ${agent}`); // agent scopes: a pointer to All, not Pi
         assert.match(html, /An older engine may ignore some of these\.<\/p>$/);
+        // An agent tab draws only what that agent obeys (the view's keys), so the note on agents that ignore them is All's alone.
+        assert.equal(html.includes("ignore these and always notify at once."), !agent, `${os} ${agent}`);
+        assert.deepEqual(sectionsFor(deliveryView(agent, os), agent), agent === "pi" ? ["filters", "channels"] : ["timing", "filters", "channels"], `${os} ${agent}`);
     }
 }
 html = whole(deliveryView("qoder"), page("qoder"));
@@ -423,7 +426,8 @@ const token = "T0-secret-token", addr = `https://hooks.example.invalid/services/
 const tag = (h: string, id: string) => h.match(new RegExp(`<(?:input|select)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
 const dis = (t: string) => /\sdisabled[\s>]/.test(t);
 const addressBox = {value: ""}, foldBox: any = {open: false, ontoggle: null};
-const root: any = {querySelector: (sel: string) => sel.includes("webhook.url") ? addressBox : sel.includes("details") ? foldBox : null};
+const noteBox: any = {open: false, ontoggle: null};
+const root: any = {querySelector: (sel: string) => sel.includes("webhook.url") ? addressBox : sel === "details.events" ? foldBox : sel === "details.more" ? noteBox : null};
 const shownAddress = () => (addressBox.value = "", delivery.rendered(root), addressBox.value); // what the person sees in the field after a render
 const switchBox = {disabled: true}, whyBox = {textContent: "x"}, presetWhyBox = {textContent: "x"};
 const hooks = {querySelector: (sel: string) => sel.includes("webhook.enabled") ? switchBox : sel.includes("h-preset-why") ? presetWhyBox : sel.includes("h-why") ? whyBox : null};
@@ -439,7 +443,8 @@ const hooksHTML = () => {
     assert.match(h, /data-key="webhook\.preset"/); // the webhook group is drawn, so what is missing from it is really missing
     return h;
 };
-const copy = "Claude Code, Codex and Qoder send everything above. Pi, Gemini CLI and Antigravity send without your custom headers or payload fields. Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers. Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up. OpenCode keeps its own settings.";
+// Below the group: one short line, closed, and what each agent sends inside the fold, one item each.
+const copy = `<details class="more small subtle"><summary data-act="hook-note">Not every agent sends all of this.</summary><ul><li>Claude Code, Codex and Qoder send everything above.</li><li>Pi, Gemini CLI and Antigravity send without your custom headers or payload fields.</li><li>Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers.</li><li>Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up.</li><li>OpenCode keeps its own settings.</li></ul></details>`;
 
 // Agent tabs draw no webhook rows, whatever their view holds; they draw a Webhooks heading and one line (below).
 for (const agent of ["claude", "codex", "qoder", "pi"]) assert.doesNotMatch(whole({...deliveryView(agent), Webhook: webhookView()}, page(agent)), /webhook\./, agent);
@@ -452,9 +457,9 @@ for (const [value, label] of [["slack", "Slack"], ["discord", "Discord"], ["tele
 assert.doesNotMatch(html, /id="h-chat"|id="h-format"/, "chat ID only for Telegram, format only for Custom");
 assert.ok(html.includes(copy));
 assert.ok(html.indexOf("</details>") < html.indexOf(copy) && html.indexOf(copy) < html.indexOf("An older engine may ignore"));
-const foldHTML = /<details class="events">\s*<summary[^>]*>Choose events<\/summary>(.*)<\/details>/s.exec(html)![1];
+const foldHTML = /<details class="events">\s*<summary[^>]*>Choose events<\/summary>(.*?)<\/details>/s.exec(html)![1];
 assert.deepEqual([...foldHTML.matchAll(/data-key="([^"]*)"/g)].map(m => m[1]), hookKeys(hookEvents).filter(k => k.startsWith("webhook.event."))); // this page has Qoder and a shared Cursor CLI
-assert.ok(html.indexOf('data-key="webhook.enabled"') < html.indexOf("<details"), "Enabled sits above the events");
+assert.ok(html.indexOf('data-key="webhook.enabled"') < html.indexOf('<details class="events"'), "Enabled sits above the events");
 assert.match(html, /data-key="webhook\.enabled" data-hold-focus/);
 // The address: a password field, always empty, no value attribute, and the system leaves what is typed alone.
 let address = tag(html, "h-url");
@@ -804,6 +809,21 @@ assert.match(hooksHTML(), /<details class="events" open>/);
 foldBox.open = false;
 foldBox.ontoggle();
 assert.doesNotMatch(hooksHTML(), /<details class="events" open>/);
+// The note on what each agent sends folds the same way, on its own: opening it leaves the events fold shut.
+delivery.rendered(root);
+noteBox.open = true;
+noteBox.ontoggle();
+html = hooksHTML();
+assert.match(html, /<details class="more small subtle" open>/);
+assert.doesNotMatch(html, /<details class="events" open>/);
+tab("claude");
+await settle();
+tab("");
+await settle();
+assert.match(hooksHTML(), /<details class="more small subtle" open>/);
+noteBox.open = false;
+noteBox.ontoggle();
+assert.doesNotMatch(hooksHTML(), /<details class="more small subtle" open>/);
 
 // A conflict drops what was typed: neither shown afterwards nor saved over the new file.
 // Telegram is stored, so the Chat ID row is drawn before and after the reload and the typed ID could show.
@@ -835,7 +855,7 @@ tab("claude");
 await settle();
 showSection("filters");
 html = delivery.render(ctx);
-assert.match(html, /value="claude" selected/);
+assert.equal(picked(html), "claude");
 assert.match(html, /Use default/); // teamMode's, on Filters: the check after the click can fail
 assert.equal(store.get("delivery-agent"), "claude");
 calls.length = 0;
@@ -875,7 +895,7 @@ number("questionCooldownAfterTask", "4", "focusout");
 await settle();
 assert.deepEqual(calls.map(c => c[0]), ["SaveDelivery", "LoadDelivery"]);
 assert.match(delivery.render(ctx), /<strong>Settings changed outside the app\.<\/strong> They have been reloaded\. Text typed in a field and not saved yet was dropped; type it again if you still want it\.<\/span><\/p>/);
-assert.doesNotMatch(delivery.render(ctx), /title/);
+assert.doesNotMatch(delivery.render(ctx), /title(?!=")/); // the word, not the tabs' title attributes
 
 // After a Delivery save, opening Sounds reads again before its next save, which carries the new revision.
 calls.length = 0;
@@ -1038,8 +1058,8 @@ delivery.click(ctx, button("show-claude"));
 await settle();
 assert.deepEqual(sent("LoadDelivery"), [["LoadDelivery", "claude"]]);
 assert.deepEqual(remembered.filter(r => r[0] === "delivery-agent"), [["delivery-agent", "claude"]]);
-assert.equal(ctx.focus, '[data-act="scope"]');
-assert.match(delivery.render(ctx), /<option value="claude" selected>/);
+assert.equal(ctx.focus, '[data-act="scope"] input:checked');
+assert.equal(picked(delivery.render(ctx)), "claude");
 showSection("filters");
 assert.ok(delivery.render(ctx).includes('data-act="show-all"'));
 calls.length = 0;
@@ -1049,8 +1069,8 @@ delivery.click(ctx, button("show-all"));
 await settle();
 assert.deepEqual(sent("LoadDelivery"), [["LoadDelivery", ""]]);
 assert.deepEqual(remembered.filter(r => r[0] === "delivery-agent"), [["delivery-agent", ""]]);
-assert.equal(ctx.focus, '[data-act="scope"]');
-assert.match(delivery.render(ctx), /<option value="" selected>/);
+assert.equal(ctx.focus, '[data-act="scope"] input:checked');
+assert.equal(picked(delivery.render(ctx)), "");
 // The section asked for is kept across agents: Pi has no Timing, so Filters shows there, and All shows Timing again.
 showSection("timing");
 tab("pi");
