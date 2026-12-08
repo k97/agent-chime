@@ -252,7 +252,7 @@ main:has(> .pkbar) > * { flex-shrink: 0; } /* a clipped .group would otherwise s
 main > :has(+ .pkbar) { margin-bottom: 16px; } /* clear of the bar at the end of the scroll */
 .pkbar > span:first-child { flex: 1; min-width: 0; }
 .pkbtns { display: flex; gap: 8px; flex: none; }
-@media (prefers-reduced-transparency: reduce) { .pkbar { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .pkbar { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .after { margin-top: 8px; }
 @media (max-width: 720px) {
   body { grid-template-columns: var(--rail) 1fr; }

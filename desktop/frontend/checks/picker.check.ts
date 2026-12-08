@@ -283,7 +283,6 @@ assert.ok(!html.includes("Looked in"), "only rows that read Not found on this Ma
 
 // 10. Claude Code: tickable when found; it runs last; the row running says so, queued rows wait.
 await reset({...idle, claude: act()});
-tick("opencode", true); // unticked by the Remove in 8
 html = render(ctx, {first: true});
 assert.match(rowOf(html, "claude"), /type="checkbox" data-act="pk-tick" data-agent="claude" checked >/);
 let releaseClaude!: () => void;

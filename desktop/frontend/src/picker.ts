@@ -6,7 +6,7 @@ import {icon, type IconName} from "./icons";
 import {esc} from "./esc";
 import type {Ctx} from "./main";
 
-// The agents the app sets up, in the order of the list and of a run; then the ones it cannot yet (greyed out).
+// The agents the app sets up, in the order of the list and of a run; then the ones it cannot yet, named on one "Coming later" line.
 // Claude Code last: it is the slowest and needs the network.
 const supported: [id: string, name: string, logo: IconName][] = [["codex", "Codex", "codex-logo"], ["opencode", "OpenCode", "opencode-logo"], ["gemini", "Gemini CLI", "gemini-cli-logo"], ["antigravity", "Antigravity", "antigravity-logo"], ["claude", "Claude Code", "claude-code-logo"]];
 const soon: [id: string, name: string, logo: IconName][] = [["qoder", "Qoder", "qoder-logo"], ["cursor", "Cursor CLI", "cursor-logo"], ["pi", "Pi", "pi-logo"]];
