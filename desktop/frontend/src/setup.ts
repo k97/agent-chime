@@ -51,8 +51,7 @@ export function render(ctx: Ctx): string {
         `<label><input type="radio" name="prefs-section" value="${id}"${id === section ? " checked" : ""}>${icon(name)}${label}</label>`).join("")}</fieldset>`;
     const body: Record<string, () => string> = {
         agents: () => `<div class="banner ${ok ? "" : "warn"}" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong></div>
-      ${picker.render(ctx, {first: false})}
-      <p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>`,
+      ${picker.render(ctx, {first: false, note: `<p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>`})}`,
         general: () => `<h2>System</h2>
       <div class="group">${setting("System notification settings", mac ? "Focus settings apply automatically." : "", "os", `${icon("square-top-down-linear")}Open`)}
         ${setting("Settings file", `Templates, webhook headers, terminal and other settings without a control here.${ctx.path ? `<br><span class="path" translate="no">${esc(ctx.path)}</span>` : ""}`, "file", `${icon("square-top-down-linear")}Open`)}</div>

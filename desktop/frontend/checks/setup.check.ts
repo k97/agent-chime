@@ -55,6 +55,17 @@ const gate = new Promise<void>(r => { release = r; });
 const picker = await import("../src/picker.ts");
 await picker.load(ctx as any);
 assert.match(render(ctx as any), /data-act="check" >/);
+// On Agents the picker's bar shows while Apply has something to do, below the Ollama note.
+const section = (value: string) => change(ctx as any, {name: "prefs-section", value, dataset: {}} as any, "change");
+const tick = (agent: string, checked: boolean) => change(ctx as any, {dataset: {act: "pk-tick", agent}, checked} as any, "change");
+section("agents");
+assert.ok(render(ctx as any).includes("Set up Codex, OpenCode, Gemini CLI, Antigravity, Claude Code"), "every agent found and not set up is pending");
+for (const agent of ["codex", "opencode", "gemini", "antigravity", "claude"]) tick(agent, false);
+assert.ok(!render(ctx as any).includes("pkbar"), "nothing ticked: no bar");
+tick("codex", true);
+const ticked = render(ctx as any);
+assert.ok(/<p class="small subtle footnote">[\s\S]*<\/p><div class="pkbar">[\s\S]*Set up Codex[\s\S]*>Apply<\/button><\/span><\/div>$/.test(ticked), "the note above the bar, the bar last");
+section("general");
 click(ctx as any, {dataset: {act: "pk-set"}} as any);
 assert.match(render(ctx as any), /data-act="check" disabled>/);
 change(ctx as any, {name: "prefs-section", value: "help", dataset: {}} as any, "change");
