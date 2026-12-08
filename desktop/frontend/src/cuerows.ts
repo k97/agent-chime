@@ -50,17 +50,23 @@ export function cueHTML(view: CueView | null, seen: Seen): string {
 
 /** What the All tab says about agents whose switches it does not hold: one line per behaviour, with the agents it covers. */
 export function allNotes(observers: Seen[]): {agents: string[]; text: string}[] {
-    const lines = new Map<string, string[]>();
+    const lines = new Map<string, {agents: string[]; many: string}>();
     for (const o of observers) {
-        const text = {
-            opencode: "Keeps its own settings file, so changes here don't reach it.",
-            pi: o.SharedFile ? "Follow these settings unless their own tab overrides them." : "Use another settings file, so changes here don't reach them.",
+        const note = {
+            opencode: [OPENCODE, OPENCODE],
+            pi: o.SharedFile ? ["Follows these settings unless its own tab overrides them.", "Follow these settings unless their own tab overrides them."] : OTHER,
             gemini: FOLLOW, antigravity: FOLLOW,
-            qoder: "Play only the five built-in sounds, so a sound pack chosen here stays silent there.",
-            cursor: o.SharedFile ? FOLLOW : "Use another settings file, so changes here don't reach them.",
+            qoder: ["Plays only the five built-in sounds, so a sound pack chosen here stays silent there.", "Play only the five built-in sounds, so a sound pack chosen here stays silent there."],
+            cursor: o.SharedFile ? FOLLOW : OTHER,
         }[o.Agent];
-        if (text) lines.set(text, (lines.get(text) ?? []).concat(o.Agent));
+        if (!note) continue;
+        const line = lines.get(note[0]) ?? {agents: [], many: note[1]};
+        line.agents.push(o.Agent);
+        lines.set(note[0], line);
     }
-    return Array.from(lines).map(([text, agents]) => ({agents, text}));
+    return Array.from(lines, ([one, l]) => ({agents: l.agents, text: l.agents.length > 1 ? l.many : one}));
 }
-const FOLLOW = "Follow these switches unless their own tab overrides them. They ignore sound files, volume and titles.";
+// [one agent, several agents]
+const OPENCODE = "Keeps its own settings file, so changes here don't reach it.";
+const FOLLOW = ["Follows these switches unless its own tab overrides them. It ignores sound files, volume and titles.", "Follow these switches unless their own tab overrides them. They ignore sound files, volume and titles."];
+const OTHER = ["Uses another settings file, so changes here don't reach it.", "Use another settings file, so changes here don't reach them."];

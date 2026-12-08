@@ -130,7 +130,7 @@ assert.doesNotMatch(sounds.render(ctx), /data-act="cue-/);
 await settle();
 html = sounds.render(ctx);
 assert.match(html, /Keeps its own settings file, so changes here don't reach it\./);
-assert.match(html, /Use another settings file, so changes here don't reach them\./);
+assert.match(html, /Uses another settings file, so changes here don't reach it\./);
 
 // From an agent's own sounds tab, through an observer tab, to All: the old agent's rows are not shown under All.
 const pick = (value: string) => sounds.change(ctx, {dataset: {}, name: "agent", value, closest: () => null} as any, "change");
@@ -244,10 +244,10 @@ assert.match(sounds.render(ctx), /^<div class="head"><h1>Sounds<\/h1><fieldset(?
 pick("");
 await settle();
 html = sounds.render(ctx);
-assert.match(html, /Use another settings file, so changes here don't reach them\./, "All tab notes Pi's other file");
-assert.match(html, /Play only the five built-in sounds, so a sound pack chosen here stays silent there\./, "All tab notes Qoder plays no packs");
+assert.match(html, /Uses another settings file, so changes here don't reach it\./, "All tab notes Pi's other file");
+assert.match(html, /Plays only the five built-in sounds, so a sound pack chosen here stays silent there\./, "All tab notes Qoder plays no packs");
 ctx.observers = [{...seen("pi"), SharedFile: true}];
-assert.match(sounds.render(ctx), /Follow these settings unless their own tab overrides them\./);
+assert.match(sounds.render(ctx), /Follows these settings unless its own tab overrides them\./);
 
 assert.doesNotMatch(setup.render(ctx), /default sound|class="agent"/, "Preferences lists no engines");
 // Gemini CLI: a switches tab like Cursor's, read and saved as LoadCues("gemini"); never Load or SoundList.
@@ -273,7 +273,7 @@ assert.deepEqual(sent("SaveCues"), [["SaveCues", "gemini", "g1", [{Status: "ques
 assert.ok(!sent("Load").length && !sent("SoundList").length);
 pick("");
 await settle();
-assert.match(sounds.render(ctx), /Follow these switches unless their own tab overrides them\. They ignore sound files, volume and titles\./);
+assert.match(sounds.render(ctx), /Follows these switches unless its own tab overrides them\. It ignores sound files, volume and titles\./);
 ctx.observers = [seen("gemini", "no-consent")];
 pick("gemini");
 assert.match(sounds.render(ctx), /data-url="https:\/\/github\.com\/k97\/agent-chime\/blob\/HEAD\/docs\/gemini-notifications\.md">Gemini CLI setup guide</, "an unmanaged tab links its guide");
@@ -301,7 +301,7 @@ assert.deepEqual(sent("SaveCues"), [["SaveCues", "antigravity", "a1", [{Status: 
 assert.ok(!sent("Load").length && !sent("SoundList").length);
 pick("");
 await settle();
-assert.match(sounds.render(ctx), /Follow these switches unless their own tab overrides them\. They ignore sound files, volume and titles\./);
+assert.match(sounds.render(ctx), /Follows these switches unless its own tab overrides them\. It ignores sound files, volume and titles\./);
 ctx.observers = [seen("antigravity", "no-consent")];
 pick("antigravity");
 assert.match(sounds.render(ctx), /data-url="https:\/\/github\.com\/k97\/agent-chime\/blob\/HEAD\/desktop\/README\.md#antigravity">Antigravity setup guide</, "an unmanaged tab links its guide");
