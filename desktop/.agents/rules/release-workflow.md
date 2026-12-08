@@ -7,3 +7,4 @@ The steps are in the `releasing-agent-chime` skill. Gotchas when editing `.githu
 - **The app release is never a pre-release:** the updater reads only the latest full release. Engine releases are `--prerelease --latest=false`, or they take Latest from the app.
 - **Zip signed bundles with `zip -qryX`.** `ditto -k` breaks the helper's signature.
 - **Deleting a workflow:** grep scripts and docs for its path first.
+- **One icon source for the app and its alerts:** `swift-notifier/scripts/build-app.sh` compiles `desktop/build/appicon.icon` into the helper's `Assets.car` (needs actool 27+), and the release job fails if it has no `appicon`. Change the icon only in `appicon.icon`.
