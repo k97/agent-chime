@@ -32,17 +32,17 @@ func Antigravity(ctx context.Context, run engine.Runner, e Env) (Report, error) 
 }
 
 // RemoveOpenCode removes what the record set up for OpenCode.
-func RemoveOpenCode(ctx context.Context, run engine.Runner, e Env) error {
+func RemoveOpenCode(ctx context.Context, run engine.Runner, e Env) ([]string, error) {
 	return remove(ctx, run, e, "setup-opencode")
 }
 
 // RemoveGemini removes what the record set up for Gemini CLI.
-func RemoveGemini(ctx context.Context, run engine.Runner, e Env) error {
+func RemoveGemini(ctx context.Context, run engine.Runner, e Env) ([]string, error) {
 	return remove(ctx, run, e, "setup-gemini")
 }
 
 // RemoveAntigravity removes what the record set up for Antigravity CLI.
-func RemoveAntigravity(ctx context.Context, run engine.Runner, e Env) error {
+func RemoveAntigravity(ctx context.Context, run engine.Runner, e Env) ([]string, error) {
 	return remove(ctx, run, e, "setup-antigravity")
 }
 
@@ -72,12 +72,7 @@ func install(ctx context.Context, run engine.Runner, e Env, command string, fold
 	if err != nil {
 		return Report{}, err
 	}
-	var r Report
-	for _, line := range strings.Split(out, "\n") {
-		if note, ok := strings.CutPrefix(strings.TrimSpace(line), command+": "); ok {
-			r.Warnings = append(r.Warnings, note)
-		}
-	}
+	r := Report{Warnings: notes(out, command)}
 	r.SettingsProblem = initSettings(ctx, run, e.Engine)
 	return r, nil
 }
@@ -115,13 +110,27 @@ func settingsProblem(code config.Code) string {
 	return text + " (" + string(code) + ")"
 }
 
-func remove(ctx context.Context, run engine.Runner, e Env, command string) error {
+// notes are the engine's notices in out: each line it prefixed with command.
+func notes(out, command string) (found []string) {
+	for _, line := range strings.Split(out, "\n") {
+		if note, ok := strings.CutPrefix(strings.TrimSpace(line), command+": "); ok {
+			found = append(found, note)
+		}
+	}
+	return found
+}
+
+// remove returns the engine's notices, such as an entry it left in place.
+func remove(ctx context.Context, run engine.Runner, e Env, command string) ([]string, error) {
 	root, err := controlRoot(e)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	_, err = runEngine(ctx, run, e.Engine, command, "remove", "--control-root", root)
-	return err
+	out, err := runEngine(ctx, run, e.Engine, command, "remove", "--control-root", root)
+	if err != nil {
+		return nil, err
+	}
+	return notes(out, command), nil
 }
 
 // controlRoot names the real default explicitly: the engine is run with flags.

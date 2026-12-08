@@ -36,11 +36,8 @@ type Request struct {
 	ControlRoot, RuntimeRoot, BinarySource, NativeSource string
 	// ConfigRoot defaults to <HomeDir>/.gemini/config.
 	HomeDir, ConfigRoot string
-	ChannelPreimage     string
 	Desktop, Webhook    bool
 	GOOS, GOARCH        string
-	// Fault forwards the existing kernel test seam; the CLI never supplies it.
-	Fault func(string) error
 	// Notice receives what a successful change left undone; nil drops it.
 	Notice func(string)
 }
@@ -112,7 +109,7 @@ func Apply(ctx context.Context, r Request) error {
 	// Route off first with a plain policy write. It fails closed on drift, as
 	// Qoder's does; a hook left behind still prints {} and exits 0.
 	if r.Action == Remove {
-		if err := setChannels(ctx, root, c.RuntimeRoot, false, false, r.ChannelPreimage); err != nil {
+		if err := setChannels(ctx, root, c.RuntimeRoot, false, false); err != nil {
 			return err
 		}
 		l, recovery, err = installruntime.ReadOwnership(root)
@@ -170,23 +167,6 @@ func Apply(ctx context.Context, r Request) error {
 	policyDesktop, policyWebhook, policyBefore, err := readChannels(root)
 	if err != nil {
 		return err
-	}
-	if r.ChannelPreimage != "" {
-		data, before, err := readBounded(filepath.Join(root, "agent-notifications.json"), 64<<10)
-		if err != nil {
-			return err
-		}
-		var fields map[string]json.RawMessage
-		if before.Exists && json.Unmarshal(data, &fields) != nil {
-			return errors.New("invalid Antigravity channel policy")
-		}
-		if err := installruntime.CheckObserverChannelPreimage(fields["route"], routeKey, r.ChannelPreimage); err != nil {
-			return err
-		}
-		policyBefore = before
-		if policyDesktop, policyWebhook, err = channels(fields); err != nil {
-			return err
-		}
 	}
 	if !registered && (policyDesktop || policyWebhook) {
 		return errors.New("stale Antigravity consent must be revoked before installation")
@@ -257,7 +237,6 @@ func Apply(ctx context.Context, r Request) error {
 		ControlRoot: root, Owner: "existing-installer", RuntimeRoot: r.RuntimeRoot,
 		ConsumerID: consumerID, Consumer: installruntime.Consumer{Registration: receiptPath, Commands: command(binary, root, binding)},
 		ExpectedGeneration: &gen, ExpectedPolicy: &policyBefore, Files: files, Native: native, ConfigPaths: []string{hooks},
-		Fault: r.Fault,
 		Prepare: func() ([]installruntime.File, error) {
 			hooksBytes, beforeHooks, err := readHooks(hooks)
 			if err != nil {
@@ -293,7 +272,7 @@ func Apply(ctx context.Context, r Request) error {
 	if errors.Is(err, noChange) {
 		return nil
 	}
-	return setChannels(ctx, root, r.RuntimeRoot, r.Desktop, r.Webhook, r.ChannelPreimage)
+	return setChannels(ctx, root, r.RuntimeRoot, r.Desktop, r.Webhook)
 }
 
 func readHooks(path string) ([]byte, installruntime.Identity, error) {
@@ -360,12 +339,9 @@ func readChannels(root string) (bool, bool, installruntime.Identity, error) {
 	return desktop, webhook, before, err
 }
 
-func setChannels(ctx context.Context, root, runtimeRoot string, desktop, webhook bool, expected string) error {
+func setChannels(ctx context.Context, root, runtimeRoot string, desktop, webhook bool) error {
 	s, err := installruntime.ReadPolicySnapshot(ctx, root)
 	if err != nil {
-		return err
-	}
-	if err := installruntime.CheckObserverChannelPreimage(s.Fields["route"], routeKey, expected); err != nil {
 		return err
 	}
 	if s.Installation.Recovery {

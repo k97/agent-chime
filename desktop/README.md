@@ -143,6 +143,11 @@ own pieces: the app, its folders, and its Claude Code plugin and marketplace. It
 leaves the shared folder, the notification helper and every other agent's hooks,
 and says what it left.
 
+Without the original, Uninstall also moves Agent Chime's Codex install copy
+(`~/.codex/claude-notifications-go`) to the Trash. A copy that is the original's
+stays, and Uninstall lists it as left, with a note to remove it yourself if it
+is Agent Chime's.
+
 With an older engine that cannot remove Codex's hooks, Uninstall skips Codex and
 tells you to open `/hooks` in Codex and remove the Agent Chime entries.
 

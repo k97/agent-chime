@@ -73,7 +73,7 @@ note() { printf '%s\n' "$*"; }
 regex_escape() { printf '%s' "$1" | sed 's/[][\.*^$+?(){}|]/\\&/g'; }
 
 pids() { # processes of the app and, unless the original shares them, of the helpers under native/
-	case "$APP" in *.app) pgrep -U "$(id -u)" -f "$(regex_escape "$APP")/Contents/MacOS/agent-chime( |\$)" || true ;; esac
+	[ "$APP_OK" = 0 ] || case "$APP" in *.app) pgrep -U "$(id -u)" -f "$(regex_escape "$APP")/Contents/MacOS/agent-chime( |\$)" || true ;; esac
 	[ "$ORIGINAL" = 1 ] || pgrep -U "$(id -u)" -f "$(regex_escape "$ROOT")/native/.*\.app/Contents/MacOS/" || true
 }
 
@@ -163,6 +163,7 @@ plan() {
 	else
 		note "  - remove its hooks from Claude Code, Codex, Gemini CLI, Antigravity and OpenCode"
 		note "  - move the app, its folders and the control root to the Trash"
+		if codex_copy_ours; then note "  - move its Codex plugin copy, $CODEX_DIR/claude-notifications-go, to the Trash"; fi
 	fi
 }
 
@@ -212,6 +213,17 @@ remove_simple() { # remove_simple <label> <engine args...>
 	if out=$(engine "$@" 2>&1); then REMOVED+=("$label"); else SKIPPED+=("$label: failed, left in place ($(printf '%s' "$out" | head -n 1))"); return 1; fi
 }
 
+# remove_agent <consumer> <label> <engine args...>: an old engine without the command, and a record
+# that never had the consumer, means the app never set this agent up: nothing to report.
+remove_agent() {
+	local consumer="$1" label="$2" out
+	shift 2
+	if out=$(engine "$@" 2>&1); then REMOVED+=("$label"); return 0; fi
+	if printf '%s' "$out" | grep -q 'unknown command: setup-' && ! ledger "Consumers.$consumer" >/dev/null; then return 0; fi
+	SKIPPED+=("$label: failed, left in place ($(printf '%s' "$out" | head -n 1))")
+	return 1
+}
+
 remove_codex() {
 	local out
 	if out=$(engine setup-codex --remove 2>&1); then
@@ -219,7 +231,7 @@ remove_codex() {
 	elif printf '%s' "$out" | grep -q 'unknown option: --remove'; then
 		SKIPPED+=("Codex: open /hooks in Codex and remove the Agent Chime entries.")
 	else
-		SKIPPED+=("Codex: failed, left in place ($(printf '%s' "$out" | head -n 1))")
+		SKIPPED+=("Codex: failed, left in place ($(printf '%s' "$out" | head -n 1)); open /hooks in Codex and remove the Agent Chime entries.")
 	fi
 }
 
@@ -259,9 +271,9 @@ remove_claude() {
 # Step 3
 remove_agents() {
 	if [ "$ORIGINAL" = 0 ] && [ -n "$ENGINE" ]; then
-		remove_simple "OpenCode hooks" setup-opencode remove || true
-		remove_simple "Gemini CLI hooks" setup-gemini remove || true
-		remove_simple "Antigravity hooks" setup-antigravity remove || true
+		remove_agent opencode-notifications "OpenCode hooks" setup-opencode remove || true
+		remove_agent gemini-notifications "Gemini CLI hooks" setup-gemini remove || true
+		remove_agent antigravity-notifications "Antigravity hooks" setup-antigravity remove || true
 		remove_codex
 	elif [ "$ORIGINAL" = 1 ]; then
 		LEFT+=("Codex, Gemini CLI, Antigravity and OpenCode hooks (shared with the original)")
@@ -297,6 +309,8 @@ trash_all() { # trash_all <label>
 	done
 }
 
+codex_copy_ours() { grep -qF '"homepage": "https://github.com/k97/agent-chime"' "$CODEX_DIR/claude-notifications-go/.claude-plugin/plugin.json" 2>/dev/null; }
+
 # Step 5
 trash_paths() {
 	TRASHED=("$H/Library/WebKit/io.github.k97.agent-chime" "$H/Library/Caches/io.github.k97.agent-chime"
@@ -306,6 +320,7 @@ trash_paths() {
 	[ "$APP_OK" = 0 ] || TRASHED+=("$APP")
 	[ "$ORIGINAL" = 1 ] || TRASHED+=("$ROOT")
 	[ "$KEEP_CLAUDE_CACHE" = 1 ] || TRASHED+=("$CLAUDE_CACHE")
+	if [ "$ORIGINAL" = 0 ] && codex_copy_ours; then TRASHED+=("$CODEX_DIR/claude-notifications-go"); fi
 	trash_all "trashed"
 }
 
