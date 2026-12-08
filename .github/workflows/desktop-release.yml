@@ -104,7 +104,14 @@ jobs:
           fi
       # Ad-hoc and with no identity, so it runs before the key is imported.
       - name: Build the helper
-        run: bash ../swift-notifier/scripts/build-app.sh --no-register
+        run: |
+          bash ../swift-notifier/scripts/build-app.sh --no-register
+          car=../swift-notifier/ClaudeNotifier.app/Contents/Resources/Assets.car
+          info="$(xcrun assetutil --info "$car" 2>&1 || true)" # captured: grep -q would end the pipe early under pipefail
+          if [ ! -s "$car" ] || ! grep -qF '"Name" : "appicon"' <<< "$info"; then
+            echo "::error::$car is missing or has no appicon, so alerts would show the light icon in dark mode."
+            exit 1
+          fi
       - name: Import the signing certificate
         env:
           CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}

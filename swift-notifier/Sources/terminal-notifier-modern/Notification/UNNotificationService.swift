@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import UserNotifications
 
@@ -31,12 +30,6 @@ final class UNNotificationService: NotificationSending {
     }
 
     func send(config: NotificationConfig, admitted: () -> Bool, completion: @escaping (Result<Void, Error>) -> Void) {
-        // Set app icon explicitly so macOS picks it up for notifications
-        if let iconURL = Bundle.main.url(forResource: "AppIcon", withExtension: "icns"),
-           let icon = NSImage(contentsOf: iconURL) {
-            NSApplication.shared.applicationIconImage = icon
-        }
-
         let content: UNMutableNotificationContent
         do { content = try Self.makeContent(config: config, soundDirectory: soundDirectory) }
         catch { completion(.failure(error)); return }

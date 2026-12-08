@@ -147,6 +147,20 @@ else
     echo "Warning: icon source not found at ${ICON_SRC}, skipping icon generation"
 fi
 
+# Dark and tinted variants live only in an asset catalog; the .icns above stays the fallback for older macOS.
+# Compiled aside and only Assets.car copied: actool also writes appicon.icns, which would replace AppIcon.icns.
+APPICON_SRC="${REPO_ROOT}/desktop/build/appicon.icon"
+ICON_TMP="$(mktemp -d)"
+if [ -d "$APPICON_SRC" ] && xcrun actool "$APPICON_SRC" --compile "$ICON_TMP" \
+        --app-icon appicon --platform macosx --minimum-deployment-target 10.15 \
+        --output-partial-info-plist "$ICON_TMP/partial.plist" >/dev/null; then
+    cp "$ICON_TMP/Assets.car" "${APP_BUNDLE}/Contents/Resources/"
+    echo "App icon asset catalog compiled"
+else
+    echo "Warning: could not compile ${APPICON_SRC} (actool 27+ needed); the helper keeps the light-only icon"
+fi
+rm -rf "$ICON_TMP"
+
 # Covered by the bundle resource seal. Old bundles lack this marker and must
 # never be invoked with a capability flag by the managed installer.
 cat > "${APP_BUNDLE}/Contents/Resources/managed-runtime.json" <<'MANIFEST'
