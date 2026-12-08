@@ -303,9 +303,9 @@ func configCommand(args []string, in io.Reader, out, stderr io.Writer) int {
 		request.Env = env
 		request.Assets = assets
 		// A failed first install can leave a same-release Claude cache before
-		// config init writes the shared file. Only its exact-version packaged
-		// template is safe to ignore on retry; edited or older caches still
-		// require explicit import. The verified helper supplies the template.
+		// config init writes the shared file. Only its packaged template is
+		// safe to ignore on retry (CheckHistorical ignores it from any
+		// release); edited caches still require explicit import.
 		for _, bundleRoot := range request.ActiveBundleRoots {
 			_, bundleLegacy := config.ConsumerContext(bundleRoot)
 			if len(bundleLegacy.Candidates) == 0 || len(bundleLegacy.Candidates[0].TrustedBaseline) == 0 {

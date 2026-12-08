@@ -72,7 +72,7 @@ func TestInstallerBootstrapProtectsStageAndRegistry(t *testing.T) {
 	}
 }
 
-func TestInstallerBootstrapRetryTrustsOnlyCurrentUnmodifiedCacheTemplate(t *testing.T) {
+func TestInstallerBootstrapRetryTrustsOnlyUnmodifiedCacheTemplate(t *testing.T) {
 	box := t.TempDir()
 	testenv.Set(t, box)
 	root := filepath.Join(box, "cache", config.ConsumerVersion)
@@ -138,9 +138,10 @@ func TestInstallerBootstrapRetryTrustsOnlyCurrentUnmodifiedCacheTemplate(t *test
 	if err := os.WriteFile(configPath, configtemplate.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
+	// Template bytes hold no user settings, whatever release left them.
 	writeManifest("0.0.0")
-	check(input, false)
-	check(withoutActiveCandidate, false)
+	check(input, true)
+	check(withoutActiveCandidate, true)
 }
 
 func TestInstallerRegistryRejectsDuplicateKeys(t *testing.T) {

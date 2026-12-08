@@ -1,6 +1,7 @@
 package codexsetup
 
 import (
+	"errors"
 	configtemplate "github.com/777genius/agent-notifications/config"
 	"github.com/777genius/agent-notifications/internal/config"
 	"os"
@@ -115,42 +116,104 @@ func TestConfigInitFailureLeavesSuccessfulRegistration(t *testing.T) {
 	}
 }
 
-func TestConfigPreflightRecognizesOnlyExactVersionDestination(t *testing.T) {
-	for _, version := range []string{config.ConsumerVersion, "0.0.1"} {
-		t.Run(version, func(t *testing.T) {
+func TestConfigPreflightIgnoresOnlyTemplateDestination(t *testing.T) {
+	for _, version := range []string{config.ConsumerVersion, "0.0.1", ""} {
+		for _, custom := range []bool{false, true} {
+			t.Run(version+map[bool]string{false: "/template", true: "/custom"}[custom], func(t *testing.T) {
+				source := fakeBundle(t)
+				if err := os.Unsetenv(config.OverrideEnv); err != nil {
+					t.Fatal(err)
+				} // restored by fakeBundle's Setenv cleanup
+				destination := t.TempDir()
+				for _, root := range []string{source, destination} {
+					if err := os.MkdirAll(filepath.Join(root, ".claude-plugin"), 0700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.MkdirAll(filepath.Join(root, "config"), 0700); err != nil {
+						t.Fatal(err)
+					}
+					candidateVersion := config.ConsumerVersion
+					if root == destination {
+						candidateVersion = version
+					}
+					if candidateVersion != "" {
+						manifest := `{"name":"claude-notifications-go","version":"` + candidateVersion + `"}`
+						if err := os.WriteFile(filepath.Join(root, ".claude-plugin", "plugin.json"), []byte(manifest), 0600); err != nil {
+							t.Fatal(err)
+						}
+					}
+					data := configtemplate.Bytes()
+					if custom && root == destination {
+						data = []byte(`{"notifications":{"desktop":{"enabled":false}}}`)
+					}
+					if err := os.WriteFile(filepath.Join(root, "config", "config.json"), data, 0600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				err := preflightConfig(source, destination, true)
+				if !custom {
+					if err != nil {
+						t.Fatal(err)
+					}
+				} else {
+					var ce *config.Error
+					if !errors.As(err, &ce) || ce.Code != config.ConfigLegacyImportRequired || ce.Path != filepath.Join(destination, "config", "config.json") {
+						t.Fatalf("edited destination not protected: %v", err)
+					}
+				}
+			})
+		}
+	}
+}
+
+// The owner's alpha.5 -> alpha.6 path: removal keeps the copy's packaged
+// defaults, the uninstaller trashes the shared settings, setup runs again.
+func TestConfigReinstallAfterRemoveIgnoresTemplateDefaults(t *testing.T) {
+	for _, shared := range []string{"absent", "present"} {
+		t.Run(shared, func(t *testing.T) {
 			source := fakeBundle(t)
 			if err := os.Unsetenv(config.OverrideEnv); err != nil {
 				t.Fatal(err)
 			} // restored by fakeBundle's Setenv cleanup
-			destination := t.TempDir()
-			for _, root := range []string{source, destination} {
-				if err := os.MkdirAll(filepath.Join(root, ".claude-plugin"), 0700); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.MkdirAll(filepath.Join(root, "config"), 0700); err != nil {
-					t.Fatal(err)
-				}
-				candidateVersion := config.ConsumerVersion
-				if root == destination {
-					candidateVersion = version
-				}
-				manifest := `{"name":"claude-notifications-go","version":"` + candidateVersion + `"}`
-				if err := os.WriteFile(filepath.Join(root, ".claude-plugin", "plugin.json"), []byte(manifest), 0600); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(root, "config", "config.json"), configtemplate.Bytes(), 0600); err != nil {
+			if err := os.MkdirAll(filepath.Join(source, ".claude-plugin"), 0700); err != nil {
+				t.Fatal(err)
+			}
+			manifest := `{"name":"claude-notifications-go","version":"` + config.ConsumerVersion + `"}`
+			if err := os.WriteFile(filepath.Join(source, ".claude-plugin", "plugin.json"), []byte(manifest), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(source, "config", "config.json"), configtemplate.Bytes(), 0600); err != nil {
+				t.Fatal(err)
+			}
+			home := t.TempDir()
+			if _, err := Run(Options{CodexHome: home, PluginRoot: source}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := Run(Options{CodexHome: home, Remove: true}); err != nil {
+				t.Fatal(err)
+			}
+			leftover := filepath.Join(home, InstallDirName, "config", "config.json")
+			if data, err := os.ReadFile(leftover); err != nil || string(data) != string(configtemplate.Bytes()) {
+				t.Fatalf("expected the template defaults left behind: %v", err)
+			}
+			// Without the manifest no release provenance remains for those bytes.
+			if _, err := os.Stat(filepath.Join(home, InstallDirName, ".claude-plugin", "plugin.json")); !os.IsNotExist(err) {
+				t.Fatalf("expected removal to drop the manifest: %v", err)
+			}
+			selection, err := config.Resolve(config.SnapshotEnv())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(selection.Path); err != nil {
+				t.Fatal(err)
+			}
+			if shared == "present" {
+				if err := os.WriteFile(selection.Path, []byte(`{}`), 0600); err != nil {
 					t.Fatal(err)
 				}
 			}
-			err := preflightConfig(source, destination, true)
-			if version == config.ConsumerVersion {
-				if err != nil {
-					t.Fatal(err)
-				}
-			} else {
-				if err == nil || !strings.Contains(err.Error(), "ConfigLegacyImportRequired") {
-					t.Fatalf("old bundle blessed: %v", err)
-				}
+			if _, err := Run(Options{CodexHome: home, PluginRoot: source}); err != nil {
+				t.Fatalf("template defaults blocked setup: %v", err)
 			}
 		})
 	}

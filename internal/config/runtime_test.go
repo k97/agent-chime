@@ -114,25 +114,37 @@ func TestStorageValidationDoesNotNeedRuntimeSecret(t *testing.T) {
 	}
 }
 
-func TestRuntimeTemplateRequiresMatchingReleaseProvenance(t *testing.T) {
+// Template bytes hold no user settings, so any release's copy is ignored; an
+// edited copy from an unknown release still needs an explicit import.
+func TestRuntimeTemplateIgnoredEditsRequireReleaseProvenance(t *testing.T) {
 	for _, version := range []string{"", "0.1.0", ConsumerVersion} {
-		t.Run(version, func(t *testing.T) {
-			setTestHome(t, t.TempDir())
-			root := t.TempDir()
-			for _, dir := range []string{"config", ".claude-plugin"} {
-				if err := os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
+		for _, edited := range []bool{false, true} {
+			t.Run(version+map[bool]string{false: "/template", true: "/edited"}[edited], func(t *testing.T) {
+				setTestHome(t, t.TempDir())
+				root := t.TempDir()
+				for _, dir := range []string{"config", ".claude-plugin"} {
+					if err := os.MkdirAll(filepath.Join(root, dir), 0700); err != nil {
+						t.Fatal(err)
+					}
+				}
+				data := configtemplate.Bytes()
+				if edited {
+					data = []byte(`{"notifications":{"desktop":{"enabled":false}}}`)
+				}
+				if err := os.WriteFile(filepath.Join(root, "config", "config.json"), data, 0600); err != nil {
 					t.Fatal(err)
 				}
-			}
-			if err := os.WriteFile(filepath.Join(root, "config", "config.json"), configtemplate.Bytes(), 0600); err != nil {
-				t.Fatal(err)
-			}
-			manifest := `{"name":"claude-notifications-go","version":"` + version + `"}`
-			if err := os.WriteFile(filepath.Join(root, ".claude-plugin", "plugin.json"), []byte(manifest), 0600); err != nil {
-				t.Fatal(err)
-			}
-			got, err := LoadFromPluginRootQuiet(root)
-			if version == ConsumerVersion {
+				manifest := `{"name":"claude-notifications-go","version":"` + version + `"}`
+				if err := os.WriteFile(filepath.Join(root, ".claude-plugin", "plugin.json"), []byte(manifest), 0600); err != nil {
+					t.Fatal(err)
+				}
+				got, err := LoadFromPluginRootQuiet(root)
+				if edited {
+					if err == nil || got != nil {
+						t.Fatal("ignored edited settings")
+					}
+					return
+				}
 				if err != nil || got == nil {
 					t.Fatal(err)
 				}
@@ -141,12 +153,8 @@ func TestRuntimeTemplateRequiresMatchingReleaseProvenance(t *testing.T) {
 				if err != nil || !result.Changed {
 					t.Fatalf("real template init: %v", err)
 				}
-			} else {
-				if err == nil || got != nil {
-					t.Fatal("blessed unknown version from matching template bytes")
-				}
-			}
-		})
+			})
+		}
 	}
 }
 

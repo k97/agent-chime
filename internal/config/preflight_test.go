@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	configtemplate "github.com/777genius/agent-notifications/config"
 	"os"
 	"path/filepath"
 	"testing"
@@ -155,5 +156,31 @@ func TestPreflightProtectsAbsentNativeCaseAlias(t *testing.T) {
 	out, err := PreflightUpdate(UpdatePreflightRequest{Env: env, ProtectedPaths: []string{filepath.Join(root, "HOOKS.JSON")}})
 	if err == nil || out.Status != "unsafe-target" {
 		t.Fatalf("absent native alias escaped protection: %+v %v", out, err)
+	}
+}
+
+func TestCheckHistoricalIgnoresOnlyTemplateBytes(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.json")
+	for _, tc := range []struct {
+		name string
+		data []byte
+		safe bool
+	}{
+		{"template", configtemplate.Bytes(), true},
+		{"custom", []byte(`{"notifications":{"desktop":{"enabled":false}}}`), false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := os.WriteFile(p, tc.data, 0600); err != nil {
+				t.Fatal(err)
+			}
+			// No baseline: the candidate's release is unknown.
+			err := CheckHistorical(LegacyContext{Candidates: []HistoricalCandidate{{Path: p}}}, ReadFileSnapshot)
+			if tc.safe && err != nil {
+				t.Fatalf("template defaults refused: %v", err)
+			}
+			if !tc.safe && (err == nil || err.(*Error).Code != ConfigLegacyImportRequired) {
+				t.Fatalf("unknown settings accepted: %v", err)
+			}
+		})
 	}
 }
