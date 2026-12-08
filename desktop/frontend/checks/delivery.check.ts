@@ -204,6 +204,9 @@ for (const os of ["darwin", "windows"]) {
         assert.equal(html.includes("Claude Code, Codex and Qoder only."), !agent); // the All-only line under the Mute rules heading
         assert.equal(html.includes("<h2>Mute rules</h2>"), !agent || ["claude", "codex", "qoder"].includes(agent), `${os} ${agent}`); // agent scopes: a pointer to All, not Pi
         assert.match(html, /An older engine may ignore some of these\.<\/p>$/);
+        // An agent tab draws only what that agent obeys (the view's keys), so the note on agents that ignore them is All's alone.
+        assert.equal(html.includes('data-fold="intro"'), !agent, `${os} ${agent}`);
+        assert.deepEqual(sectionsFor(deliveryView(agent, os), agent), agent === "pi" ? ["filters", "channels"] : ["timing", "filters", "channels"], `${os} ${agent}`);
     }
 }
 html = whole(deliveryView("qoder"), page("qoder"));
