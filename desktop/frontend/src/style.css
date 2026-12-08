@@ -231,8 +231,10 @@ h2.danger { margin-top: 32px; }
 /* Agent picker: first launch has no sidebar. */
 body.first { grid-template-columns: 1fr; }
 body.first nav { display: none; }
-.pickwrap { max-width: 520px; margin: 0 auto; }
-.pickhead { display: grid; justify-items: center; gap: 8px; text-align: center; margin-bottom: 20px; }
+.pickwrap { width: 100%; max-width: 520px; margin: 0 auto; }
+.pickhead { display: grid; justify-items: center; gap: 4px; text-align: center; margin-bottom: 16px; }
+.pickhead h1 { font-size: 20px; line-height: 26px; margin-top: 4px; }
+.pickwrap .pick { min-height: 44px; padding-block: 8px; }
 .pick { justify-content: flex-start; flex-wrap: nowrap; }
 .pickl { display: flex; flex: 1; align-items: center; gap: 12px; min-width: 0; cursor: pointer; }
 .pickl > span:not(.lead) { display: grid; min-width: 0; }
@@ -240,15 +242,24 @@ body.first nav { display: none; }
 .pickl input[type="checkbox"] { width: 18px; height: 18px; margin: 1px; flex: none; }
 .lead { display: grid; place-items: center; width: 20px; flex: none; }
 .lead.ok { color: var(--ok-text); } .lead.info { color: var(--primary-on-surface); } .lead.bad { color: var(--alert-text); }
-.pick.soon { opacity: .55; }
 .pick progress { width: 80px; accent-color: var(--primary); }
-.pkbtns { display: flex; justify-content: flex-end; gap: 8px; margin: 16px 0 24px; }
+/* The picker's buttons: a bar pinned to the bottom of main, the list scrolling under it. Sticky keeps it in the flow,
+   so the last row always scrolls clear of it; main turns into a column so a short list still leaves it at the bottom. */
+main:has(> .pkbar) { display: flex; flex-direction: column; padding-bottom: 0; scroll-padding-bottom: 80px; }
+main:has(> .pkbar) > * { flex-shrink: 0; } /* a clipped .group would otherwise shrink to nothing */
+.pkbar { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 8px 16px; margin: auto -28px 0; padding: 12px 28px;
+         border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+main > :has(+ .pkbar) { margin-bottom: 16px; } /* clear of the bar at the end of the scroll */
+.pkbar > span:first-child { flex: 1; min-width: 0; }
+.pkbtns { display: flex; gap: 8px; flex: none; }
+@media (prefers-reduced-transparency: reduce) { .pkbar { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .after { margin-top: 8px; }
 @media (max-width: 720px) {
   body { grid-template-columns: var(--rail) 1fr; }
   nav .label, .foot, nav .side { display: none; }
   nav button { justify-content: center; padding: 0; }
   main { padding: 16px 12px; }
+  .pkbar { margin-inline: -12px; padding-inline: 12px; }
   .cols { display: none; }
   .row { grid-template-columns: 20px 1fr 32px 32px 48px; }
   .row .select { grid-column: 2 / -1; grid-row: 2; margin-top: 8px; }

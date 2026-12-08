@@ -46,8 +46,10 @@ const settle = () => new Promise(r => setImmediate(r));
 const btn = (a: string, agent?: string) => ({dataset: {act: a, agent}}) as any;
 const tick = (agent: string, checked: boolean) => change(ctx, {dataset: {act: "pk-tick", agent}, checked} as any, "change");
 /** One row's html. */
-const rowOf = (html: string, id: string) => html.match(new RegExp(`<div class="frow pick[^"]*" data-key="pk-${id}">[\\s\\S]*?(?=<div class="frow pick|</div>\\s*(?:<p|<div class="pkbtns"))`))![0];
+const rowOf = (html: string, id: string) => html.match(new RegExp(`<div class="frow pick[^"]*" data-key="pk-${id}">[\\s\\S]*?(?=<div class="frow pick|</div>\\s*(?:<p|<div class="pkbar"))`))![0];
 const set = (html: string) => html.match(/<button class="btn cta" data-act="pk-set"[^>]*>/)![0];
+/** The footer bar, the last thing drawn; "" when there is none. */
+const barOf = (html: string) => html.match(/<div class="pkbar">[\s\S]*$/)?.[0] ?? "";
 const reset = async (t: Record<string, A | Error>) => {
     table = t; await load(ctx);
     for (const a of ["pk-close"]) { ctx.first = true; if (/data-act="pk-close"/.test(render(ctx, {first: true}))) click(ctx, btn(a)); }
@@ -59,8 +61,8 @@ const idle = {codex: act({Notice: notice}), opencode: act(), gemini: act()};
 // 1. Rows, order and states.
 await reset({codex: act({Notice: notice}), opencode: act({Found: false}), gemini: act({SetUp: "", Reason: noBundle})});
 let html = render(ctx, {first: true});
-const order = ["Codex", "OpenCode", "Gemini CLI", "Antigravity", "Claude Code", "Qoder", "Cursor CLI", "Pi"].map(n => html.indexOf(`<span class="name">${n}</span>`));
-assert.ok(order.every((n, i) => n > 0 && (!i || n > order[i - 1])), "eight rows in order");
+const order = ["Codex", "OpenCode", "Gemini CLI", "Antigravity", "Claude Code"].map(n => html.indexOf(`<span class="name">${n}</span>`));
+assert.ok(order.every((n, i) => n > 0 && (!i || n > order[i - 1])), "five rows in order");
 assert.match(html, /<h1>Choose your agents<\/h1>/);
 assert.ok(html.includes("Agent Chime sets up the agents you tick. You can change this later in Preferences."));
 assert.match(rowOf(html, "codex"), /Found on this Mac/);
@@ -71,11 +73,15 @@ assert.match(rowOf(html, "opencode"), /type="checkbox"[^>]*disabled/);
 assert.ok(!/checked/.test(rowOf(html, "opencode")));
 assert.ok(rowOf(html, "gemini").includes(noBundle) && /disabled/.test(rowOf(html, "gemini")), "any other reason is the state line and blocks the tick");
 assert.match(rowOf(html, "claude"), /Checking…/, "Claude Code is set up from the app");
-for (const id of ["qoder", "cursor", "pi"]) {
-    assert.ok(rowOf(html, id).includes("Not available yet") && /type="checkbox" disabled>/.test(rowOf(html, id)), id);
-    assert.ok(!rowOf(html, id).includes("pk-tick"), `${id} never reaches the app`);
-}
+// The agents not available yet fold into one line under the list, never a row.
+assert.equal(html.match(/Coming later/g)!.length, 1);
+assert.ok(html.includes('</div>\n      <p class="small subtle sub">Coming later: Qoder, Cursor CLI, Pi</p>'), "right under the list");
+for (const id of ["qoder", "cursor", "pi"]) assert.ok(!html.includes(`pk-${id}`), `${id} has no row and never reaches the app`);
 assert.ok(html.includes("Not now") && !html.includes("Continue") && !html.includes("sounds and delivery"));
+// The buttons sit in the footer bar, after the list, with a count of the ticks.
+assert.ok(barOf(html).includes('data-act="pk-close" >Not now<') && barOf(html).includes('data-act="pk-set" >Set up<'), "both buttons in the bar");
+assert.ok(html.indexOf("Coming later") < html.indexOf('<div class="pkbar">') && !html.includes('<div class="pkbtns">'), "the bar comes after the list");
+assert.match(barOf(html), /<span class="small subtle" aria-live="polite">1 agent ticked<\/span>/);
 assert.ok(!html.includes("Remove"), "Remove is Preferences only");
 // Row text is escaped.
 await reset({codex: act({Reason: "<b>x</b>", SetUp: ""}), opencode: act(), gemini: act()});
@@ -94,7 +100,7 @@ assert.equal(ctx.focus, '[data-act="pk-close"]', "focus goes to Done");
 assert.match(render(ctx, {first: true}), /aria-live="polite"/);
 html = render(ctx, {first: true});
 assert.ok(html.includes("codex is set up. " + steps.codex) && html.includes("gemini is set up. Restart Gemini CLI.<br>Careful."));
-assert.ok(html.includes('data-act="pk-close">Done<') && !html.includes("data-act=\"pk-set\""));
+assert.ok(barOf(html).includes('data-act="pk-close">Done<') && !html.includes("data-act=\"pk-set\"") && !html.includes("Not now"), "after a run the bar holds Done alone");
 assert.equal(checks, 1, "the app reads the agents again after");
 click(ctx, btn("pk-close"));
 assert.equal(ctx.first, false);
@@ -195,9 +201,26 @@ assert.ok(render(ctx, {first: false}).includes("boom"));
 await reset({codex: act({Remove: true, SetUp: "repair"}), opencode: act(), gemini: act({Found: false})});
 ctx.first = false;
 html = render(ctx, {first: false});
-assert.ok(/ checked/.test(rowOf(html, "opencode")) && !/ checked/.test(rowOf(html, "codex")), "a repair row starts unticked");
+assert.ok(!/ checked/.test(rowOf(html, "opencode")) && !/ checked/.test(rowOf(html, "codex")), "in Preferences nothing starts ticked");
 assert.ok(html.startsWith("<h2>Agents</h2>") && !html.includes("Choose your agents") && !html.includes("Not now"));
-assert.equal(html.match(/data-act="pk-set"/g)!.length, 1);
+assert.ok(html.includes("Coming later: Qoder, Cursor CLI, Pi"));
+assert.equal(barOf(html), "", "no change: no bar, no Set up");
+// A tick shows the bar: what Apply will do, Revert and Apply. Revert brings back the opening ticks and hides it.
+tick("opencode", true);
+html = render(ctx, {first: false});
+assert.match(barOf(html), /<span class="small subtle" aria-live="polite">Set up OpenCode<\/span>/);
+assert.ok(barOf(html).includes('data-act="pk-revert" >Revert<') && barOf(html).includes('data-act="pk-set" >Apply<'));
+assert.ok(!barOf(html).includes("Remove"), "a tick never removes");
+tick("opencode", false);
+assert.equal(barOf(render(ctx, {first: false})), "", "ticked back: no change");
+tick("opencode", true);
+click(ctx, btn("pk-revert"));
+html = render(ctx, {first: false});
+assert.ok(barOf(html) === "" && !/ checked/.test(rowOf(html, "opencode")), "Revert unticks and hides the bar");
+assert.equal(ctx.focus, '[data-act="pk-tick"]:enabled', "focus stays in the list");
+assert.deepEqual(calls, [], "Revert runs nothing");
+render(ctx, {first: true}); tick("opencode", true); click(ctx, btn("pk-close"));
+assert.equal(barOf(render(ctx, {first: false})), "", "a first-launch tick is no change in Preferences");
 assert.match(rowOf(html, "codex"), /Set up by Agent Chime</);
 assert.match(rowOf(html, "codex"), /data-act="pk-remove" data-agent="codex"/);
 assert.ok(!/pk-remove/.test(rowOf(html, "opencode")) && !/pk-remove/.test(rowOf(html, "gemini")));
@@ -205,7 +228,11 @@ assert.ok(rowOf(html, "gemini").includes("Not found on this Mac"));
 // Empty ticks: a newer engine inside (update) starts ticked and says so; a repair row does not run.
 await reset({codex: act({Remove: true, SetUp: "repair"}), opencode: act(), gemini: act({Remove: true, SetUp: "update"})});
 html = render(ctx, {first: false});
-assert.ok(rowOf(html, "gemini").includes("Set up by Agent Chime. An update is ready.") && / checked/.test(rowOf(html, "gemini")));
+assert.ok(rowOf(html, "gemini").includes("Set up by Agent Chime. An update is ready.") && !/ checked/.test(rowOf(html, "gemini")));
+click(ctx, btn("pk-set"));
+assert.deepEqual(calls, [], "Apply with nothing ticked runs nothing");
+tick("gemini", true); tick("opencode", true);
+assert.match(barOf(render(ctx, {first: false})), /aria-live="polite">Set up OpenCode, Gemini CLI</, "in the order Apply runs them");
 click(ctx, btn("pk-set"));
 await settle();
 assert.deepEqual(calls, ["set:opencode", "set:gemini"], "Codex is not set up again");
@@ -223,7 +250,7 @@ release();
 await settle();
 assert.deepEqual(calls, ["remove:codex"]);
 html = render(ctx, {first: false});
-assert.ok(!html.includes(">Done<") && html.includes('data-act="pk-set"'));
+assert.ok(!html.includes(">Done<") && barOf(html) === "", "no Done and no bar after a Remove");
 assert.ok(rowOf(html, "codex").includes('<span class="note">codex is removed.</span>') && !/pk-remove/.test(rowOf(html, "codex")), "the result on its row, read again");
 assert.ok(!/ checked/.test(rowOf(html, "codex")), "the agent just removed is not ticked to be set up again");
 assert.match(rowOf(html, "opencode"), /data-act="pk-remove" data-agent="opencode" aria-label="[^"]*" >/);

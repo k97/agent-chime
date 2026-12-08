@@ -55,6 +55,14 @@ const gate = new Promise<void>(r => { release = r; });
 const picker = await import("../src/picker.ts");
 await picker.load(ctx as any);
 assert.match(render(ctx as any), /data-act="check" >/);
+// On Agents the picker's bar shows only after a tick, below the Ollama note.
+const section = (value: string) => change(ctx as any, {name: "prefs-section", value, dataset: {}} as any, "change");
+section("agents");
+assert.ok(!render(ctx as any).includes("pkbar"), "no tick changed: no bar");
+change(ctx as any, {dataset: {act: "pk-tick", agent: "codex"}, checked: true} as any, "change");
+const ticked = render(ctx as any);
+assert.ok(/<p class="small subtle footnote">[\s\S]*<\/p><div class="pkbar">[\s\S]*Set up Codex[\s\S]*>Apply<\/button><\/span><\/div>$/.test(ticked), "the note above the bar, the bar last");
+section("general");
 click(ctx as any, {dataset: {act: "pk-set"}} as any);
 assert.match(render(ctx as any), /data-act="check" disabled>/);
 change(ctx as any, {name: "prefs-section", value: "help", dataset: {}} as any, "change");
