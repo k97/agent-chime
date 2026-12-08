@@ -1,19 +1,15 @@
 package config
 
 import (
-	"encoding/json"
-	configtemplate "github.com/777genius/agent-notifications/config"
 	"os"
 	"path/filepath"
 )
 
-// ConsumerVersion identifies the template compiled into this binary. The CLI
-// reports this same build value; a bundle with another version has no baseline.
+// ConsumerVersion is this build's release version. The CLI reports it.
 var ConsumerVersion = "2.0.0"
 
 // ConsumerContext keeps resource discovery separate from canonical selection.
-// A bundle is historical evidence, never a runtime fallback. Without verified
-// exact-version provenance its baseline remains unknown.
+// A bundle is historical evidence, never a runtime fallback.
 func ConsumerContext(pluginRoot string) (AssetContext, LegacyContext) {
 	assets := AssetContext{PluginRoot: pluginRoot, LookupEnv: os.LookupEnv}
 	legacy := LegacyContext{}
@@ -27,10 +23,6 @@ func ConsumerContext(pluginRoot string) (AssetContext, LegacyContext) {
 	}
 	if pluginRoot != "" {
 		add(filepath.Join(pluginRoot, "config", "config.json"))
-		selection, selectionErr := Resolve(SnapshotEnv())
-		if selectionErr == nil && !selection.Exists && selection.Source != "explicit" && len(legacy.Candidates) > 0 && currentBundleVersion(pluginRoot) {
-			legacy.Candidates[0].TrustedBaseline = configtemplate.Bytes()
-		}
 	}
 	for _, key := range []string{"CLAUDE_CONFIG_DIR", "CLAUDE_HOME"} {
 		if root := os.Getenv(key); root != "" {
@@ -54,26 +46,4 @@ func ConsumerDiagnostics() []Diagnostic {
 // placeholders stay in the document. Hook reads still use ConsumerContext.
 func ValidationAssets(pluginRoot string) AssetContext {
 	return AssetContext{PluginRoot: pluginRoot, LookupEnv: func(string) (string, bool) { return "CONFIG_ENV_PLACEHOLDER", true }}
-}
-
-// currentBundleVersion requires explicit installed version provenance before
-// this release's template becomes a candidate's baseline. CheckHistorical
-// ignores template bytes from any release; other bytes still need a baseline.
-func currentBundleVersion(root string) bool {
-	snapshot, err := ReadFileSnapshot(filepath.Join(root, ".claude-plugin", "plugin.json"), MaxDocumentBytes)
-	if err != nil {
-		return false
-	}
-	document, err := ParseDocument(snapshot.Bytes, snapshot.PhysicalPath, true)
-	if err != nil {
-		return false
-	}
-	var manifest struct {
-		Name    string `json:"name"`
-		Version string `json:"version"`
-	}
-	if json.Unmarshal(document.Bytes(), &manifest) != nil {
-		return false
-	}
-	return manifest.Name == "claude-notifications-go" && manifest.Version == ConsumerVersion
 }

@@ -138,7 +138,7 @@ func TestInstallerBootstrapRetryTrustsOnlyUnmodifiedCacheTemplate(t *testing.T) 
 	if err := os.WriteFile(configPath, configtemplate.Bytes(), 0600); err != nil {
 		t.Fatal(err)
 	}
-	// Template bytes hold no user settings, whatever release left them.
+	// A shipped template holds no user settings, whatever the manifest says.
 	writeManifest("0.0.0")
 	check(input, true)
 	check(withoutActiveCandidate, true)

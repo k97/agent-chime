@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	configtemplate "github.com/777genius/agent-notifications/config"
 	"os"
 	"path/filepath"
@@ -161,12 +162,18 @@ func TestPreflightProtectsAbsentNativeCaseAlias(t *testing.T) {
 
 func TestCheckHistoricalIgnoresOnlyTemplateBytes(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "config.json")
+	older, err := os.ReadFile(filepath.Join("testdata", "template-v1.30.0.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		name string
 		data []byte
 		safe bool
 	}{
 		{"template", configtemplate.Bytes(), true},
+		{"older-shipped", older, true},
+		{"crlf", bytes.ReplaceAll(configtemplate.Bytes(), []byte("\n"), []byte("\r\n")), false},
 		{"custom", []byte(`{"notifications":{"desktop":{"enabled":false}}}`), false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -178,9 +185,17 @@ func TestCheckHistoricalIgnoresOnlyTemplateBytes(t *testing.T) {
 			if tc.safe && err != nil {
 				t.Fatalf("template defaults refused: %v", err)
 			}
-			if !tc.safe && (err == nil || err.(*Error).Code != ConfigLegacyImportRequired) {
+			var ce *Error
+			if !tc.safe && (!errors.As(err, &ce) || ce.Code != ConfigLegacyImportRequired) {
 				t.Fatalf("unknown settings accepted: %v", err)
 			}
 		})
+	}
+}
+
+func TestShippedTemplatesIncludeCurrent(t *testing.T) {
+	sum := sha256.Sum256(configtemplate.Bytes())
+	if h := hex.EncodeToString(sum[:]); !shippedTemplateSHA256[h] {
+		t.Fatalf("config/config.json changed: add %q to shippedTemplateSHA256 in preflight.go", h)
 	}
 }

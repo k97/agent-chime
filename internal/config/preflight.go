@@ -5,7 +5,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
-	configtemplate "github.com/777genius/agent-notifications/config"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -28,6 +27,31 @@ type UpdatePreflightResult struct {
 	Diagnostics []Diagnostic `json:"diagnostics,omitempty"`
 }
 
+// shippedTemplateSHA256 holds the SHA-256 of config/config.json at every
+// release tag (engine v1.0.0..v2.0.0, notifier-v1, chime-v0.1.0-alpha.1..6).
+// Untagged intermediate versions are left out. When config/config.json
+// changes, add the new hash here; TestShippedTemplatesIncludeCurrent fails
+// until you do.
+//
+// Known, accepted collision: an edited old template can byte-match another
+// release's (v1.31 with suppressQuestionAfterAnyNotificationSeconds 7 -> 0
+// equals v1.27..v1.30) and is then treated as untouched. Since about v1.20 the
+// app read ~/.claude/claude-notifications-go/config.json, which is selected
+// directly and never reaches this check, so such edits rarely took effect.
+var shippedTemplateSHA256 = map[string]bool{
+	"7a709391844f91b9b4e4641d5eb3724a100849fd2e591f7e24dcdd65e40fa68d": true, // v1.0.0..v1.0.3
+	"979eba608b41ce1831e0d0d8f1e044bd4b682c68c2b98a099f8f30afbac4a2fe": true, // v1.1.0..v1.3.0
+	"215cd460df1a0d90c6c8770cff48d5f6730396ae128a0bc3110a2469427cf094": true, // v1.4.0..v1.14.0
+	"60653ff6eb3bfc1ac8dfefb371c8c8bb028c0662f35c40dea3bf4671556a4a2c": true, // v1.15.0..v1.25.2, notifier-v1
+	"832e5e670b1ce99f7dc6980d7c94f283d741c42ca0cc81d30e0ad24ce2802728": true, // v1.26.0
+	"0f809c783d62ceb343635e1ece795011da6deb30c668f003608227ba5fe314c4": true, // v1.27.0..v1.30.0
+	"fe47f8ed3ca9969c7e33792294180b4780a9bedfae50b8d3e9ed55f8d0c1a46d": true, // v1.31.0..v1.34.1, v1.36.0..v1.38.0
+	"aeaf85680a94c5cd7a5569ca7264edeb02fd190d28dcef1634c0c8fd4d081237": true, // v1.35.0
+	"d7cfd7294160092c38f8bad6fdfcda71bb04b252c3a3e213b65a93e5688081e4": true, // v1.39.0..v1.41.0
+	"04c83e682446fd51e2537730cd785a69cb0064ea2a7ea1478e5f55f33e3ada42": true, // v1.42.0..v1.47.0
+	"8b7d5469c4b83a11cef95e24ca1fc05c8ba82db0065cb26d5caf8abfd830c24f": true, // v1.47.1..v2.0.0, chime-v0.1.0-alpha.1..6
+}
+
 // CheckHistorical is the shared read-only guard for automatic missing defaults
 // and initialization. It never imports a candidate or guesses its version.
 func CheckHistorical(legacy LegacyContext, read func(string, int) (Snapshot, error)) error {
@@ -46,8 +70,9 @@ func CheckHistorical(legacy LegacyContext, read func(string, int) (Snapshot, err
 			}
 			return &Error{Code: ConfigLegacyImportRequired, Path: c.Path}
 		}
-		// The shipped template holds no user settings, whatever release left it.
-		if bytes.Equal(snap.Bytes, configtemplate.Bytes()) {
+		// A file that byte-matches a template some tagged release shipped
+		// holds no user settings.
+		if sum := sha256.Sum256(snap.Bytes); shippedTemplateSHA256[hex.EncodeToString(sum[:])] {
 			continue
 		}
 		baseline := c.TrustedBaseline

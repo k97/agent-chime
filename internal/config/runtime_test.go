@@ -114,9 +114,9 @@ func TestStorageValidationDoesNotNeedRuntimeSecret(t *testing.T) {
 	}
 }
 
-// Template bytes hold no user settings, so any release's copy is ignored; an
-// edited copy from an unknown release still needs an explicit import.
-func TestRuntimeTemplateIgnoredEditsRequireReleaseProvenance(t *testing.T) {
+// A shipped template holds no user settings, so it is ignored whatever the
+// manifest says; an edited copy still needs an explicit import.
+func TestRuntimeIgnoresTemplateRefusesEdits(t *testing.T) {
 	for _, version := range []string{"", "0.1.0", ConsumerVersion} {
 		for _, edited := range []bool{false, true} {
 			t.Run(version+map[bool]string{false: "/template", true: "/edited"}[edited], func(t *testing.T) {
@@ -140,7 +140,8 @@ func TestRuntimeTemplateIgnoredEditsRequireReleaseProvenance(t *testing.T) {
 				}
 				got, err := LoadFromPluginRootQuiet(root)
 				if edited {
-					if err == nil || got != nil {
+					var ce *Error
+					if !errors.As(err, &ce) || ce.Code != ConfigLegacyImportRequired || got != nil {
 						t.Fatal("ignored edited settings")
 					}
 					return
