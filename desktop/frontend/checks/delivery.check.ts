@@ -132,12 +132,12 @@ assert.deepEqual(calls.map(c => c[0]), ["Save", "LoadDelivery"]);
 // Tabs: All, Claude Code and Codex when installed, Qoder and Pi when registered.
 let html = delivery.render(ctx);
 assert.match(html, /<h1>Routing<\/h1>/);
-// The agent menu: one select, All agents first; the old radios are gone.
-assert.ok(html.includes('<label class="scope">Settings for <span class="select"><select name="delivery-agent" data-act="scope">'));
-const agentMenu = html.match(/<select name="delivery-agent"[\s\S]*?<\/select>/)![0];
-assert.deepEqual([...agentMenu.matchAll(/<option value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "qoder", "pi"]);
-assert.match(agentMenu, /^<select name="delivery-agent" data-act="scope"><option value="" selected>All agents<\/option>/);
-assert.doesNotMatch(html, /type="radio" name="delivery-agent"/);
+// The agent tabs: the segmented control Sounds draws (icons and names), All first; the old menu is gone.
+const agentTabs = /<fieldset class="seg agents" data-act="scope"><legend>Settings for<\/legend>[\s\S]*?<\/fieldset>/.exec(html)![0];
+assert.deepEqual([...agentTabs.matchAll(/<input type="radio" name="delivery-agent" value="([a-z]*)"/g)].map(m => m[1]), ["", "claude", "qoder", "pi"]);
+assert.match(agentTabs, /<label title="All"><input type="radio" name="delivery-agent" value="" checked aria-label="All"><svg[^]*?<\/svg><span>All<\/span><\/label>/);
+assert.doesNotMatch(html, /<select name="delivery-agent"/);
+const picked = (h: string) => /name="delivery-agent" value="([a-z]*)" checked/.exec(h)?.[1]; // the agent tab drawn as chosen
 assert.match(html, /Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once\./);
 assert.match(html, /An older engine may ignore some of these\./);
 
@@ -835,7 +835,7 @@ tab("claude");
 await settle();
 showSection("filters");
 html = delivery.render(ctx);
-assert.match(html, /value="claude" selected/);
+assert.equal(picked(html), "claude");
 assert.match(html, /Use default/); // teamMode's, on Filters: the check after the click can fail
 assert.equal(store.get("delivery-agent"), "claude");
 calls.length = 0;
@@ -875,7 +875,7 @@ number("questionCooldownAfterTask", "4", "focusout");
 await settle();
 assert.deepEqual(calls.map(c => c[0]), ["SaveDelivery", "LoadDelivery"]);
 assert.match(delivery.render(ctx), /<strong>Settings changed outside the app\.<\/strong> They have been reloaded\. Text typed in a field and not saved yet was dropped; type it again if you still want it\.<\/span><\/p>/);
-assert.doesNotMatch(delivery.render(ctx), /title/);
+assert.doesNotMatch(delivery.render(ctx), /title(?!=")/); // the word, not the tabs' title attributes
 
 // After a Delivery save, opening Sounds reads again before its next save, which carries the new revision.
 calls.length = 0;
@@ -1038,8 +1038,8 @@ delivery.click(ctx, button("show-claude"));
 await settle();
 assert.deepEqual(sent("LoadDelivery"), [["LoadDelivery", "claude"]]);
 assert.deepEqual(remembered.filter(r => r[0] === "delivery-agent"), [["delivery-agent", "claude"]]);
-assert.equal(ctx.focus, '[data-act="scope"]');
-assert.match(delivery.render(ctx), /<option value="claude" selected>/);
+assert.equal(ctx.focus, '[data-act="scope"] input:checked');
+assert.equal(picked(delivery.render(ctx)), "claude");
 showSection("filters");
 assert.ok(delivery.render(ctx).includes('data-act="show-all"'));
 calls.length = 0;
@@ -1049,8 +1049,8 @@ delivery.click(ctx, button("show-all"));
 await settle();
 assert.deepEqual(sent("LoadDelivery"), [["LoadDelivery", ""]]);
 assert.deepEqual(remembered.filter(r => r[0] === "delivery-agent"), [["delivery-agent", ""]]);
-assert.equal(ctx.focus, '[data-act="scope"]');
-assert.match(delivery.render(ctx), /<option value="" selected>/);
+assert.equal(ctx.focus, '[data-act="scope"] input:checked');
+assert.equal(picked(delivery.render(ctx)), "");
 // The section asked for is kept across agents: Pi has no Timing, so Filters shows there, and All shows Timing again.
 showSection("timing");
 tab("pi");

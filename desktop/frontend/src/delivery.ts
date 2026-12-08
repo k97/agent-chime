@@ -5,10 +5,10 @@ import {ObserverState, State} from "../bindings/github.com/777genius/agent-notif
 import type {DeliveryChange} from "../bindings/github.com/777genius/agent-notifications/desktop/settings/models";
 import * as cues from "./cues";
 import {box, message, mustReload, reloadNotice} from "./cues";
-import {chatHint, deliveryHTML, emptyDraft, hookNeeds, limits, menu, presets, ruleOf, type DeliveryView} from "./deliveryrows";
+import {chatHint, deliveryHTML, emptyDraft, hookNeeds, limits, presets, ruleOf, type DeliveryView} from "./deliveryrows";
 import {esc} from "./esc";
 import {icon, type IconName} from "./icons";
-import {agents, events, flush} from "./sounds";
+import {agents, agentSeg, events, flush} from "./sounds";
 import type {Ctx} from "./main";
 
 const mac = navigator.userAgent.includes("Mac");
@@ -104,7 +104,8 @@ function done(key: string, entry: {text: string}, saved: boolean) {
 const carried = (service: {text: string} | undefined, saved: boolean) => { if (saved && typed.get("webhook.preset") === service) typed.delete("webhook.preset"); };
 
 export function render(ctx: Ctx): string {
-    const seg = ctx.installs ? `<label class="scope">Settings for ${menu('name="delivery-agent" data-act="scope"', tabs(ctx).map(a => [a, a ? agents[a] : "All agents"]), agent ?? "")}</label>` : "";
+    // data-act on the fieldset, not the radios: main.ts would put focus back on the first radio with that act.
+    const seg = ctx.installs ? agentSeg(tabs(ctx), agent ?? "", "delivery-agent", "Settings for", ' data-act="scope"') : "";
     const head = `<div class="head"><h1>Routing</h1>${seg}</div>`;
     if (!ctx.installs || agent === null) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;
     const top = head + `<div aria-live="polite">${notice ? box(notice.html, notice.bad) : ""}</div>`;
@@ -154,10 +155,10 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
         }
         case "open-file": // sends nothing: the app finds the file itself
             return void App.OpenSettingsFile().catch(e => { notice = {html: message(e), bad: true}; ctx.render(); });
-        case "show-claude": // the link goes away: focus returns to the menu
+        case "show-claude": // the link goes away: focus returns to the agent tabs
         case "show-all":
             choose(ctx, b.dataset.act === "show-all" ? "" : "claude");
-            ctx.focus = '[data-act="scope"]';
+            ctx.focus = '[data-act="scope"] input:checked';
             return ctx.render();
         case "reload":
             open(ctx);

@@ -118,8 +118,6 @@ fieldset.pills { border: 0; margin: 0 0 20px; padding: 0; display: flex; flex-wr
 .pills label:has(:focus-visible) { outline: 3px solid var(--primary); outline-offset: 2px; } /* offset: a ring the colour of the selected pill would vanish */
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex: none; }
 .pills label:has(:checked) .dot { background: var(--on-cta); }
-.scope { display: flex; align-items: center; gap: 8px; }
-.scope .select { min-width: 140px; }
 
 .master { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; padding: 14px 16px; background: var(--selected); border: 1px solid var(--line); border-radius: var(--r-l); margin-bottom: 20px; }
 .master .mc { display: flex; align-items: center; gap: 10px; }
@@ -264,8 +262,6 @@ main > :has(+ .pkbar) { margin-bottom: 16px; } /* clear of the bar at the end of
   .row { grid-template-columns: 20px 1fr 32px 32px 48px; }
   .row .select { grid-column: 2 / -1; grid-row: 2; margin-top: 8px; }
   .session .seg { grid-column: 1 / -1; }
-  .scope { flex: 1 1 100%; }
-  .scope .select { flex: 1; }
   .defs > div { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } .iconbtn:active, .btn:active { scale: none; } }
