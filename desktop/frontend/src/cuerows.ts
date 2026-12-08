@@ -48,17 +48,19 @@ export function cueHTML(view: CueView | null, seen: Seen): string {
           <h2>Events</h2><div class="group"><ul class="rows">${rows}</ul></div>`;
 }
 
-/** What the All tab says about agents whose switches it does not hold. */
-export function allNotes(observers: Seen[]): string[] {
-    return observers.flatMap(o => {
-        if (o.Agent === "opencode") return ["OpenCode keeps its own settings file, so changes here don't reach it."];
-        if (o.Agent === "pi") return [o.SharedFile ? "Pi follows these settings unless its own tab overrides them."
-            : "Pi uses another settings file, so changes here don't reach it."];
-        if (o.Agent === "gemini") return ["Gemini CLI follows these switches unless its own tab overrides them. It ignores sound files, volume and titles."];
-        if (o.Agent === "antigravity") return ["Antigravity follows these switches unless its own tab overrides them. It ignores sound files, volume and titles."];
-        if (o.Agent === "qoder") return ["Qoder plays only the five built-in sounds, so a sound pack chosen here stays silent in Qoder."];
-        if (o.Agent !== "cursor") return [];
-        return [o.SharedFile ? "Cursor CLI follows these switches unless its own tab overrides them. It ignores sound files, volume and titles."
-            : "Cursor CLI uses another settings file, so changes here don't reach it."];
-    });
+/** What the All tab says about agents whose switches it does not hold: one line per behaviour, with the agents it covers. */
+export function allNotes(observers: Seen[]): {agents: string[]; text: string}[] {
+    const lines = new Map<string, string[]>();
+    for (const o of observers) {
+        const text = {
+            opencode: "Keeps its own settings file, so changes here don't reach it.",
+            pi: o.SharedFile ? "Follow these settings unless their own tab overrides them." : "Use another settings file, so changes here don't reach them.",
+            gemini: FOLLOW, antigravity: FOLLOW,
+            qoder: "Play only the five built-in sounds, so a sound pack chosen here stays silent there.",
+            cursor: o.SharedFile ? FOLLOW : "Use another settings file, so changes here don't reach them.",
+        }[o.Agent];
+        if (text) lines.set(text, (lines.get(text) ?? []).concat(o.Agent));
+    }
+    return Array.from(lines).map(([text, agents]) => ({agents, text}));
 }
+const FOLLOW = "Follow these switches unless their own tab overrides them. They ignore sound files, volume and titles.";

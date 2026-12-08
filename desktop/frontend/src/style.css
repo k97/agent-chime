@@ -168,6 +168,9 @@ input[type="text"], input[type="password"] { flex: 1; min-width: 0; min-height: 
 .btn:disabled, .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed; }
 .notice { display: flex; gap: 10px; align-items: flex-start; background: var(--warn-surface); color: var(--text); border-radius: var(--r-m); padding: 10px 14px; margin-bottom: 16px; overflow-wrap: anywhere; }
 .notice .i { color: var(--warn-text); margin-top: 1px; }
+.notice .line { display: block; }
+.notice .line + .line { margin-top: 4px; }
+.notice .line .i { width: 1em; height: 1em; margin: 0 4px 0 0; vertical-align: -.125em; color: inherit; }
 
 h2 { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-subtle); margin: 24px 0 6px; padding: 0 17px; } /* 17px: group border + row padding */
 /* Related rows share one bordered group. */
