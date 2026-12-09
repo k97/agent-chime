@@ -207,6 +207,19 @@ h2 { font-size: 12px; line-height: 16px; font-weight: 600; color: var(--text-sub
 .num { display: flex; align-items: center; gap: 8px; }
 input[type="number"] { width: 72px; min-width: 0; min-height: 32px; padding: 0 10px; border-radius: var(--r-s); border: 1px solid var(--border); background: var(--bg); color: inherit; font-variant-numeric: tabular-nums; }
 .hooks .frow > input:is([type="text"], [type="password"]) { flex: 0 1 260px; }
+/* The service menu: a pop-up button drawn like the selects, and its menu below it. The group lets it out while open. */
+.hooks:has(.svc-list:not([hidden])) { overflow: visible; }
+.svc button { display: flex; align-items: center; gap: 8px; width: 100%; color: inherit; text-align: left; cursor: pointer; }
+.svc > button { min-height: 36px; padding: 0 34px 0 10px; border: 1px solid var(--border); border-radius: var(--r-m); background: var(--bg); }
+.svc button .i { position: static; width: 16px; height: 16px; color: inherit; }
+.svc-list { position: absolute; top: calc(100% + 4px); right: 0; z-index: 2; display: grid; min-width: 100%; padding: 4px; background: var(--raised); border: 1px solid var(--line); border-radius: var(--r-m); box-shadow: 0 4px 16px #00000033; }
+.svc-list[hidden] { display: none; }
+.svc-list button { min-height: 28px; padding: 0 10px 0 6px; border: 0; border-radius: var(--r-s); background: none; white-space: nowrap; }
+.svc-list button::before { content: ""; width: 12px; flex: none; text-align: center; }
+.svc-list [aria-selected="true"]::before { content: "✓"; content: "✓" / ""; } /* aria-selected says it; the mark is not read twice */
+/* The highlight follows the keys, or the pointer while it is over the menu, as a macOS menu does. */
+.svc-list .active, .svc-list button:hover { background: var(--primary-surface); color: var(--primary-on-surface); }
+.svc-list:hover .active:not(:hover) { background: none; color: inherit; }
 .events { border-top: 1px solid var(--line); }
 .events summary { padding: 17px 16px; font-weight: 500; cursor: pointer; transition: background-color var(--fast); }
 .events summary:hover { background: var(--hover); }

@@ -44,6 +44,18 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Service logos
+
+The `discord-logo` and `telegram-logo` drawings in `frontend/src/icons.ts` are copied from
+[Simple Icons](https://github.com/simple-icons/simple-icons) 16.38.1 (`icons/discord.svg` and
+`icons/telegram.svg`), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+Changes: the outer `<svg>` element and its title removed, and the path filled with the brand colour
+Simple Icons lists (`#5865F2` and `#26A5E4`). Discord and Telegram, their names and logos, are
+trademarks of their owners; the logos only identify the service a webhook is sent to, and Agent
+Chime is not made, endorsed or supported by either.
+
+Slack and Lark show the app's generic Solar icon; no Slack or Lark logo is used.
+
 ## Boxicons
 
 The "All" agents icon is `grid-circle` from [Boxicons](https://github.com/box-icons/boxicons-core).

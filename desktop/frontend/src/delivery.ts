@@ -5,7 +5,7 @@ import {ObserverState, State} from "../bindings/github.com/777genius/agent-notif
 import type {DeliveryChange} from "../bindings/github.com/777genius/agent-notifications/desktop/settings/models";
 import * as cues from "./cues";
 import {box, message, mustReload, reloadNotice} from "./cues";
-import {chatHint, deliveryHTML, emptyDraft, hookNeeds, limits, presets, ruleOf, type DeliveryView} from "./deliveryrows";
+import {chatHint, deliveryHTML, emptyDraft, hookNeeds, limits, presets, ruleOf, withValue, type DeliveryView} from "./deliveryrows";
 import {esc} from "./esc";
 import {icon, type IconName} from "./icons";
 import {agents, agentSeg, events, flush} from "./sounds";
@@ -28,6 +28,12 @@ const queued = new Map<string, number>(); // typed fields with a save waiting or
 let adding = false; // a rule.add is queued: a second Add would save the rule twice
 let eventsOpen = false; // the webhook events fold, kept across redraws, tabs and views
 let noteOpen = false; // the fold of what each agent sends, kept the same way
+// The service menu's active option while it is open, null while closed: a redraw keeps it as it was.
+let menu: string | null = null;
+let grab = false; // the button was clicked: it takes focus once, as WebKit gives a clicked button none (it focuses main)
+// The service whose save is queued last, shown and compared with until it lands: a quick second pick is never lost to a stale read.
+let sending: {value: string} | null = null;
+const serviceIcons: Record<string, IconName> = {discord: "discord-logo", telegram: "telegram-logo"}; // Slack and Lark: no logo we may use
 let section = "timing"; // the section asked for, kept across agents; deliveryHTML shows the first drawn one when it is not drawn
 const sectionIcons: Record<string, IconName> = {timing: "clock-circle-linear", filters: "filter-linear", channels: "plain-linear"};
 const glyphs: Record<string, IconName> = {...Object.fromEntries(events.map(([status, , glyph]) => [status, glyph])), agent_stopping: "check-circle-linear"};
@@ -66,6 +72,7 @@ export function open(ctx: Ctx) {
     const scope = agent;
     loadError = refused = "";
     typed.clear(); // never shown or saved under another tab, nor over a fresh read
+    menu = null;
     enqueue(ctx, () => load(scope));
 }
 
@@ -114,19 +121,89 @@ export function render(ctx: Ctx): string {
     if (seen && seen.State !== ObserverState.ObserverManaged) return top + box(esc(seen.Reason));
     if (loadError) return top + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
     return top + deliveryHTML(views.get(agent) ?? null, {agent, name: agents[agent], observers: ctx.observers ?? [], mac, draft, refused, eventsOpen,
-        section, sectionIcon: s => icon(sectionIcons[s]), scopes: tabs(ctx), noteOpen,
+        section, sectionIcon: s => icon(sectionIcons[s]), scopes: tabs(ctx), noteOpen, menu, sending: sending?.value,
+        serviceIcon: v => icon(serviceIcons[v] ?? "cloud-linear"),
         addressTyped: typed.has("webhook.url"), glyph: status => icon(glyphs[status]), openIcon: icon("square-top-down-linear"),
         typed: Object.fromEntries(Array.from(typed).filter(([k]) => k !== "webhook.url").map(([k, e]) => [k, e.text]))}); // never the address
 }
 
 /** Run by main.ts after each draw of this view, before focus returns: puts back what the HTML must not hold. */
-export function rendered(root: ParentNode) {
+export function rendered(root: ParentNode, ctx: Ctx) {
     const address = root.querySelector<HTMLInputElement>('[data-key="webhook.url"] input');
     if (address) address.value = typed.get("webhook.url")?.text ?? ""; // a property, not an attribute
     const fold = root.querySelector<HTMLDetailsElement>("details.events");
     if (fold) fold.ontoggle = () => { eventsOpen = fold.open; };
     const note = root.querySelector<HTMLDetailsElement>("details.more");
     if (note) note.ontoggle = () => { noteOpen = note.open; };
+    // Open, a press outside closes the menu; the listener goes with the menu, whatever closed it.
+    if (menu !== null) document.addEventListener("pointerdown", outside, capture);
+    else document.removeEventListener("pointerdown", outside, capture);
+    const service = root.querySelector<HTMLButtonElement>("#h-preset");
+    if (!service) return;
+    service.onkeydown = e => { // main.ts passes on Enter only; serviceKey uses no Alt key but Alt+Down and Alt+Up
+        if (!e.ctrlKey && !e.metaKey && serviceKey(ctx, e.altKey ? `Alt+${e.key}` : e.key)) e.preventDefault(); // no click follows a key used here
+    };
+    service.onkeyup = e => { if (e.key === " ") e.preventDefault(); }; // a button clicks on Space's keyup: the keydown already acted
+    if (grab) service.focus();
+    grab = false;
+    // In view while open, as at the smallest window the list runs past the bottom. Nearest: no scroll when it shows.
+    if (menu !== null) root.querySelector("#h-preset-list")?.scrollIntoView({block: "nearest"});
+}
+
+const capture = {capture: true}; // an object, not true: Node's EventTarget, which the checks use, removes nothing given true
+// Closes the menu where it is drawn and saves nothing. No redraw: the press that closed it still reaches its target.
+function shut() {
+    menu = null;
+    document.removeEventListener("pointerdown", outside, capture);
+    const button = document.getElementById("h-preset"), list = document.getElementById("h-preset-list");
+    button?.setAttribute("aria-expanded", "false");
+    button?.removeAttribute("aria-activedescendant");
+    list?.setAttribute("hidden", "");
+}
+// The button and its label toggle the menu by their click, and the options pick by theirs: a press on them is not outside.
+function outside(e: Event) {
+    if (!(e.target as Element).closest?.('.svc, label[for="h-preset"]')) shut();
+}
+
+const shownService = () => typed.get("webhook.preset")?.text ?? sending?.value ?? views.get(agent!)?.Webhook?.Preset ?? "";
+// A pick goes the way a service chosen in the old menu went, so Telegram still waits for its chat ID; the service shown saves nothing.
+function pick(ctx: Ctx, value: string) {
+    menu = null;
+    ctx.focus = "#h-preset";
+    if (value !== shownService()) hook(ctx, {value} as HTMLInputElement, "webhook.preset", "change"); // the one shown keeps what was typed for it
+    ctx.render(); // a save draws only once it lands
+}
+
+/** The service menu's keys, as the APG select-only combobox: arrows, Home, End and a letter move and save nothing;
+ *  Enter or Space opens the menu, then picks; Escape and Alt+Up close it, saving nothing; Alt+Down opens it; Tab closes it
+ *  and moves on. Returns whether the key was used. */
+export function serviceKey(ctx: Ctx, key: string): boolean {
+    const shown = shownService(), options = withValue(presets, shown), last = options.length - 1;
+    const at = options.findIndex(([v]) => v === (menu ?? shown));
+    let to = at;
+    if (menu !== null && (key === "Enter" || key === " ")) return pick(ctx, menu), true;
+    if (key === "Tab") { // focus moves on
+        if (menu !== null) shut();
+        return false;
+    }
+    if (key === "Escape" || key === "Alt+ArrowUp") {
+        if (menu === null) return false;
+        menu = null;
+        return ctx.render(), true;
+    }
+    if (key === "ArrowDown" && menu !== null) to = Math.min(at + 1, last);
+    else if (key === "ArrowUp" && menu !== null) to = Math.max(at - 1, 0);
+    else if (key === "Home") to = 0;
+    else if (key === "End") to = last;
+    else if (key.length === 1 && key !== " ") { // the next option starting with the letter, after the active one
+        const order = [...options.slice(at + 1), ...options.slice(0, at + 1)];
+        const hit = order.find(([, label]) => label.toLowerCase().startsWith(key.toLowerCase()));
+        if (!hit) return menu !== null;
+        to = options.indexOf(hit);
+    } else if (!["ArrowDown", "ArrowUp", "Alt+ArrowDown", "Enter", " "].includes(key)) return false; // these open the menu on the service shown
+    menu = options[to][0];
+    ctx.render();
+    return true;
 }
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
@@ -135,6 +212,13 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
     const key = b.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
     const rules = views.get(agent!)?.Rules ?? [];
     switch (b.dataset.act) {
+        case "service": // a click opens or closes the menu; focus goes to its button
+            menu = menu === null ? shownService() : null;
+            grab = true;
+            ctx.focus = "#h-preset";
+            return ctx.render();
+        case "service-pick":
+            return pick(ctx, b.dataset.value ?? "");
         case "inherit": // the button goes away: focus moves to the field
             typed.delete(key); // the field shows the inherited value, not text typed over the override
             ctx.focus = `[data-key="${key}"] [data-act="field"]`;
@@ -265,11 +349,13 @@ function hook(ctx: Ctx, t: HTMLInputElement, key: string, type: string) {
         const w = views.get(agent!)?.Webhook;
         typed.delete(key);
         if (!typed.get("webhook.chatId")?.sent) typed.delete("webhook.chatId"); // typed for the service that is gone
-        if (w && t.value === w.Preset) return ctx.render(); // the stored service again: nothing pending
+        if (w && t.value === (sending?.value ?? w.Preset)) return ctx.render(); // the stored service again: nothing pending
         if (w && t.value === "telegram" && !w.ChatID.trim()) { // it needs a chat ID first: both are saved together
             typed.set(key, {text: t.value});
             return ctx.render();
         }
+        const mine = sending = {value: t.value};
+        return save(ctx, set(key, t.value), () => { if (sending === mine) sending = null; });
     }
     if (key !== "webhook.enabled" || !t.checked) return save(ctx, set(key, on ? t.checked : t.value));
     // Turning webhooks on sends the service, the address and chat ID typed and not saved yet, and the switch, in one save.
