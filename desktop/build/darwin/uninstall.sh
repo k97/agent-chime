@@ -21,7 +21,7 @@ if [ "${AGENT_CHIME_UID:-$(id -u)}" = 0 ]; then
 	exit 2
 fi
 
-YES=0 FORCE_ORIGINAL=0 WAIT_PID="" CLAUDE="" APP="${AGENT_CHIME_APP:-/Applications/Agent Chime.app}" APP_GIVEN=0
+YES=0 FORCE_ORIGINAL=0 CODEX_APP_CHECKED=0 WAIT_PID="" CLAUDE="" APP="${AGENT_CHIME_APP:-/Applications/Agent Chime.app}" APP_GIVEN=0
 # The Wails updater swaps into the running bundle's path, so installs from before the rename keep the old name.
 # A test seam for the default drops the real old path unless AGENT_CHIME_OLD_APP names one.
 OLD_APP=/Applications/agent-chime.app
@@ -31,6 +31,8 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 	--yes) YES=1 ;;
 	--original) FORCE_ORIGINAL=1 ;;
+	# Internal, left out of usage: only the app passes it, after checking the config is a shipped template, which this script cannot.
+	--codex-copy-ours) CODEX_APP_CHECKED=1 ;;
 	--wait-pid) WAIT_PID="${2:?--wait-pid needs a pid}"; shift ;;
 	--app) APP="${2:?--app needs a path}"; APP_GIVEN=1; shift ;;
 	--claude) CLAUDE="${2:?--claude needs a path}"; shift ;;
@@ -163,7 +165,7 @@ plan() {
 	else
 		note "  - remove its hooks from Claude Code, Codex, Gemini CLI, Antigravity and OpenCode"
 		note "  - move the app, its folders and the control root to the Trash"
-		if [ "$CODEX_COPY_OURS" = 1 ]; then note "  - move its Codex plugin copy, $CODEX_DIR/claude-notifications-go, to the Trash"; fi
+		if [ "$CODEX_COPY_OURS" != 0 ]; then note "  - move its Codex plugin copy, $CODEX_DIR/claude-notifications-go, to the Trash"; fi
 	fi
 }
 
@@ -312,6 +314,21 @@ trash_all() { # trash_all <label>
 # Asked once in main, before any removal: the last one deletes the ledger's files (plugin.json) and keeps the user's config/config.json.
 codex_copy_ours() { grep -qF '"homepage": "https://github.com/k97/agent-chime"' "$CODEX_DIR/claude-notifications-go/.claude-plugin/plugin.json" 2>/dev/null; }
 
+# What the app's removals leave: folders, config/config.json and its empty lock. The app checked the config is a
+# shipped template (that list is in Go); this checks again that nothing else came in since.
+codex_skeleton() {
+	local d="$CODEX_DIR/claude-notifications-go"
+	[ -d "$d" ] && [ ! -L "$d" ] && [ -z "$(cd "$d" && find . ! -type d ! \( -type f \( -path ./config/config.json -o -path ./config/config.json.lock -empty \) \) -print -quit)" ]
+}
+
+codex_still_ours() { # 1: plugin.json said so at the start; 2: the app said so, before its removals
+	case "$CODEX_COPY_OURS" in
+	1) [ ! -e "$CODEX_DIR/claude-notifications-go/.claude-plugin/plugin.json" ] || codex_copy_ours ;; # the original may have installed while the prompt waited
+	2) codex_skeleton ;;
+	*) return 1 ;;
+	esac
+}
+
 # Step 5
 trash_paths() {
 	TRASHED=("$H/Library/WebKit/io.github.k97.agent-chime" "$H/Library/Caches/io.github.k97.agent-chime"
@@ -321,8 +338,7 @@ trash_paths() {
 	[ "$APP_OK" = 0 ] || TRASHED+=("$APP")
 	[ "$ORIGINAL" = 1 ] || TRASHED+=("$ROOT")
 	[ "$KEEP_CLAUDE_CACHE" = 1 ] || TRASHED+=("$CLAUDE_CACHE")
-	# A plugin.json still here must still be ours: the original may have installed while the prompt waited.
-	if [ "$ORIGINAL" = 0 ] && [ "$CODEX_COPY_OURS" = 1 ] && { [ ! -e "$CODEX_DIR/claude-notifications-go/.claude-plugin/plugin.json" ] || codex_copy_ours; }; then TRASHED+=("$CODEX_DIR/claude-notifications-go"); fi
+	if [ "$ORIGINAL" = 0 ] && codex_still_ours; then TRASHED+=("$CODEX_DIR/claude-notifications-go"); fi
 	trash_all "trashed"
 }
 
@@ -353,7 +369,7 @@ main() {
 	find_claude
 	validate_app
 	detect_original
-	if codex_copy_ours; then CODEX_COPY_OURS=1; fi
+	if codex_copy_ours; then CODEX_COPY_OURS=1; elif [ "$CODEX_APP_CHECKED" = 1 ] && codex_skeleton; then CODEX_COPY_OURS=2; fi
 	plan
 	confirm
 	stop_app

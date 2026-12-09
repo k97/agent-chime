@@ -12,6 +12,13 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 - The setup ticks are green again. Dark mode uses a softer green than before
   the orange.
 
+### Fixed
+
+- Uninstall from the app now also moves Codex's leftover plugin folder,
+  `~/.codex/claude-notifications-go`, to the Trash when it holds only folders
+  and an unchanged settings template. Otherwise it stays, and the uninstall log
+  says so.
+
 ## [0.1.0-alpha.8] - 2026-12-09
 
 Test notifications and a Restart button after setup, and a steadier engine
