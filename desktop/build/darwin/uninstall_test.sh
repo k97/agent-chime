@@ -483,5 +483,41 @@ printf '{"RuntimeRoot":"r","Attestation":null,"Native":{"Path":"%s","Files":null
 run --yes
 check "compact ledger with null fields: still parsed" ledger_works
 
+# --- the helper's sound cache: only agent-chime-*.caf in ~/Library/Sounds is ours ---
+plant_sounds() {
+	mkdir -p "$H/Library/Sounds"
+	touch "$H/Library/Sounds/agent-chime-aaa.caf" "$H/Library/Sounds/agent-chime-bbb.caf" "$H/Library/Sounds/codex-alert-x.wav" "$H/Library/Sounds/mine.caf"
+}
+
+new_case; plant_app; plant_home; plant_sounds
+TRASH_SEAM="" run --yes
+check "sound cache trashed: exits 0" test "$RC" = 0
+check "sound cache trashed: both agent-chime files in ~/.Trash" bash -c '[ -f "$1/.Trash/agent-chime-aaa.caf" ] && [ -f "$1/.Trash/agent-chime-bbb.caf" ] && [ ! -e "$1/Library/Sounds/agent-chime-aaa.caf" ] && [ ! -e "$1/Library/Sounds/agent-chime-bbb.caf" ]' _ "$H"
+check "sound cache trashed: other apps' and the user's sounds stay" bash -c '[ -f "$1/Library/Sounds/codex-alert-x.wav" ] && [ -f "$1/Library/Sounds/mine.caf" ] && [ ! -e "$1/.Trash/mine.caf" ]' _ "$H"
+check "sound cache trashed: the report lists them" bash -c 'grep -qF "trashed $1/Library/Sounds/agent-chime-aaa.caf" <<<"$2" && grep -qF "trashed $1/Library/Sounds/agent-chime-bbb.caf" <<<"$2"' _ "$H" "$OUT"
+check "sound cache trashed: the plan names it" has <(echo "$OUT") "~/Library/Sounds/agent-chime-*.caf"
+unset TRASH_SEAM
+
+new_case; plant_app; plant_home
+run --yes
+check "no sounds folder: exits 0" test "$RC" = 0
+check "no sounds folder: no Sounds line" lacks <(echo "$OUT") "Sounds"
+
+new_case; plant_app; plant_home; mkdir -p "$H/Library/Sounds"; touch "$H/Library/Sounds/mine.caf"
+run --yes
+check "sounds folder without our files: exits 0, no Sounds line" bash -c '[ "$1" = 0 ] && ! grep -q "Sounds" <<<"$2" && [ -f "$3/Library/Sounds/mine.caf" ]' _ "$RC" "$OUT" "$H"
+
+new_case; plant_app; plant_home; plant_sounds
+run --yes --original
+check "original kept: sound cache still trashed" trashed "$H/Library/Sounds/agent-chime-aaa.caf" "$H/Library/Sounds/agent-chime-bbb.caf"
+check "original kept: shared folder still kept" kept
+check "original kept: other sounds stay" test -f "$H/Library/Sounds/mine.caf"
+
+new_case; plant_app; plant_home; plant_sounds
+run --yes
+touch "$H/Library/Sounds/agent-chime-ccc.caf" # the helper prepared another sound after the first run
+run --yes
+check "second run: the new cache file is trashed too" trashed "$H/Library/Sounds/agent-chime-ccc.caf"
+
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

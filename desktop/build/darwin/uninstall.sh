@@ -167,6 +167,7 @@ plan() {
 		note "  - move the app, its folders and the control root to the Trash"
 		if [ "$CODEX_COPY_OURS" != 0 ]; then note "  - move its Codex plugin copy, $CODEX_DIR/claude-notifications-go, to the Trash"; fi
 	fi
+	[ -z "$(sound_cache)" ] || note "  - move Agent Chime's prepared notification sounds (~/Library/Sounds/agent-chime-*.caf) to the Trash"
 }
 
 confirm() {
@@ -329,8 +330,15 @@ codex_still_ours() { # 1: plugin.json said so at the start; 2: the app said so, 
 	esac
 }
 
+# The helper's prepared sounds, rebuilt on demand. Other apps and the user keep sounds here too, so only our prefix.
+sound_cache() {
+	local f
+	for f in "$H"/Library/Sounds/agent-chime-*.caf; do [ ! -e "$f" ] || printf '%s\n' "$f"; done
+}
+
 # Step 5
 trash_paths() {
+	local p
 	TRASHED=("$H/Library/WebKit/io.github.k97.agent-chime" "$H/Library/Caches/io.github.k97.agent-chime"
 		"$H/Library/Caches/agent-chime" "$H/Library/Application Support/agent-chime"
 		"$H/Library/Preferences/$APP_ID.plist" "$H/Library/HTTPStorages/$APP_ID" "$H/Library/HTTPStorages/$APP_ID.binarycookies"
@@ -339,6 +347,7 @@ trash_paths() {
 	[ "$ORIGINAL" = 1 ] || TRASHED+=("$ROOT")
 	[ "$KEEP_CLAUDE_CACHE" = 1 ] || TRASHED+=("$CLAUDE_CACHE")
 	if [ "$ORIGINAL" = 0 ] && codex_still_ours; then TRASHED+=("$CODEX_DIR/claude-notifications-go"); fi
+	while IFS= read -r p; do TRASHED+=("$p"); done < <(sound_cache)
 	trash_all "trashed"
 }
 

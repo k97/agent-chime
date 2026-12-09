@@ -42,6 +42,8 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
   `~/.codex/claude-notifications-go`, to the Trash when it holds only folders
   and an unchanged settings template. Otherwise it stays, and the uninstall log
   says so.
+- Uninstall also moves Agent Chime's prepared notification sounds,
+  `~/Library/Sounds/agent-chime-*.caf`, to the Trash.
 
 ## [0.1.0-alpha.8] - 2026-12-09
 
