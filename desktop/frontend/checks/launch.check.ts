@@ -123,9 +123,10 @@ assert.equal(screen2.removed, true, "a successful first load takes the screen aw
 
 // 5. An error the app does not catch must not leave the screen up either. A throw while a view is imported
 // happens before main.ts runs, so index.html carries a tiny script ahead of the module that listens for it.
-const inline = html.slice(html.indexOf("<body")).match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? ""; // the head one sets html.glass
+const bodyAt = html.indexOf("<body"); // the head script sets html.glass
+const inline = html.slice(bodyAt).match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
 assert.ok(inline, "index.html has no inline script before the module");
-assert.ok(html.indexOf("<script>") < html.indexOf('<script type="module"'), "it must run before the module");
+assert.ok(html.indexOf("<script>", bodyAt) < html.indexOf('<script type="module"'), "it must run before the module");
 const fire = (type: string) => [...(listeners[type] ?? [])].forEach(f => f());
 const pending = () => ({Installs: () => new Promise(() => {}), Observers: () => new Promise(() => {}), Actions: async () => set, CanUninstall: async () => false, Usage: async () => noUsage});
 (globalThis as any).fakeApp = pending();
