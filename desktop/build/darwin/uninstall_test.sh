@@ -222,6 +222,46 @@ run --yes
 check "Codex remove drops plugin.json: our copy still trashed, config with it" test -f "$T/trash/claude-notifications-go/config/config.json"
 check "Codex remove drops plugin.json: no LEFT line" lacks <(echo "$OUT") "Codex's install copy"
 
+# The in-app Uninstall runs the engine's removals before this script: they leave folders and the template, no plugin.json.
+plant_codex_skeleton() {
+	local c="$H/.codex/claude-notifications-go"
+	mkdir -p "$c/.claude-plugin" "$c/bin" "$c/sounds/packs/a" "$c/config"
+	cp "$(dirname "$SCRIPT")/../../../config/config.json" "$c/config/config.json"
+	: >"$c/config/config.json.lock"
+}
+
+new_case; plant_app; plant_home; plant_codex_skeleton
+run --yes --codex-copy-ours
+check "app-checked Codex skeleton: trashed" trashed "$H/.codex/claude-notifications-go"
+check "app-checked Codex skeleton: the plan names it" has <(echo "$OUT") "move its Codex plugin copy"
+check "app-checked Codex skeleton: no LEFT line" lacks <(echo "$OUT") "Codex's install copy"
+
+new_case; plant_app; plant_home; plant_codex_skeleton
+echo '{"custom":true}' >"$H/.codex/claude-notifications-go/config/config.json"
+run --yes # the app leaves the flag out for an edited config
+check "Codex skeleton, edited config: kept" test -f "$H/.codex/claude-notifications-go/config/config.json"
+check "Codex skeleton, edited config: LEFT line" has <(echo "$OUT") "Codex's install copy"
+
+new_case; plant_app; plant_home; plant_codex_skeleton
+touch "$H/.codex/claude-notifications-go/sounds/packs/a/mine.wav"
+run --yes --codex-copy-ours
+check "Codex skeleton, unknown file: kept" test -f "$H/.codex/claude-notifications-go/sounds/packs/a/mine.wav"
+check "Codex skeleton, unknown file: LEFT line" has <(echo "$OUT") "Codex's install copy"
+check "Codex skeleton, unknown file: the plan does not name it" lacks <(echo "$OUT") "move its Codex plugin copy"
+
+new_case; plant_app; plant_home; plant_codex_skeleton
+run --yes # a template match says no user settings, not whose: the original's emptied copy looks the same
+check "Codex skeleton without the app's check: kept" test -d "$H/.codex/claude-notifications-go/config"
+check "Codex skeleton without the app's check: LEFT line" has <(echo "$OUT") "Codex's install copy"
+
+new_case; plant_app; plant_home; plant_codex_skeleton; plant_codex_copy "$CODEX_THEIRS"
+ENGINE_OLD=1 run --yes --codex-copy-ours # an old engine keeps the original's plugin.json in place
+check "original's Codex copy with the flag: not trashed" test -f "$H/.codex/claude-notifications-go/.claude-plugin/plugin.json"
+
+new_case; plant_app; plant_home; plant_codex_skeleton
+run --yes --original --codex-copy-ours
+check "original present, Codex skeleton with the flag: kept" test -d "$H/.codex/claude-notifications-go/config"
+
 new_case; plant_app; plant_home; mkplist "$APP" com.example.other
 mkdir -p "$APP/Contents/MacOS"
 ln -s "$(command -v sleep)" "$APP/Contents/MacOS/agent-chime"

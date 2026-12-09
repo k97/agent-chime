@@ -1,13 +1,18 @@
 package main
 
 import (
+	"bytes"
 	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 
+	"github.com/777genius/agent-notifications/desktop/engine"
+	"github.com/777genius/agent-notifications/internal/codexsetup"
+	"github.com/777genius/agent-notifications/internal/config"
 	"github.com/777genius/agent-notifications/internal/installruntime"
 )
 
@@ -71,6 +76,9 @@ func (a *App) Uninstall() error {
 	home, _ := os.UserHomeDir()
 	l, pending, lerr := installruntime.ReadOwnership(a.controlRoot)
 	original := originalHere(l, pending, lerr, home, a.os(), runtime.GOARCH, a.runner())
+	// Also before: the last Remove deletes plugin.json, which says the Codex copy is ours, so the script cannot tell.
+	codexCopy := filepath.Join(engine.AgentDir("codex", home, os.Getenv), codexsetup.InstallDirName)
+	codexOurs := !original && ourCodexCopy(codexCopy)
 	var errs []error
 	for _, agent := range uninstallRemoveOrder {
 		if act, err := a.actions(agent); err == nil && act.Remove {
@@ -90,6 +98,9 @@ func (a *App) Uninstall() error {
 	if original {
 		args = append(args, "--original")
 	}
+	if codexOurs && codexSkeleton(codexCopy) {
+		args = append(args, "--codex-copy-ours")
+	}
 	start := a.start
 	if start == nil {
 		start = startDetached
@@ -105,4 +116,35 @@ func (a *App) Uninstall() error {
 		a.app.Quit()
 	}
 	return nil
+}
+
+// ourCodexCopy says the Codex copy is Agent Chime's, by the homepage uninstall.sh also looks for.
+func ourCodexCopy(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, ".claude-plugin", "plugin.json"))
+	return err == nil && bytes.Contains(b, []byte(`"homepage": "https://github.com/k97/agent-chime"`))
+}
+
+var errNotSkeleton = errors.New("not only what the Removes leave")
+
+// codexSkeleton says the copy holds only folders, at most a config/config.json that is
+// a template some release shipped, and its empty lock: nothing of the user's.
+func codexSkeleton(dir string) bool {
+	return filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if !d.Type().IsRegular() {
+			return errNotSkeleton
+		}
+		switch rel, _ := filepath.Rel(dir, p); rel {
+		case filepath.Join("config", "config.json"):
+			return config.CheckHistorical(config.LegacyContext{Candidates: []config.HistoricalCandidate{{Path: p}}}, config.ReadFileSnapshot)
+		case filepath.Join("config", "config.json.lock"):
+			if info, err := d.Info(); err != nil || info.Size() != 0 {
+				return errNotSkeleton
+			}
+			return nil
+		}
+		return errNotSkeleton
+	}) == nil
 }

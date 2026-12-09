@@ -7,6 +7,12 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Fixed
+
+- Uninstall from the app now moves Codex's empty plugin folder,
+  `~/.codex/claude-notifications-go`, to the Trash. If you changed its settings
+  or added files, it stays, and the uninstall log says so.
+
 ## [0.1.0-alpha.8] - 2026-12-09
 
 Test notifications and a Restart button after setup, and a steadier engine

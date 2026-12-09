@@ -188,3 +188,78 @@ func TestUninstallOriginalReadBeforeRemoves(t *testing.T) {
 		t.Fatalf("Uninstall = %v, a Remove dropped the marker: %v, args %q", err, removed, args)
 	}
 }
+
+// The Codex copy is read as ours before the Removes, whose last one deletes plugin.json; the
+// flag goes to the script only when what they leave is folders and an untouched shipped template.
+func TestUninstallCodexSkeleton(t *testing.T) {
+	template, err := os.ReadFile(filepath.Join("..", "config", "config.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ours := `{"name":"claude-notifications-go","homepage": "https://github.com/k97/agent-chime"}`
+	for _, tc := range []struct {
+		name, plugin, config, extra string
+		original, want              bool
+	}{
+		{name: "ours, template", plugin: ours, config: string(template), want: true},
+		{name: "ours, no config", plugin: ours, want: true},
+		{name: "ours, edited config", plugin: ours, config: `{"custom":true}`},
+		{name: "ours, unknown file", plugin: ours, config: string(template), extra: "sounds/packs/a/mine.wav"},
+		{name: "the original's copy", plugin: `{"name":"claude-notifications-go","author":{"name":"777genius"}}`, config: string(template)},
+		{name: "the original is here", plugin: ours, config: string(template), original: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls [][]string
+			app, _, _ := claudeApp(t, &calls)
+			fakeScript(t)
+			if _, err := app.SetUp("claude"); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("CODEX_HOME", t.TempDir())
+			copyDir := filepath.Join(os.Getenv("CODEX_HOME"), "claude-notifications-go")
+			plugin := filepath.Join(copyDir, ".claude-plugin", "plugin.json")
+			files := map[string]string{".claude-plugin/plugin.json": tc.plugin, "config/config.json.lock": ""}
+			if tc.config != "" {
+				files["config/config.json"] = tc.config
+			}
+			if tc.extra != "" {
+				files[tc.extra] = "x"
+			}
+			for name, body := range files {
+				p := filepath.Join(copyDir, filepath.FromSlash(name))
+				if err := errors.Join(os.MkdirAll(filepath.Dir(p), 0o700), os.WriteFile(p, []byte(body), 0o600)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := os.MkdirAll(filepath.Join(copyDir, "bin"), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if tc.original {
+				home, _ := os.UserHomeDir()
+				plugins := filepath.Join(engine.AgentDir("claude", home, os.Getenv), "plugins")
+				if err := errors.Join(os.MkdirAll(plugins, 0o700), os.WriteFile(filepath.Join(plugins, "installed_plugins.json"), []byte(`{"version":2,"plugins":{"claude-notifications-go@agent-chime":[{"scope":"user"}],"claude-notifications-go@claude-notifications-go":[{"scope":"user"}]}}`), 0o600)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			run := app.run
+			app.run = func(ctx context.Context, bin string, env []string, args ...string) (string, error) {
+				if slices.Contains(args, "uninstall") { // as the last consumer's removal does
+					_ = os.Remove(plugin)
+				}
+				return run(ctx, bin, env, args...)
+			}
+			app.confirm = func() bool { return true }
+			var args []string
+			app.start = func(_, _ string, a ...string) error { args = a; return nil }
+			if err := app.Uninstall(); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(plugin); !os.IsNotExist(err) {
+				t.Fatalf("no Remove deleted plugin.json: %v", err)
+			}
+			if got := slices.Contains(args, "--codex-copy-ours"); got != tc.want {
+				t.Fatalf("--codex-copy-ours passed: %v, want %v: %q", got, tc.want, args)
+			}
+		})
+	}
+}
