@@ -178,6 +178,17 @@ func (a *App) SendTest(agent, status string) error {
 	return errors.New("No engine found. Send test needs the Agent Chime build: see Preferences.")
 }
 
+// SendSetupTest sends one test notification through the engine the agents set
+// up by the app run: the record's shared runtime, where their hooks point.
+// Without a record, the first ready engine sends it, as Send test does.
+func (a *App) SendSetupTest() error {
+	l, _, err := installruntime.ReadOwnership(a.controlRoot)
+	if err != nil || l.RuntimeRoot == "" {
+		return a.SendTest("", "task_complete")
+	}
+	return engine.Locate("claude", a.os(), l.RuntimeRoot, a.runner()).SendTest(context.Background(), a.runner(), "task_complete")
+}
+
 // ChooseSoundFile returns "" when the dialog is cancelled.
 func (a *App) ChooseSoundFile() (string, error) {
 	path, err := a.app.Dialog.OpenFile().AddFilter("Sounds", "*.mp3;*.wav;*.flac;*.ogg;*.aiff").PromptForSingleSelection()

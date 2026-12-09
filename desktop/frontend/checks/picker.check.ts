@@ -36,6 +36,7 @@ const result = (what: string, agent: string) => async () => {
     Actions: async (agent: string) => { const a = table[agent] ?? (agent === "antigravity" ? act({Other: true, SetUp: "", Reason: other}) : undefined); if (a instanceof Error) throw a; return a; },
     SetUp: (agent: string) => result("set", agent)(),
     Remove: (agent: string) => result("remove", agent)(),
+    SendSetupTest: async () => { calls.push("test"); await gate.test; if (failing.has("test")) throw new Error(failText); },
 };
 const {render, click, change, load, needsFirst} = await import("../src/picker.ts");
 
@@ -100,7 +101,7 @@ assert.equal(ctx.focus, '[data-act="pk-close"]', "focus goes to Done");
 assert.match(render(ctx, {first: true}), /aria-live="polite"/);
 html = render(ctx, {first: true});
 assert.ok(html.includes("codex is set up. " + steps.codex) && html.includes("gemini is set up. Restart Gemini CLI.<br>Careful."));
-assert.ok(barOf(html).includes('data-act="pk-close">Done<') && !html.includes("data-act=\"pk-set\"") && !html.includes("Not now"), "after a run the bar holds Done alone");
+assert.ok(barOf(html).includes('<button class="btn" data-act="pk-test" >Send test notification</button><button class="btn cta" data-act="pk-close">Done</button>') && !html.includes("data-act=\"pk-set\"") && !html.includes("Not now"), "after a run the bar holds Send test and Done");
 assert.equal(checks, 1, "the app reads the agents again after");
 click(ctx, btn("pk-close"));
 assert.equal(ctx.first, false);
@@ -330,4 +331,34 @@ click(ctx, btn("pk-set"));
 await settle();
 assert.deepEqual(calls, ["set:antigravity"]);
 assert.ok(render(ctx, {first: true}).includes("antigravity is set up. Restart Antigravity."));
+// 11. Send test notification: beside Done after a run that set something up; one at a time; what it said shows in the bar.
+await reset({...idle});
+click(ctx, btn("pk-set"));
+await settle();
+calls.length = 0;
+let releaseTest!: () => void;
+gate.test = new Promise(r => { releaseTest = r; });
+click(ctx, btn("pk-test"));
+click(ctx, btn("pk-test"));
+html = render(ctx, {first: true});
+assert.match(barOf(html), /aria-live="polite">Sending…<[\s\S]*data-act="pk-test" aria-disabled="true"/);
+releaseTest();
+await settle();
+assert.deepEqual(calls, ["test"], "a second press while sending does nothing");
+assert.ok(barOf(render(ctx, {first: true})).includes("Test notification sent. If you don't see it, check Notifications in System Settings."));
+failing.add("test"); failText = "desktop notifications <b>off</b>"; gate = {};
+click(ctx, btn("pk-test"));
+await settle();
+assert.ok(barOf(render(ctx, {first: true})).includes("desktop notifications &lt;b&gt;off&lt;/b&gt;"), "the error, escaped");
+click(ctx, btn("pk-close"));
+await reset({...idle});
+click(ctx, btn("pk-test"));
+assert.deepEqual(calls, [], "no test before a run");
+// Every agent failed: nothing to test.
+failing = new Set(["codex", "opencode", "gemini"]);
+click(ctx, btn("pk-set"));
+await settle();
+html = render(ctx, {first: true});
+assert.ok(!html.includes("pk-test") && barOf(html).includes(">Done<"));
+click(ctx, btn("pk-close"));
 console.log("picker ok");

@@ -13,6 +13,7 @@ const listed = [...supported].sort((a, b) => a[1].localeCompare(b[1])); // the r
 const soon: [id: string, name: string, logo: IconName][] = [["qoder", "Qoder", "qoder-logo"], ["cursor", "Cursor CLI", "cursor-logo"], ["pi", "Pi", "pi-logo"]];
 
 export const doneKey = "picker-done";
+const sentText = "Test notification sent. If you don't see it, check Notifications in System Settings.";
 const otherText = "Set up by another installation. Agent Chime leaves it as it is.", notFound = "Not found on this Mac";
 
 type Line = {agent: string; kind: "ok" | "info" | "bad"; text: string};
@@ -20,6 +21,7 @@ const rows: Record<string, Actions | string | undefined> = {}; // an Actions, or
 const ticks: Record<string, boolean> = {}; // what the user chose; unset means the default
 let phase: "ready" | "running" | "results" = "ready", acting = "", current = "", lines: Line[] = []; // acting: the agent being removed; current: being set up
 let opened: Record<string, boolean> = {}; // the ticks the picker opened with, for Revert
+let testing = false, tested = ""; // Send test notification after a run: running, and what it said
 /** Starts the ticks over from the defaults, with `to` on top, and takes that as what the picker opened with. */
 const reset = (to: Record<string, boolean> = {}) => { for (const k in ticks) delete ticks[k]; Object.assign(ticks, to); opened = {...to}; };
 
@@ -85,7 +87,10 @@ export function render(ctx: Ctx, {first, note = ""}: {first: boolean; note?: str
     const set = `<button class="btn cta" data-act="pk-set" ${phase === "ready" && jobs.length ? "" : off || "disabled"}>${first ? "Set up" : "Apply"}</button>`;
     let meta = "", buttons = `<button class="btn cta" data-act="pk-close">Done</button>`;
     if (phase === "results") {
-        // the bar holds Done alone
+        if (lines.some(l => l.kind !== "bad")) { // something was set up: offer a test beside Done
+            meta = testing ? "Sending…" : esc(tested);
+            buttons = `<button class="btn" data-act="pk-test" ${testing ? `aria-disabled="true"` : ""}>Send test notification</button>` + buttons;
+        }
     } else if (first) {
         meta = jobs.length ? `${jobs.length} agent${jobs.length === 1 ? "" : "s"} ticked` : "No agents ticked";
         buttons = `<button class="btn" data-act="pk-close" ${off}>${other ? "Continue" : "Not now"}</button>` + set;
@@ -114,6 +119,7 @@ async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][
     if (phase === "running") return;
     phase = "running";
     lines = [];
+    tested = "";
     ctx.render();
     for (const [agent, job] of jobs) {
         if (!removing) {
@@ -155,6 +161,12 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
             reset(opened);
             ctx.focus = '[data-act="pk-tick"]:enabled'; // the bar and its button may go away
             return ctx.render();
+        case "pk-test":
+            if (phase !== "results" || testing) return;
+            testing = true;
+            ctx.render();
+            return void App.SendSetupTest().then(() => { tested = sentText; }, e => { tested = e instanceof Error ? e.message : String(e); })
+                .finally(() => { testing = false; ctx.render(); });
         case "pk-close":
             if (phase === "running") return;
             ctx.remember(doneKey, "1");

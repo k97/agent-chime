@@ -7,6 +7,12 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Added
+
+- After setting up agents, **Send test notification** beside Done sends one
+  notification through the installed engine, to check that alerts reach you.
+  It does not check that each agent has loaded its hook yet.
+
 ### Changed
 
 - The agent list is in alphabetical order. Claude Code is still set up last.
