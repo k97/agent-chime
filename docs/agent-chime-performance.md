@@ -91,7 +91,7 @@ the build that is already installed, and use tests and harnesses for new code.
 | 2026-12-09 | alpha.9 | Each focus on Sounds starts `osascript` (150 ms), with no coalescing | Backlog |
 | 2026-12-09 | alpha.9 | The keyboard volume control re-renders the page on every arrow press | Backlog |
 | 2026-12-09 | alpha.9 | The Stop hook parses the whole transcript: the banner is 3–4 s late on a 329 MB transcript | Backlog (upstream) |
-| 2026-12-09 | alpha.9 | The sound cache is never pruned: worst case about 465 MB | Backlog |
+| 2026-12-09 | alpha.9 | The sound cache is never pruned: worst case about 465 MB | Fixed (unreleased): a use refreshes the file's date; `agent-chime-*.caf` files unused for 7 days are removed |
 | 2026-12-09 | alpha.9 | An unanswered permission prompt can leave notifier helpers waiting | Backlog (upstream) |
 | 2026-12-09 | alpha.9 | Engine binaries are stored about 4 times, including amd64 copies on Apple silicon | Backlog |
 | 2026-12-09 | alpha.9 | The engine log never rotates (about 66 KB/h) | Backlog (upstream) |

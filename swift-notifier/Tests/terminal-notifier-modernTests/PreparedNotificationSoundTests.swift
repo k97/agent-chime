@@ -9,12 +9,10 @@ final class PreparedNotificationSoundTests: XCTestCase {
             let destination = directory.appendingPathComponent("Library/Sounds")
             let first = try PreparedNotificationSound.prepare(source: source, volume: 0.25, destinationDirectory: destination)
             let firstData = try Data(contentsOf: first)
-            let firstDate = try first.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate
             let second = try PreparedNotificationSound.prepare(source: source, volume: 0.25, destinationDirectory: destination)
             XCTAssertEqual(first, second)
             XCTAssertTrue(first.lastPathComponent.hasPrefix("agent-chime-"))
             XCTAssertEqual(try Data(contentsOf: second), firstData)
-            XCTAssertEqual(try second.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate, firstDate)
             let louder = try PreparedNotificationSound.prepare(source: source, volume: 1, destinationDirectory: destination)
             XCTAssertNotEqual(first, louder)
             _ = try fixture(in: directory, frames: 256)
@@ -25,6 +23,50 @@ final class PreparedNotificationSoundTests: XCTestCase {
             XCTAssertThrowsError(try PreparedNotificationSound.prepare(source: source, volume: 0.25, destinationDirectory: destination))
         }
     }
+    func testPreparePrunesOnlyOwnCacheFilesUnusedForSevenDays() throws {
+        try withDirectory { directory in
+            let source = try fixture(in: directory)
+            let destination = directory.appendingPathComponent("Sounds")
+            try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
+            let old = Date().addingTimeInterval(-8 * 24 * 60 * 60)
+            let recent = Date().addingTimeInterval(-6 * 24 * 60 * 60)
+            func place(_ name: String, _ date: Date) throws -> URL {
+                let url = destination.appendingPathComponent(name)
+                try Data("x".utf8).write(to: url)
+                try FileManager.default.setAttributes([.modificationDate: date], ofItemAtPath: url.path)
+                return url
+            }
+            let stale = try place("agent-chime-stale.caf", old)
+            let fresh = try place("agent-chime-fresh.caf", recent)
+            let kept = try [
+                place("mine.caf", old), place("other-agent-chime.caf", old),
+                place("agent-chime-notes.aiff", old), place(".agent-chime-preparing-x.caf", old),
+                place(".agent-chime-input-x.mp3", old),
+            ]
+            let prepared = try PreparedNotificationSound.prepare(source: source, volume: 0.5, destinationDirectory: destination)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path))
+            for url in [fresh, prepared] + kept {
+                XCTAssertTrue(FileManager.default.fileExists(atPath: url.path), url.lastPathComponent)
+            }
+        }
+    }
+
+    func testCacheHitRefreshesDateAndKeepsReturnedFileEvenIfOld() throws {
+        try withDirectory { directory in
+            let source = try fixture(in: directory)
+            let destination = directory.appendingPathComponent("Sounds")
+            let prepared = try PreparedNotificationSound.prepare(source: source, volume: 0.5, destinationDirectory: destination)
+            let old = Date().addingTimeInterval(-30 * 24 * 60 * 60)
+            try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: prepared.path)
+            let hit = try PreparedNotificationSound.prepare(source: source, volume: 0.5, destinationDirectory: destination)
+            XCTAssertEqual(hit, prepared)
+            XCTAssertTrue(FileManager.default.fileExists(atPath: hit.path))
+            // Read the file system, not the URL's cached resource values.
+            let date = try XCTUnwrap(FileManager.default.attributesOfItem(atPath: hit.path)[.modificationDate] as? Date)
+            XCTAssertGreaterThan(date, Date().addingTimeInterval(-60))
+        }
+    }
+
     private func withDirectory(_ body: (URL) throws -> Void) throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
