@@ -451,7 +451,7 @@ func setupResult(agent string, r setup.Report) SetupResult {
 	next := "Restart " + setupAgents[agent] + "."
 	switch agent {
 	case "codex":
-		next = "In Codex, run /hooks and trust Agent Chime, then start a new session."
+		next = "Start Codex and trust Agent Chime's hooks when it asks."
 	case "claude":
 		next = "Start a new Claude Code session."
 	}

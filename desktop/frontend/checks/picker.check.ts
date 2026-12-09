@@ -21,7 +21,7 @@ const notice = "Another notification helper is active on this Mac.";
 let table: Record<string, A | Error> = {};
 const calls: string[] = [];
 let gate: Record<string, Promise<void>> = {}, failing = new Set<string>(), failText = "";
-const steps: Record<string, string> = {codex: "In Codex, run /hooks and trust Agent Chime, then start a new session.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI.", antigravity: "Restart Antigravity.", claude: "Start a new Claude Code session."};
+const steps: Record<string, string> = {codex: "Start Codex and trust Agent Chime's hooks when it asks.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI.", antigravity: "Restart Antigravity.", claude: "Start a new Claude Code session."};
 let running = 0, overlap = false, appOpen = "", restartSays = "";
 const result = (what: string, agent: string) => async () => {
     calls.push(`${what}:${agent}`);

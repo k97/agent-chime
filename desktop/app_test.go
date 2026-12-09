@@ -543,7 +543,7 @@ func mustSetUp(t *testing.T, app *App) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Message+" "+got.NextStep != "Codex is set up. In Codex, run /hooks and trust Agent Chime, then start a new session." {
+	if got.Message+" "+got.NextStep != "Codex is set up. Start Codex and trust Agent Chime's hooks when it asks." {
 		t.Fatalf("SetUp = %+v", got)
 	}
 }
