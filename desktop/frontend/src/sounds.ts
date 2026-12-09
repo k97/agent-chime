@@ -34,7 +34,7 @@ let agent: string | null = null; // read from storage on the first refresh
 let view: View | null = null, list: SoundInfo[] = [], loadError = "";
 let notice: {html: string; bad?: boolean} | null = null;
 let open = "", playing = "", sent = "";
-let silent = false; // macOS alert volume is 0; read on open and on every check, never polled
+let silent = false; // macOS alert volume is 0; read on open, on every check and on window focus, never polled
 // The closable notes on screen, by the key that remembers each one closed: [key, text]. A note stays closed
 // across launches while its text is the one closed; a different text shows again.
 let notes: [string, string][] = [];
@@ -189,7 +189,17 @@ export function refresh(ctx: Ctx) {
     const seen = observer(ctx);
     if (seen) cues.open(ctx, seen);
     enqueue(ctx, () => load(ctx));
-    void App.AlertVolumeSilent().catch(() => false).then(s => { silent = s; ctx.render(); }); // unknown shows nothing
+    recheck(ctx);
+}
+
+/** Reads macOS alert volume again, also when the window regains focus. Draws only on a change: a draw replaces
+ *  all of main, and a read must not disturb what is being edited. A failed read is unknown, which shows nothing. */
+export function recheck(ctx: Ctx) {
+    void App.AlertVolumeSilent().catch(() => false).then(s => {
+        if (s === silent) return;
+        silent = s;
+        ctx.render();
+    });
 }
 
 // An agent gets a tab once its engine is installed, an observer once it is registered.

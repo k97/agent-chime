@@ -449,4 +449,29 @@ calls.length = 0;
 setup.click(ctx, button({act: "pk-sound"}));
 await settle();
 assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker's button on");
+// Back from System Settings (window focus): read again, and draw only when the reading changed.
+{
+    const draw = ctx.render;
+    let drawn = 0;
+    ctx.render = () => { drawn++; };
+    await tab("claude");
+    drawn = 0;
+    sounds.recheck(ctx);
+    await settle();
+    assert.equal(drawn, 0, "unchanged: no redraw, so nothing being edited is reset");
+    silent = true;
+    sounds.recheck(ctx);
+    await settle();
+    assert.equal(drawn, 1, "changed to 0: one redraw");
+    assert.ok(sounds.render(ctx).includes(warning), "the warning shows");
+    sounds.recheck(ctx);
+    await settle();
+    assert.equal(drawn, 1, "still 0: no second redraw");
+    silent = false;
+    sounds.recheck(ctx);
+    await settle();
+    assert.equal(drawn, 2, "raised again: one redraw");
+    assert.ok(!sounds.render(ctx).includes(warning), "the warning goes");
+    ctx.render = draw;
+}
 console.log("cue tabs ok");

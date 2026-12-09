@@ -210,7 +210,12 @@ document.addEventListener("visibilitychange", () => document.hidden && sounds.fl
 function reloadSessions() {
     if (current === "sessions") sessions.refresh(ctx);
 }
-addEventListener("focus", reloadSessions);
+// Back in the window: the alert volume may have been changed in System Settings meanwhile.
+addEventListener("focus", () => {
+    reloadSessions();
+    if (ctx.first || current === "setup") picker.recheck(ctx);
+    else if (current === "sounds") sounds.recheck(ctx);
+});
 setInterval(() => document.hidden || reloadSessions(), 5000);
 
 render();
