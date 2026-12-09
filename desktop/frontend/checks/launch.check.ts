@@ -219,11 +219,15 @@ assert.equal(pinned(), false, "a render reads scrollTop again");
 main.innerHTML = "held";
 show("about"); show("about");
 assert.equal(main.innerHTML, "held", "no draw under the pointer: it would replace the slider and end the drag");
-assert.equal(listeners.pointerup?.length, 1, "one wait, however many renders asked");
+assert.ok(listeners.pointerup?.length === 1 && listeners.pointercancel?.length === 1, "one wait, however many renders asked");
 (globalThis as any).dragging = false;
 fire("pointerup");
+assert.equal(main.innerHTML, "held", "not inside the event: :active may still match");
+(timers.at(-1)![1] as () => void)();
 assert.notEqual(main.innerHTML, "held", "drawn once the slider is let go");
-assert.equal(listeners.pointerup?.length ?? 0, 0);
+const queued = timers.length;
+fire("pointercancel");
+assert.equal(timers.length, queued, "the other listener draws nothing more");
 // Focus: 10px clear of the header's visible part, whatever its height (one row, or wrapped to two).
 Object.assign(main, {rect: {top: 0, bottom: 680}, clientTop: 28});
 main.querySelector(":scope > .head").rect = {top: 12, bottom: 130};

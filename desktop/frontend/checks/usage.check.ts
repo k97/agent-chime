@@ -6,7 +6,7 @@ const on = {Available: true, On: true};
 // On by default from the first start: the switch shows on, with no notice and no buttons to answer.
 assert.match(usageRow(on), /<input[^>]* checked [^>]*>/);
 assert.doesNotMatch(usageRow(on), /disabled|<button|usage-notice/);
-for (const said of ["Google Analytics", "app version", "operating system", "random ID", "Never your files", "Off deletes the ID"]) assert.ok(usageRow(on).includes(said), said);
+assert.ok(usageRow(on).includes("Once per start, to Google Analytics: app version, operating system and a random ID. Never your files or agent output. Off deletes the ID."));
 
 // The switch shows the choice; a build that sends nothing has it off and disabled.
 assert.doesNotMatch(usageRow({...on, On: false}), /checked/);

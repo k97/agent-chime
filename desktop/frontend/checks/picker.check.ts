@@ -254,6 +254,9 @@ tick("codex", true);
 html = render(ctx, {first: false});
 assert.ok(!html.includes('data-act="pk-close"') && barOf(html).includes('data-act="pk-set" >Apply<') && / checked/.test(rowOf(html, "codex")), "the tick leaves the results: Apply, not Done");
 tick("codex", false);
+click(ctx, btn("pk-set")); await settle(); // results again
+click(ctx, btn("pk-remove", "codex")); await settle();
+assert.ok(calls.includes("remove:codex") && !render(ctx, {first: false}).includes('data-act="pk-close"'), "Remove after a run works and leaves the results");
 // A Remove: one at a time while it runs; then the result shows on its row and the other rows work again, no Done.
 const setUpRow = act({Remove: true, SetUp: "repair"});
 await reset({codex: setUpRow, opencode: setUpRow, gemini: act({Found: false})});

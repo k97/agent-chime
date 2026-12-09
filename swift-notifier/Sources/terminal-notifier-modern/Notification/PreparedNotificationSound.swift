@@ -78,18 +78,18 @@ enum PreparedNotificationSound {
             try FileManager.default.removeItem(at: stagingURL)
         }
         succeeded = true
-        pruneUnused(in: destinationDirectory, keeping: outputURL)
+        pruneUnused(in: destinationDirectory)
         return outputURL
     }
 
     // Best effort: removes only this helper's agent-chime-*.caf files unused for
     // 7 days. Hidden .agent-chime-* temp files are left to their own cleanup.
-    private static func pruneUnused(in directory: URL, keeping kept: URL) {
+    private static func pruneUnused(in directory: URL) {
         let cutoff = Date().addingTimeInterval(-7 * 24 * 60 * 60)
         let keys: [URLResourceKey] = [.isRegularFileKey, .contentModificationDateKey]
         let files = (try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: keys, options: .skipsHiddenFiles)) ?? []
-        for file in files where file.lastPathComponent != kept.lastPathComponent
-            && file.lastPathComponent.hasPrefix("agent-chime-") && file.pathExtension == "caf" {
+        // The file just made is new, so the 7-day cutoff never reaches it.
+        for file in files where file.lastPathComponent.hasPrefix("agent-chime-") && file.pathExtension == "caf" {
             guard let values = try? file.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
                   let date = values.contentModificationDate, date < cutoff else { continue }
             try? FileManager.default.removeItem(at: file)

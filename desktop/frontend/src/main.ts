@@ -126,12 +126,17 @@ function sidebar(rail: boolean) {
 }
 sidebar(ctx.remember("sidebar") === "rail");
 
-let held = false;
+let waiting = false; // a render is waiting for a slider to be let go
+function release() {
+    if (!waiting) return; // the other of the two listeners: already drawn
+    waiting = false;
+    setTimeout(render); // after the event, so :active no longer matches
+}
 function render() {
     // A render replaces the slider under the pointer and ends the drag, so it waits for the release.
     if (main.querySelector("input[type=range]:active")) {
-        if (!held) addEventListener("pointerup", () => { held = false; render(); }, {once: true});
-        held = true;
+        if (!waiting) for (const type of ["pointerup", "pointercancel"]) addEventListener(type, release, {once: true});
+        waiting = true;
         return;
     }
     // Re-rendering replaces the controls; put focus back on the same one.

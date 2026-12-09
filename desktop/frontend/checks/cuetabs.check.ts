@@ -5,7 +5,7 @@ import {registerHooks} from "node:module";
 const calls: unknown[][] = [];
 const views: Record<string, any> = {};
 let refuse = ""; // the error the next SaveCues returns
-let silent = false, readFails = false; // what AlertVolumeSilent reads, or that the call itself fails; not in calls, so the call lists below stay as they are
+let silent = false, readFails = false, reads = 0; // what AlertVolumeSilent reads, or that the call itself fails; not in calls, so the call lists below stay as they are
 const view = (Agent: string, Revision: string) => ({Agent, Path: `/c/${Agent}.json`, Revision, DesktopEnabled: true, SystemSound: false,
     DesktopOverridden: false, SoundOverridden: false, ReadOnly: "", Events: [{Status: "question", Enabled: true, Overridden: false}]});
 const shared = {Agent: "", Path: "/c/config.json", Revision: "s", DesktopEnabled: true, SoundEnabled: true, Volume: 1, DesktopOverridden: {}, Events: []};
@@ -26,7 +26,7 @@ Object.assign(globalThis, {
         },
         Load: async (a: string) => (calls.push(["Load", a]), {...shared, Agent: a, ...own[a]}),
         SoundList: async (a: string) => (calls.push(["SoundList", a]), []),
-        AlertVolumeSilent: async () => { if (readFails) throw new Error("binding gone"); return silent; },
+        AlertVolumeSilent: async () => { reads++; if (readFails) throw new Error("binding gone"); return silent; },
         OpenSoundSettings: async () => void calls.push(["OpenSoundSettings"]),
     },
 });
@@ -486,6 +486,10 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
     await settle();
     assert.equal(drawn, 2, "raised again: one redraw");
     assert.ok(!sounds.render(ctx).includes(warning), "the warning goes");
+    reads = 0;
+    sounds.recheck(ctx); sounds.recheck(ctx); sounds.recheck(ctx);
+    await settle();
+    assert.equal(reads, 1, "focus events while a read runs share it: one osascript");
     ctx.render = draw;
 }
 // Close: hidden until the next app update, whatever the volume does meanwhile; across launches too.

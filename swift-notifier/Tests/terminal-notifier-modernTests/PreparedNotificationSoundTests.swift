@@ -51,7 +51,7 @@ final class PreparedNotificationSoundTests: XCTestCase {
         }
     }
 
-    func testCacheHitRefreshesDateAndKeepsReturnedFileEvenIfOld() throws {
+    func testCacheHitRefreshesTheDateOfAnOldFile() throws {
         try withDirectory { directory in
             let source = try fixture(in: directory)
             let destination = directory.appendingPathComponent("Sounds")
