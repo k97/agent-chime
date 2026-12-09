@@ -205,6 +205,31 @@ func TestClaudeRootAlreadySet(t *testing.T) {
 	}
 }
 
+// Every agent removed: the record keeps its root but no engine. Only Agent
+// Chime's own <control>/runtime is prepared again; another root is left alone.
+func TestClaudeEmptyRecordWithRoot(t *testing.T) {
+	for name, tc := range map[string]struct {
+		root  func(control string) string
+		steps []string
+	}{
+		"shared runtime": {func(c string) string { return filepath.Join(c, "runtime") }, slices.Concat([]string{"prepare"}, claudeSteps, []string{"retire"})},
+		"Codex folder":   {func(c string) string { return filepath.Join(filepath.Dir(c), "codex", "claude-notifications-go") }, claudeSteps},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newClaudeFake(t)
+			if err := os.MkdirAll(filepath.Dir(f.e.ControlRoot), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			f.e.ControlRoot = canonical(t, f.e.ControlRoot) // the record holds canonical roots
+			setuptest.Record(t, f.e.ControlRoot, tc.root(f.e.ControlRoot), nil)
+			if _, err := f.setUp(); err != nil {
+				t.Fatal(err)
+			}
+			f.want(tc.steps...)
+		})
+	}
+}
+
 // The network fails after the marketplace is added: the row shows claude's own
 // last line, nothing else runs, the preparation stays and nothing of Claude Code
 // is in the record. A second Set up carries on from there.

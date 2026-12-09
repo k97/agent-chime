@@ -428,15 +428,15 @@ func TestEngineAgentsAfterCodexStayOutOfCodexFolder(t *testing.T) {
 		HomeDir: home, Webhook: true, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH}); err != nil {
 		t.Fatalf("Antigravity: %v", err)
 	}
-	codexCopy := canonical(t, filepath.Join(e.CodexHome, codexsetup.InstallDirName))
+	shared := canonical(t, filepath.Join(e.ControlRoot, "runtime"))
 	l := record(t, e.ControlRoot)
 	for _, id := range []string{desktopinstall.OpenCodeConsumerID, desktopinstall.GeminiConsumerID, desktopinstall.AntigravityConsumerID} {
 		c, ok := l.Consumers[id]
 		if !ok || len(c.Commands) == 0 {
 			t.Fatalf("consumer %s missing from %v", id, l.Consumers)
 		}
-		if engine := canonical(t, c.Commands[0]); strings.HasPrefix(engine, codexCopy+string(filepath.Separator)) {
-			t.Errorf("%s runs the engine from the Codex copy: %s", id, engine)
+		if engine := canonical(t, c.Commands[0]); !strings.HasPrefix(engine, shared+string(filepath.Separator)) {
+			t.Errorf("%s runs the engine from %s, want it under %s", id, engine, shared)
 		}
 	}
 }
