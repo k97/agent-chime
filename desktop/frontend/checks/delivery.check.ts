@@ -147,8 +147,8 @@ assert.deepEqual([...agentTabs.matchAll(/<input type="radio" name="delivery-agen
 assert.match(agentTabs, /<label title="All"><input type="radio" name="delivery-agent" value="" checked aria-label="All"><svg[^]*?<\/svg><span>All<\/span><\/label>/);
 assert.doesNotMatch(html, /<select name="delivery-agent"/);
 const picked = (h: string) => /name="delivery-agent" value="([a-z]*)" checked/.exec(h)?.[1]; // the agent tab drawn as chosen
-assert.match(html, /Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once\./);
-assert.match(html, /An older engine may ignore some of these\./);
+assert.match(html, /Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore timing and filters and always notify at once\. An older engine may also ignore some of these settings\./);
+assert.doesNotMatch(html, /class="small subtle footnote"/, "the engine line is in the note, not a footnote");
 
 // Only the view's fields are drawn, grouped on All, with the mute rules and the add row last.
 // The webhook rows, by the events they carry. The first eight are Claude Code's; Qoder and Cursor CLI add the last two.
@@ -211,11 +211,11 @@ for (const os of ["darwin", "windows"]) {
         assert.equal(html.includes("Ghostty is matched exactly. Other terminals are matched by window title and need Screen Recording permission."), os === "darwin", `${os} ${agent}`);
         assert.equal(html.includes("Claude Code, Codex and Qoder only."), !agent); // the All-only line under the Mute rules heading
         assert.equal(html.includes("<h2>Mute rules</h2>"), !agent || ["claude", "codex", "qoder"].includes(agent), `${os} ${agent}`); // agent scopes: a pointer to All, not Pi
-        assert.match(html, /An older engine may ignore some of these\.<\/p>$/);
-        // The agents without a tab obey nothing on an agent tab, nor on All's Timing and Filters; they do send the webhook, so not on Channels.
+        assert.doesNotMatch(html, /class="small subtle footnote"/, `${os} ${agent}: no separate footnote`);
+        // The note, engine line included, is on every tab and section.
         for (const section of sectionsFor(deliveryView(agent, os), agent))
-            assert.equal(deliveryHTML(deliveryView(agent, os), {...page(agent, os === "darwin"), section}).includes("ignore these and always notify at once."),
-                !agent && section !== "channels", `${os} ${agent} ${section}`);
+            assert.ok(deliveryHTML(deliveryView(agent, os), {...page(agent, os === "darwin"), section}).includes("always notify at once. An older engine may also ignore some of these settings."),
+                `${os} ${agent} ${section}`);
         assert.deepEqual(sectionsFor(deliveryView(agent, os), agent), agent === "pi" ? ["filters", "channels"] : ["timing", "filters", "channels"], `${os} ${agent}`);
     }
 }
@@ -491,7 +491,7 @@ assert.deepEqual(options(html).map(o => [o.value, o.label]), [["slack", "Slack"]
 assert.equal(chosen(html), "slack");
 assert.doesNotMatch(html, /id="h-chat"|id="h-format"/, "chat ID only for Telegram, format only for Custom");
 assert.ok(html.includes(copy));
-assert.ok(html.indexOf("</details>") < html.indexOf(copy) && html.indexOf(copy) < html.indexOf("An older engine may ignore"));
+assert.ok(html.indexOf("</details>") < html.indexOf(copy) && html.indexOf(copy) < html.indexOf('data-act="open-file"'));
 const foldHTML = /<details class="events">\s*<summary[^>]*>Choose events<\/summary>(.*?)<\/details>/s.exec(html)![1];
 assert.deepEqual([...foldHTML.matchAll(/data-key="([^"]*)"/g)].map(m => m[1]), hookKeys(hookEvents).filter(k => k.startsWith("webhook.event."))); // this page has Qoder and a shared Cursor CLI
 assert.ok(html.indexOf('data-key="webhook.enabled"') < html.indexOf('<details class="events"'), "Enabled sits above the events");
@@ -1200,7 +1200,7 @@ for (const [agent, observers, want] of [["", [], true], ["claude", [], true], ["
     html = deliveryHTML(deliveryView(agent), page(agent, true, [...observers]));
     assert.equal(html.includes(`data-act="open-file"`), want, `${agent} ${JSON.stringify(observers)}`);
     if (want) assert.match(html, new RegExp(`<button class="btn" data-act="open-file"><i-open/>${open}</button>`));
-    assert.match(html, /An older engine may ignore some of these\.<\/p>$/); // the footnote stays last
+    assert.doesNotMatch(html, /class="small subtle footnote"/); // the engine line is in the note
 }
 // A click sends nothing: the path is the app's to find. A refusal is shown as a notice.
 showSection("channels"); // before the click: the switch would clear its notice
@@ -1320,34 +1320,66 @@ tab("");
 await settle();
 assert.match(delivery.render(ctx), /name="delivery-section" value="timing" checked/);
 
-// The note on All closes as Sounds' notes do: remembered by its text, brought back by the toggle by the heading.
-const intro = "Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once.";
+// The note shows on every tab and section. One close hides it on all of them until the app updates (a different version
+// stored shows it again); the toggle by the heading, on any tab, brings it back everywhere.
+const {version} = await import("../src/about.ts");
+const intro = "Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore timing and filters and always notify at once. An older engine may also ignore some of these settings.";
 const toggle = (h: string) => /<div class="lbl"><h1>Routing<\/h1><button class="iconbtn" data-act="notes" aria-label="Notes" aria-pressed="(true|false)"/.exec(h)?.[1];
+// Every tab and section: [tab/section, note drawn, toggle state].
+const everywhere = async () => {
+    const out: [string, boolean, string | undefined][] = [];
+    for (const [a, secs] of [["", ["timing", "filters", "channels"]], ["claude", ["timing", "filters", "channels"]], ["pi", ["filters", "channels"]]] as const) {
+        tab(a);
+        await settle();
+        for (const sec of secs) {
+            showSection(sec);
+            const h = delivery.render(ctx);
+            assert.match(h, new RegExp(`name="delivery-section" value="${sec}" checked`), `${a} ${sec}`);
+            out.push([`${a || "all"}/${sec}`, h.includes(intro), toggle(h)]);
+        }
+    }
+    return out;
+};
 html = delivery.render(ctx);
 assert.match(html, /<p class="notice soft">(?:(?!<\/p>).)*Gemini CLI, Antigravity(?:(?!<\/p>).)*data-act="close-note" data-note="routing-intro-closed"/s);
-assert.equal(toggle(html), "true");
-showSection("channels");
-html = delivery.render(ctx);
-assert.ok(!html.includes(intro) && !html.includes('data-act="notes"'), "Channels: no note, no toggle");
-showSection("filters");
-assert.ok(delivery.render(ctx).includes(intro));
-delivery.click(ctx, {dataset: {act: "close-note", note: "routing-intro-closed"}, closest: () => null} as any);
-assert.equal(store.get("routing-intro-closed"), intro);
-assert.equal(ctx.focus, '[data-act="notes"]');
-html = delivery.render(ctx);
-assert.ok(!html.includes(intro));
-assert.equal(toggle(html), "false");
+let all = await everywhere();
+assert.deepEqual(all.filter(([, note, t]) => !note || t !== "true"), [], "open: the note and a pressed toggle on every tab and section");
 tab("claude");
 await settle();
-assert.ok(!delivery.render(ctx).includes('data-act="notes"'), "an agent tab: no note, no toggle");
+showSection("channels");
+delivery.click(ctx, {dataset: {act: "close-note", note: "routing-intro-closed"}, closest: () => null} as any);
+assert.equal(store.get("routing-intro-closed"), version, "closing stores the app version");
+assert.equal(ctx.focus, '[data-act="notes"]');
+all = await everywhere();
+assert.deepEqual(all.filter(([, note, t]) => note || t !== "false"), [], "one close hides it on every tab and section; the toggle stays");
+tab("pi");
+await settle();
+delivery.click(ctx, button("notes"));
+all = await everywhere();
+assert.deepEqual(all.filter(([, note, t]) => !note || t !== "true"), [], "Notes on any tab brings it back everywhere");
+delivery.click(ctx, button("notes"));
+assert.ok(!delivery.render(ctx).includes(intro), "Notes hides it again");
+store.set("routing-intro-closed", "0.0.1");
+assert.ok(delivery.render(ctx).includes(intro), "closed on another version: an update shows it again");
+store.set("routing-intro-closed", intro);
+assert.ok(delivery.render(ctx).includes(intro), "the old stored text counts as another version");
+// An unmanaged tab draws its reason, not the note: no toggle there.
+ctx.observers = observers.map((o: any) => o.Agent === "pi" ? {Agent: "pi", State: "unmanaged", Reason: "Pi is not set up here."} : o);
+tab("pi");
+await settle();
+html = delivery.render(ctx);
+assert.ok(html.includes("Pi is not set up here.") && !html.includes(intro) && !html.includes('data-act="notes"'), "unmanaged: no note, no toggle");
+ctx.observers = observers;
 tab("");
 await settle();
-assert.ok(!delivery.render(ctx).includes(intro), "stays closed across tabs");
-delivery.click(ctx, button("notes"));
-assert.ok(delivery.render(ctx).includes(intro));
-delivery.click(ctx, button("notes"));
-assert.ok(!delivery.render(ctx).includes(intro));
-store.set("routing-intro-closed", "an older wording");
-assert.ok(delivery.render(ctx).includes(intro), "a different text shows again");
+// A load error draws no note and no toggle.
+loadFails = true;
+tab("qoder");
+await settle();
+html = delivery.render(ctx);
+assert.ok(html.includes("The settings file could not be read.") && !html.includes(intro) && !html.includes('data-act="notes"'), "load error: no note, no toggle");
+loadFails = false;
+tab("");
+await settle();
 store.delete("routing-intro-closed");
 console.log("delivery ok");
