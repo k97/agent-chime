@@ -22,7 +22,7 @@ let table: Record<string, A | Error> = {};
 const calls: string[] = [];
 let gate: Record<string, Promise<void>> = {}, failing = new Set<string>(), failText = "";
 const steps: Record<string, string> = {codex: "In Codex, run /hooks and trust Agent Chime, then start a new session.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI.", antigravity: "Restart Antigravity.", claude: "Start a new Claude Code session."};
-let running = 0, overlap = false;
+let running = 0, overlap = false, appOpen = "", restartSays = "";
 const result = (what: string, agent: string) => async () => {
     calls.push(`${what}:${agent}`);
     if (++running > 1) overlap = true;
@@ -36,6 +36,8 @@ const result = (what: string, agent: string) => async () => {
     Actions: async (agent: string) => { const a = table[agent] ?? (agent === "antigravity" ? act({Other: true, SetUp: "", Reason: other}) : undefined); if (a instanceof Error) throw a; return a; },
     SetUp: (agent: string) => result("set", agent)(),
     Remove: (agent: string) => result("remove", agent)(),
+    CanRestart: async (agent: string) => agent === appOpen,
+    Restart: async (agent: string) => { calls.push(`restart:${agent}`); await gate.restart; if (failing.has("restart")) throw new Error(failText); return restartSays; },
     SendSetupTest: async () => { calls.push("test"); await gate.test; if (failing.has("test")) throw new Error(failText); },
 };
 const {render, click, change, load, needsFirst} = await import("../src/picker.ts");
@@ -361,4 +363,37 @@ await settle();
 html = render(ctx, {first: true});
 assert.ok(!html.includes("pk-test") && barOf(html).includes(">Done<"));
 click(ctx, btn("pk-close"));
+// 12. Restart: only a row whose desktop app was open after its setup, in place of the step; Go asks and says what happened.
+await reset({...idle});
+appOpen = "opencode";
+click(ctx, btn("pk-set"));
+await settle();
+html = render(ctx, {first: true});
+assert.ok(rowOf(html, "opencode").includes("opencode is set up. If it also runs in a terminal, restart it there.") && !rowOf(html, "opencode").includes("Restart OpenCode."));
+assert.match(rowOf(html, "opencode"), /<\/div><button class="btn" data-act="pk-restart" data-agent="opencode" aria-label="Restart the OpenCode app" >Restart<\/button><\/div>/, "a real button at the row's right edge");
+assert.ok(!/pk-restart/.test(rowOf(html, "gemini")) && rowOf(html, "gemini").includes("Restart Gemini CLI."), "a CLI keeps its line");
+assert.ok(!/pk-restart/.test(rowOf(html, "codex")));
+calls.length = 0;
+let releaseRestart!: () => void;
+gate.restart = new Promise(r => { releaseRestart = r; });
+restartSays = "OpenCode restarted.";
+click(ctx, btn("pk-restart", "opencode"));
+click(ctx, btn("pk-restart", "opencode"));
+assert.match(rowOf(render(ctx, {first: true}), "opencode"), /data-act="pk-restart"[^>]*aria-disabled="true"/);
+releaseRestart();
+await settle();
+assert.deepEqual(calls, ["restart:opencode"], "one at a time");
+assert.ok(rowOf(render(ctx, {first: true}), "opencode").includes('<span class="note">OpenCode restarted.</span>'));
+restartSays = ""; gate = {}; // cancelled in the dialog: the last note stays, nothing new
+click(ctx, btn("pk-restart", "opencode"));
+await settle();
+assert.ok(rowOf(render(ctx, {first: true}), "opencode").includes("OpenCode restarted."));
+failing.add("restart"); failText = "Could not quit <b>";
+click(ctx, btn("pk-restart", "opencode"));
+await settle();
+assert.ok(rowOf(render(ctx, {first: true}), "opencode").includes('<span class="note bad">Could not quit &lt;b&gt;</span>'));
+click(ctx, btn("pk-restart", "gemini"));
+assert.equal(calls.filter(c => c === "restart:gemini").length, 0, "no Restart for a row without the button");
+click(ctx, btn("pk-close"));
+appOpen = "";
 console.log("picker ok");

@@ -16,12 +16,14 @@ export const doneKey = "picker-done";
 const sentText = "Test notification sent. If you don't see it, check Notifications in System Settings.";
 const otherText = "Set up by another installation. Agent Chime leaves it as it is.", notFound = "Not found on this Mac";
 
-type Line = {agent: string; kind: "ok" | "info" | "bad"; text: string};
+// restart: the agent's desktop app was open after its setup, so the row offers Restart; note: what the last Restart said.
+type Line = {agent: string; kind: "ok" | "info" | "bad"; text: string; restart?: boolean; note?: {text: string; bad: boolean}};
 const rows: Record<string, Actions | string | undefined> = {}; // an Actions, or the error text of the read
 const ticks: Record<string, boolean> = {}; // what the user chose; unset means the default
 let phase: "ready" | "running" | "results" = "ready", acting = "", current = "", lines: Line[] = []; // acting: the agent being removed; current: being set up
 let opened: Record<string, boolean> = {}; // the ticks the picker opened with, for Revert
 let testing = false, tested = ""; // Send test notification after a run: running, and what it said
+let restarting = ""; // the agent whose app a Restart is quitting and opening
 /** Starts the ticks over from the defaults, with `to` on top, and takes that as what the picker opened with. */
 const reset = (to: Record<string, boolean> = {}) => { for (const k in ticks) delete ticks[k]; Object.assign(ticks, to); opened = {...to}; };
 
@@ -65,7 +67,9 @@ function row(id: string, name: string, logo: IconName, first: boolean): string {
     const done = lines.find(l => l.agent === id);
     if (phase === "results" && done) {
         const glyph = {ok: "check-circle-bold", info: "info-circle-linear", bad: "danger-triangle-linear"} as const;
-        return `<div class="frow pick" data-key="pk-${id}"><div class="pickl"><span class="lead ${done.kind}">${icon(glyph[done.kind])}</span>${head}<span class="small">${lined(done.text)}</span></span></div></div>`;
+        const note = done.note ? `<span class="note${done.note.bad ? " bad" : ""}">${esc(done.note.text)}</span>` : "";
+        const restart = done.restart ? `<button class="btn" data-act="pk-restart" data-agent="${id}" aria-label="Restart the ${name} app" ${restarting ? `aria-disabled="true"` : ""}>Restart</button>` : "";
+        return `<div class="frow pick" data-key="pk-${id}"><div class="pickl"><span class="lead ${done.kind}">${icon(glyph[done.kind])}</span>${head}<span class="small">${lined(done.text)}</span>${note}</span></div>${restart}</div>`;
     }
     const a = found(id), locked = phase !== "ready";
     const notice = a && tickable(a) && a.Notice ? `<span class="small subtle">${esc(a.Notice)}</span>` : "";
@@ -128,7 +132,10 @@ async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][
         }
         try {
             const r = await job();
-            lines.push({agent, kind: r.Warnings?.length || agent === "codex" && !removing ? "info" : "ok", text: text(r)});
+            // An open desktop app gets a Restart button in place of the step; a terminal the app cannot restart.
+            const restart = !removing && await App.CanRestart(agent).catch(() => false);
+            const step = restart ? "If it also runs in a terminal, restart it there." : r.NextStep;
+            lines.push({agent, kind: r.Warnings?.length || agent === "codex" && !removing ? "info" : "ok", text: text({...r, NextStep: step}), restart});
         } catch (e) {
             lines.push({agent, kind: "bad", text: `${name(agent)} was not ${removing ? "removed" : "set up"}. ${e instanceof Error ? e.message : String(e)}`});
         }
@@ -167,6 +174,14 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
             ctx.render();
             return void App.SendSetupTest().then(() => { tested = sentText; }, e => { tested = e instanceof Error ? e.message : String(e); })
                 .finally(() => { testing = false; ctx.render(); });
+        case "pk-restart": { // Go asks first, quits the app the normal way and opens it again
+            const line = lines.find(l => l.agent === agent && l.restart);
+            if (phase !== "results" || !line || restarting) return;
+            restarting = agent;
+            ctx.render();
+            return void App.Restart(agent).then(said => { if (said) line.note = {text: said, bad: false}; }, e => { line.note = {text: e instanceof Error ? e.message : String(e), bad: true}; })
+                .finally(() => { restarting = ""; ctx.render(); });
+        }
         case "pk-close":
             if (phase === "running") return;
             ctx.remember(doneKey, "1");

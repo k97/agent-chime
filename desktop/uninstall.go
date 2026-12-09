@@ -38,14 +38,18 @@ func (a *App) CanUninstall() bool {
 
 // confirmUninstall asks, with the buttons Uninstall and Cancel.
 func (a *App) confirmUninstall() bool {
+	return a.ask("Uninstall Agent Chime?", "This removes Agent Chime from every agent, forgets its settings and moves the app to the Trash.", "Uninstall")
+}
+
+// ask shows a question with the buttons yes and Cancel, Cancel the default.
+func (a *App) ask(title, message, yes string) bool {
 	if a.confirm != nil {
 		return a.confirm()
 	}
 	// Show only queues the modal; the buttons answer later. Both send, so a closed dialog cannot hang this.
 	answer := make(chan bool, 2)
-	d := a.app.Dialog.Question().SetTitle("Uninstall Agent Chime?").
-		SetMessage("This removes Agent Chime from every agent, forgets its settings and moves the app to the Trash.")
-	d.AddButton("Uninstall").OnClick(func() { answer <- true })
+	d := a.app.Dialog.Question().SetTitle(title).SetMessage(message)
+	d.AddButton(yes).OnClick(func() { answer <- true })
 	no := d.AddButton("Cancel")
 	no.OnClick(func() { answer <- false })
 	d.SetDefaultButton(no).SetCancelButton(no)
