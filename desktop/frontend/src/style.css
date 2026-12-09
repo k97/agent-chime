@@ -71,11 +71,18 @@ input[type="checkbox"], input[type="range"], input[type="radio"] { accent-color:
 .small { font-size: 12px; line-height: 20px; }
 .i { width: 20px; height: 20px; flex: none; }
 
-/* The sidebar: a tint over the window's opaque --bg, so a flat colour, set apart by a hairline. Real macOS vibrancy would
-   need a transparent web view, which Wails 3.1 gives only through a private WebKit API (-tags private_mac_apis): a
-   backdrop-filter here would blur nothing. More contrast gets a stronger separator. */
+/* The sidebar, set apart by a hairline. html.glass (index.html) means a system material is behind a transparent web
+   view: the macOS window material, or Mica on Windows 11. Then body is clear and only main is opaque, so the material
+   shows in the sidebar and content never sits on glass. Without the class (Linux, Windows 10, an untagged macOS
+   build) body keeps --bg and the sidebar a flat tint. If macOS refuses the transparent web view, the sidebar shows the
+   web view's plain background. macOS and Windows make the material solid under Reduce transparency themselves. */
 nav { background: var(--hover); border-right: 1px solid var(--line); padding: calc(12px + var(--bar)) 12px 12px; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
-@media (prefers-contrast: more) { nav { border-right-color: var(--border); } }
+html.glass body { background: none; }
+html.glass nav { background: none; }
+@media (prefers-contrast: more), (forced-colors: active) {
+  nav { border-right-color: var(--border); }
+  html.glass nav { background: linear-gradient(var(--hover), var(--hover)) var(--bg); } /* solid, no material */
+}
 nav button { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 12px; border: 0; background: none; color: inherit; border-radius: var(--r-m); text-align: left; cursor: pointer; transition: background-color var(--fast); }
 nav button:hover { background: var(--hover); }
 nav button[aria-current="page"] { background: var(--selected); font-weight: 600; }
@@ -93,7 +100,9 @@ nav button[aria-current="page"] .on { display: block; }
 .mac nav .side .i { width: 16px; height: 16px; }
 .status { display: flex; gap: 6px; align-items: center; }
 
-main { overflow-y: auto; scrollbar-gutter: stable; padding: 24px 28px; min-width: 0; margin-top: var(--bar); }
+/* Opaque even when body is clear; the top strip is a border, not a margin, so it stays opaque and content still never
+   scrolls under the title bar. */
+main { overflow-y: auto; scrollbar-gutter: stable; padding: 24px 28px; min-width: 0; background: var(--bg); border-top: var(--bar) solid var(--bg); }
 .head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
 
 fieldset.seg { border: 0; margin: 0; padding: 3px; display: inline-flex; gap: 2px; background: var(--subtle); border-radius: calc(var(--r-m) + 3px); }

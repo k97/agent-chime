@@ -4,6 +4,9 @@
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title>Agent Chime</title>
+    <!-- main.go adds ?glass only where a system material sits behind a transparent web view (macOS, Windows 11).
+         Set before the first paint, so the sidebar never flashes. -->
+    <script>if (new URLSearchParams(location.search).has("glass")) document.documentElement.classList.add("glass");</script>
 </head>
 <body>
 <!-- Plain HTML so it shows in the first paint; main.ts removes it when the first load ends. -->

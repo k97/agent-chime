@@ -16,12 +16,22 @@ import (
 //go:embed all:frontend/dist
 var assets embed.FS
 
-// background matches the page so the window never flashes black or white.
+// background matches the page so the window never flashes black or white. Under glass (withGlass) macOS draws the
+// material over it, and Windows keeps the web view clear instead.
 func background(dark bool) application.RGBA {
 	if dark {
 		return application.NewRGB(0x1e, 0x1e, 0x1f)
 	}
 	return application.NewRGB(0xff, 0xff, 0xff)
+}
+
+// withGlass puts a system material behind a transparent page: the macOS window material (Wails' NSVisualEffectView),
+// or Mica on Windows 11. ?glass makes index.html set html.glass, so the page lets it through in the sidebar only.
+func withGlass(o *application.WebviewWindowOptions) {
+	o.URL += "?glass"
+	o.Mac.Backdrop = application.MacBackdropTranslucent
+	o.BackgroundType = application.BackgroundTypeTranslucent // Windows and Linux read this; macOS reads Mac.Backdrop
+	o.Windows.BackdropType = application.Mica
 }
 
 // initLog keeps warnings from the engine packages, such as failed backup pruning,
@@ -69,7 +79,7 @@ func main() {
 	// Once per start while counting is on (on by default; Preferences > Privacy turns it off).
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go bound.usage.launch() })
 
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+	options := application.WebviewWindowOptions{
 		Title:            "Agent Chime",
 		Width:            1000,
 		Height:           680,
@@ -81,7 +91,11 @@ func main() {
 		// drags the window from its own top strip (--wails-draggable), not an invisible title
 		// bar, which would also swallow clicks on controls under it. Windows is unaffected.
 		Mac: application.MacWindow{TitleBar: application.MacTitleBarHidden},
-	})
+	}
+	if hasGlass() {
+		withGlass(&options)
+	}
+	window := app.Window.NewWithOptions(options)
 	// The theme is known only once the app runs.
 	setBackground := func(*application.ApplicationEvent) { window.SetBackgroundColour(background(app.Env.IsDarkMode())) }
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, setBackground)

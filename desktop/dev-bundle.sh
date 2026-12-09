@@ -23,7 +23,7 @@ VITE_AGENTATION=1 PRODUCTION=true npm --prefix frontend run -s build
 mkdir -p bin
 GOOS=darwin CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=12.0 CGO_CFLAGS=-mmacosx-version-min=12.0 \
 	CGO_LDFLAGS=-mmacosx-version-min=12.0 \
-	go build -tags production -trimpath -buildvcs=false -ldflags="-w -s" -o bin/agent-chime-dev
+	go build -tags production,private_mac_apis -trimpath -buildvcs=false -ldflags="-w -s" -o bin/agent-chime-dev
 
 # Compiled under the asset name appicon, so Info.dev.plist needs no change.
 cp -R build/appicon-dev.icon "$tmp/appicon.icon"
