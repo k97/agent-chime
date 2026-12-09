@@ -9,6 +9,9 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ### Fixed
 
+- Notification sounds prepared at a volume and not used for 7 days are now
+  removed from `~/Library/Sounds`, so the cache no longer grows without limit.
+  Only Agent Chime's own `agent-chime-*.caf` files are removed.
 - Uninstall also moves to the Trash the temporary files the sound helper can
   leave in `~/Library/Sounds` if it quits while preparing a sound. They are now
   named `.agent-chime-*`, so other apps' files are never touched.
