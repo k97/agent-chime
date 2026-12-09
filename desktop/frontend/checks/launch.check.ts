@@ -50,11 +50,14 @@ registerHooks({
 class Fake {
     innerHTML = ""; dataset: Record<string, string> = {}; removed = false;
     classes = new Set<string>(); found = new Map<string, Fake>();
+    scrollTop = 0; clientTop = 0; style: Record<string, string> = {}; rect = {top: 0, bottom: 0};
+    on: Record<string, {fn: (e?: unknown) => void, opts?: {passive?: boolean}}[]> = {};
     classList = {toggle: (c: string, on?: boolean) => (on ?? !this.classes.has(c)) ? this.classes.add(c) : this.classes.delete(c), contains: (c: string) => this.classes.has(c)};
     querySelector(sel: string) { return this.found.get(sel) ?? this.found.set(sel, new Fake()).get(sel)!; }
     querySelectorAll() { return []; }
+    getBoundingClientRect() { return this.rect; }
     remove() { this.removed = true; }
-    addEventListener() {}
+    addEventListener(type: string, fn: (e?: unknown) => void, opts?: {passive?: boolean}) { (this.on[type] ??= []).push({fn, opts}); }
     setAttribute() {}
     removeAttribute() {}
 }
@@ -181,5 +184,45 @@ for (const [view, want] of [["sounds", ["sounds"]], ["delivery", []], ["setup", 
     fire("focus");
     assert.deepEqual(rechecks, want, view);
 }
+// 8. The screen header pins and shrinks: main.scrolled follows main's scrollTop with two thresholds, a render keeps the
+// class (it is on main, whose children a render replaces) and reads scrollTop again, and focus stops clear of the header.
+const scrolls = main.on.scroll ?? [];
+assert.ok(scrolls.length && scrolls.every(l => l.opts?.passive), "one passive scroll listener on main per run");
+const scroll = (y: number) => { main.scrollTop = y; scrolls.forEach(l => l.fn()); };
+const pinned = () => main.classes.has("scrolled");
+const show = (view: string) => nav.on.click.at(-1)!.fn({target: {closest: (s: string) => s === "[data-view]" ? {dataset: {view}} : null}});
+scroll(0);
+assert.equal(pinned(), false);
+scroll(16);
+assert.equal(pinned(), false, "not before the header is pinned (16px of its padding scroll away first)");
+scroll(17);
+assert.equal(pinned(), true);
+scroll(8);
+assert.equal(pinned(), true, "inside the band it stays shrunk");
+scroll(7);
+assert.equal(pinned(), false);
+scroll(12);
+assert.equal(pinned(), false, "inside the band it stays large");
+scroll(40);
+main.innerHTML = "stale";
+show("about");
+assert.notEqual(main.innerHTML, "stale", "the view was drawn again");
+assert.equal(pinned(), true, "a render keeps the class");
+main.scrollTop = 0; // a shorter view clamps scrollTop, and no scroll event says so
+show("about");
+assert.equal(pinned(), false, "a render reads scrollTop again");
+// Focus: 10px clear of the header's visible part, whatever its height (one row, or wrapped to two).
+Object.assign(main, {rect: {top: 0, bottom: 680}, clientTop: 28});
+main.querySelector(":scope > .head").rect = {top: 12, bottom: 130};
+scroll(200);
+assert.equal(main.style.scrollPaddingTop, "112px");
+// The CSS: pinned to the top, in the flow at the same height in both states, and no animation under Reduce motion.
+assert.match(css, /^\.head \{[^}]*position: sticky; top: -16px;[^}]*margin: 0 -28px 12px; padding: 24px 28px 8px;/m);
+assert.match(css, /^main:has\(> \.head\) \{ padding-top: 0; \}/m, "the head takes main's top padding: nothing shows above it");
+assert.match(css, /^main\.scrolled \.head > :is\(h1, \.lbl\) \{ scale: \.773; \}/m);
+assert.doesNotMatch(css, /main\.scrolled[^{]*\{[^}]*font-size/, "a narrower title can unwrap the head, dropping it a row in the flow");
+assert.doesNotMatch(css, /main\.scrolled \.head \{[^}]*(padding|margin|height)/, "a header that shrinks in the flow clamps the scroll and loops");
+assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{ \* \{ transition: none !important; \}/);
+assert.match(css, /@media \(prefers-reduced-transparency: reduce\), \(prefers-contrast: more\) \{ \.pkbar, \.head \{ background: var\(--bg\); -webkit-backdrop-filter: none; backdrop-filter: none; \} \}/);
 console.log("launch: ok");
 process.exit(0); // the page's own 5 s poll would keep Node alive if it were real

@@ -140,6 +140,7 @@ function render() {
     } finally {
         replacing = false;
     }
+    collapse(); // a shorter view can clamp scrollTop without a scroll event
     document.body.classList.toggle("first", ctx.first);
     if (current === "delivery" && !ctx.first) delivery.rendered(main, ctx); // before focus returns, so the caret lands in the text put back
     nav.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.dataset.view === current ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
@@ -149,6 +150,16 @@ function render() {
     next.focus();
     if (caret && next instanceof HTMLInputElement) next.setSelectionRange(caret[0], caret[1]); // keep typing where it was
 }
+
+// The screen header shrinks once content scrolls under it (.head in style.css). Two thresholds, so a scroll resting near
+// one does not flip it back and forth. The class is on main, which a render keeps: only main's children are replaced.
+function collapse() {
+    const y = main.scrollTop, head = main.querySelector(":scope > .head");
+    if (y > 16 || y < 8) main.classList.toggle("scrolled", y > 16);
+    // A control brought into view stops 10px clear of the header's visible part, which grows when it wraps to two rows.
+    main.style.scrollPaddingTop = head ? `${head.getBoundingClientRect().bottom - main.getBoundingClientRect().top - main.clientTop + 10}px` : "";
+}
+main.addEventListener("scroll", collapse, {passive: true});
 
 let decided = false;
 async function check() {
