@@ -7,12 +7,15 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+## [0.1.0-alpha.9] - 2026-12-09
+
 ### Added
 
 - On a Mac whose alert volume is 0, Sounds and the result of **Send test
   notification** say that notification sounds are silent, with an **Open Sound
   Settings** button. Agent Chime only reads the alert volume; it never changes
-  it. You can close the warning, and it stays closed until the next update.
+  it. The warning updates when you come back to the app, and you can close it;
+  it stays closed until the next update.
 
 ### Changed
 
@@ -27,6 +30,9 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
   ignore these settings shows on every tab and section, and now also says that
   an older engine may ignore some of them.
 - In Preferences, **Check again** is now **Scan agents**.
+- Screen titles stay at the top as you scroll, and shrink to a smaller title.
+- On the OpenCode, Cursor CLI, Gemini CLI and Antigravity tabs, the note on why
+  a tab has no settings is a grey info note, as on the other tabs.
 
 ### Fixed
 
@@ -284,7 +290,8 @@ Agent Chime is built on
 777genius and is licensed under GPL-3.0-or-later. Icons: Solar by 480 Design,
 CC BY 4.0.
 
-[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.8...HEAD
+[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.9...HEAD
+[0.1.0-alpha.9]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.8...chime-v0.1.0-alpha.9
 [0.1.0-alpha.8]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.7...chime-v0.1.0-alpha.8
 [0.1.0-alpha.7]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.6...chime-v0.1.0-alpha.7
 [0.1.0-alpha.6]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.5...chime-v0.1.0-alpha.6
