@@ -47,7 +47,7 @@ enum PreparedNotificationSound {
             try validateCached(outputURL)
             return outputURL
         }
-        let snapshot = destinationDirectory.appendingPathComponent(".input-\(UUID().uuidString).\(source.pathExtension)")
+        let snapshot = destinationDirectory.appendingPathComponent(".agent-chime-input-\(UUID().uuidString).\(source.pathExtension)")
         try data.write(to: snapshot, options: .atomic)
         defer { try? FileManager.default.removeItem(at: snapshot) }
         let input = try AVAudioFile(forReading: snapshot, commonFormat: .pcmFormatFloat32, interleaved: false)
@@ -62,7 +62,7 @@ enum PreparedNotificationSound {
         guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 4096) else {
             throw PreparationError.invalidAudio
         }
-        let stagingURL = destinationDirectory.appendingPathComponent(".preparing-\(UUID().uuidString).caf")
+        let stagingURL = destinationDirectory.appendingPathComponent(".agent-chime-preparing-\(UUID().uuidString).caf")
         var succeeded = false
         defer { if !succeeded { try? FileManager.default.removeItem(at: stagingURL) } }
         // The scope closes AVAudioFile before returning its URL to the caller.

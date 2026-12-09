@@ -105,7 +105,7 @@ final class PreparedNotificationSoundTests: XCTestCase {
             let longSource = try fixture(in: directory, frames: 30 * 8000)
             XCTAssertThrowsError(try PreparedNotificationSound.prepare(source: longSource, volume: 1, destinationDirectory: directory))
             let outputs = try FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: nil)
-                .filter { $0.lastPathComponent.hasPrefix("agent-chime-") || $0.lastPathComponent.hasPrefix(".preparing-") || $0.lastPathComponent.hasPrefix(".input-") }
+                .filter { $0.lastPathComponent.hasPrefix("agent-chime-") || $0.lastPathComponent.hasPrefix(".agent-chime-") }
             XCTAssertTrue(outputs.isEmpty)
         }
     }

@@ -14,7 +14,8 @@ Stop for the owner's yes at each **[owner]** step. Everything else you may do.
 ## Steps
 
 1. **Bump** on a clean, up-to-date main: the version in `desktop/version.go`, `desktop/build/config.yml`, `desktop/build/darwin/Info.plist` and `desktop/frontend/src/about.ts` (`TestVersionCopies` keeps them equal); in `desktop/CHANGELOG.md` turn `[Unreleased]` into `[<version>] - <date>` above a new empty `[Unreleased]`. One local commit; run the Verification commands in `desktop/AGENTS.md`. Pre-release *versions* such as `0.1.0-alpha.5` are fine; it is the GitHub pre-release *flag* that must stay off.
-1b. **Performance checkpoint.** This runs on every release, including urgent ones. Run the four steps under "Release checkpoint" in `docs/agent-chime-performance.md`:
+
+   1b. **Performance checkpoint.** This runs on every release, including urgent ones. Run the four steps under "Release checkpoint" in `docs/agent-chime-performance.md`:
    - the diff lens since the previous tag;
    - the bundle size against the budgets;
    - the idle footprint of the installed release;

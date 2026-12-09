@@ -7,6 +7,12 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Fixed
+
+- Uninstall also moves to the Trash the temporary files the sound helper can
+  leave in `~/Library/Sounds` if it quits while preparing a sound. They are now
+  named `.agent-chime-*`, so other apps' files are never touched.
+
 ## [0.1.0-alpha.9] - 2026-12-09
 
 ### Added

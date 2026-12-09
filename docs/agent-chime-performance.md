@@ -35,7 +35,7 @@ running for about 3 hours; samples were taken every 30 s over 10 minutes.
 | Renders at idle (30 s, any screen) | 0, except Sessions, whose 5 s poll may call Go but not render |
 | Polls | every 5 s at the fastest. A poll runs only while its screen is shown and the window is visible, and never renders when nothing changed |
 | Network calls | every HTTP client has a header timeout and a finite total timeout sized for its largest body |
-| Child processes the app starts | each one has a deadline and is waited on |
+| Child processes the app starts | each one has a deadline and is waited on, except two that outlive the call on purpose: the settings-file editor, reaped when it closes, and the uninstaller, detached so it can outlive the app |
 | Files the app, helper or engine write | each kind is pruned, capped or listed in `uninstall.sh` |
 
 ## Release checkpoint

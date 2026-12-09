@@ -26,10 +26,11 @@ before() { # before <file> <a> <b>: line of a precedes line of b
 	[ -n "$a" ] && [ -n "$b" ] && [ "$a" -lt "$b" ]
 }
 
-new_case() { # sets T H APP OLD ROOT LOG and the stubs
+new_case() { # new_case [home folder name]: sets T H APP OLD ROOT LOG and the stubs
 	T=$(mktemp -d)
 	TMPS+=("$T")
-	H="$T/home" APP="$T/home/Applications/Agent Chime.app" OLD="$T/home/Applications/agent-chime.app" LOG="$T/log"
+	H="$T/${1:-home}" LOG="$T/log"
+	APP="$H/Applications/Agent Chime.app" OLD="$H/Applications/agent-chime.app"
 	ROOT="$H/Library/Application Support/agent-notifications"
 	mkdir -p "$H" "$T/bin" "$T/trash"
 	: >"$LOG"
@@ -41,7 +42,7 @@ case "$*" in
 *setup-codex*) [ -n "${ENGINE_OLD:-}" ] && { echo "unknown option: --remove"; exit 1; }
 	[ -z "${ENGINE_FAIL_CODEX:-}" ] || { echo "boom"; exit 1; }
 	# As the real removals do (the last one deletes the ledger's files): plugin.json goes, the user's config/config.json stays.
-	rm -f "$T/home/.codex/claude-notifications-go/.claude-plugin/plugin.json" ;;
+	rm -f "$AGENT_CHIME_HOME/.codex/claude-notifications-go/.claude-plugin/plugin.json" ;;
 *setup-antigravity*) [ -n "${ENGINE_OLD:-}" ] && { echo "Error: unknown command: setup-antigravity"; exit 1; } ;;
 *setup-opencode*) [ -z "${ENGINE_FAIL_OPENCODE:-}" ] || { echo "boom"; exit 1; } ;;
 *"consumer claude-hooks"*) [ -z "${ENGINE_FAIL_RUNTIME:-}" ] || exit 1 ;;
@@ -518,6 +519,23 @@ run --yes
 touch "$H/Library/Sounds/agent-chime-ccc.caf" # the helper prepared another sound after the first run
 run --yes
 check "second run: the new cache file is trashed too" trashed "$H/Library/Sounds/agent-chime-ccc.caf"
+
+new_case; plant_app; plant_home; plant_sounds
+touch "$H/Library/Sounds/.agent-chime-preparing-x.caf" "$H/Library/Sounds/.agent-chime-input-y.wav" "$H/Library/Sounds/.preparing-z.caf" "$H/Library/Sounds/agent-chime-a
+b.caf"
+run --yes
+check "crash leftovers: the helper's hidden temp files are trashed" trashed "$H/Library/Sounds/.agent-chime-preparing-x.caf" "$H/Library/Sounds/.agent-chime-input-y.wav"
+check "crash leftovers: a temp file without our prefix stays" test -f "$H/Library/Sounds/.preparing-z.caf"
+check "newline in a cache file name: trashed whole" trashed "$H/Library/Sounds/agent-chime-a
+b.caf"
+
+new_case "my home"; plant_app; plant_home; plant_sounds
+mkdir -p "$H/.Trash"; echo old >"$H/.Trash/agent-chime-aaa.caf"
+TRASH_SEAM="" run --yes
+check "space in the home path: exits 0" test "$RC" = 0
+check "space in the home path: Agent Chime's folders trashed" gone "$APP" "$ROOT" "$H/Library/Sounds/agent-chime-bbb.caf"
+check "Trash name clash: the earlier file keeps its name and content" bash -c '[ "$(cat "$1/.Trash/agent-chime-aaa.caf")" = old ] && [ -f "$1/.Trash/agent-chime-aaa.caf 1" ]' _ "$H"
+unset TRASH_SEAM
 
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]
