@@ -9,7 +9,7 @@ import {bundledName, packOf} from "./paths";
 import * as cues from "./cues";
 import {box, message, mustReload, reloadNotice} from "./cues";
 import {allNotes} from "./cuerows";
-import {silentNotice, soundAct} from "./alertvolume";
+import {closeWarning, readSilent, silentNotice, soundAct} from "./alertvolume";
 import type {Ctx} from "./main";
 
 export const events: [string, string, IconName][] = [
@@ -195,7 +195,7 @@ export function refresh(ctx: Ctx) {
 /** Reads macOS alert volume again, also when the window regains focus. Draws only on a change: a draw replaces
  *  all of main, and a read must not disturb what is being edited. A failed read is unknown, which shows nothing. */
 export function recheck(ctx: Ctx) {
-    void App.AlertVolumeSilent().catch(() => false).then(s => {
+    void readSilent().then(s => {
         if (s === silent) return;
         silent = s;
         ctx.render();
@@ -300,7 +300,7 @@ export function render(ctx: Ctx): string {
     const head = (btn = "") => `<div class="head">${btn ? `<div class="lbl"><h1>Sounds</h1>${btn}</div>` : "<h1>Sounds</h1>"}${seg}</div>`;
     if (!ctx.installs) return head() + `<p class="subtle" role="status">Looking for installed engines…</p>`;
     const seen = observer(ctx);
-    const warn = silent ? silentNotice : "";
+    const warn = silent ? silentNotice(ctx) : "";
     if (seen) return head() + (notice ? box(notice.html, notice.bad) : "") + (warn && `<div aria-live="polite">${warn}</div>`) + cues.render(seen);
     const found = listed(ctx); // by now only a Pi or Qoder tab can still match an observer
     if (found && found.State !== ObserverState.ObserverManaged) return head() + box(esc(found.Reason));
@@ -341,6 +341,7 @@ export function render(ctx: Ctx): string {
 const shownScope = () => view?.Agent ?? agent!;
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
+    if (closeWarning(ctx, b, ".master input")) return; // the first master control: the close button is gone
     if (b.dataset.act === soundAct) return void App.OpenSoundSettings().catch(e => { notice = {html: message(e), bad: true}; ctx.render(); });
     if (observed(agent)) {
         notice = null;

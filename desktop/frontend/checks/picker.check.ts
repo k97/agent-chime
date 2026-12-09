@@ -3,12 +3,14 @@
 import assert from "node:assert/strict";
 import {registerHooks} from "node:module";
 
+const version = "9.9.9-check"; // the app version alertvolume.ts reads
 const data = (js: string) => ({url: `data:text/javascript,${encodeURIComponent(js)}`, shortCircuit: true});
 registerHooks({
     resolve(specifier, context, next) {
         if (specifier.endsWith("/agent-notifications/desktop")) return data("export const App = new Proxy({}, {get: (_, n) => globalThis.fakeApp[n]});");
         if (specifier.endsWith(".png")) return data("export default '';");
         if (specifier === "@wailsio/runtime") return data("export const Browser = {};"); // cues.ts, for box()
+        if (specifier === "./about") return data(`export const version = "${version}";`); // the real one draws all of Sounds
         return next(specifier.startsWith(".") && !specifier.endsWith(".ts") ? `${specifier}.ts` : specifier, context);
     },
 });
@@ -364,7 +366,8 @@ await sendTest(true);
 for (const first of [true, false]) {
     html = render(ctx, {first});
     assert.ok(html.includes(warning) && html.indexOf(warning) < html.indexOf('<div class="pkbar">'), `silent: the warning, above the bar (first ${first})`);
-    assert.match(html, /<p class="notice" role="status">[^]*?alert volume is 0/, "announced: the bar's live region is a span, which cannot hold it");
+    assert.match(html, /<p role="status" class="notice soft">[^]*?alert volume is 0/, "announced: the bar's live region is a span, which cannot hold it");
+    assert.ok(html.includes('data-act="close-note" data-note="alert-volume-closed" aria-label="Close note"'), "closable");
     assert.match(html, /<button class="linkbtn" data-act="pk-sound">Open Sound Settings<\/button>/);
     assert.ok(barOf(html).includes("Test notification sent."), "with the result");
 }
@@ -408,6 +411,28 @@ recheck(ctx);
 await settle();
 assert.equal(renders, 2, "raised again: one redraw");
 assert.ok(!render(ctx, {first: true}).includes(warning), "the warning goes");
+// Close: hidden until the next app update, whatever the volume does meanwhile.
+{
+    const shows = async () => { recheck(ctx); await settle(); return render(ctx, {first: true}).includes(warning); };
+    const closeBtn = {dataset: {act: "close-note", note: "alert-volume-closed"}} as any;
+    silent = true;
+    assert.ok(await shows(), "at 0: the warning");
+    click(ctx, closeBtn);
+    assert.ok(!render(ctx, {first: true}).includes(warning), "closed: hidden");
+    assert.equal(store["alert-volume-closed"], version, "the version it was closed on, kept across launches");
+    assert.equal(ctx.focus, '[data-act="pk-test"]', "focus goes to Send test: the close button is gone");
+    assert.ok(!await shows(), "a later read of 0 keeps it hidden");
+    await sendTest(true);
+    assert.ok(!render(ctx, {first: true}).includes(warning), "so does a new test that reads 0");
+    silent = false;
+    await shows();
+    silent = true;
+    assert.ok(!await shows(), "above 0 and back to 0: still hidden until an update");
+    store["alert-volume-closed"] = "0.0.0-older";
+    assert.ok(await shows(), "closed on another version: an update shows it again");
+    silent = false;
+    await shows();
+}
 click(ctx, btn("pk-close"));
 await reset({...idle});
 click(ctx, btn("pk-test"));

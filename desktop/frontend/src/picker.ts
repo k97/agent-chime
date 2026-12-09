@@ -4,7 +4,7 @@ import iconDark from "./assets/icon-dark.png";
 import iconLight from "./assets/icon-light.png";
 import {icon, type IconName} from "./icons";
 import {esc} from "./esc";
-import {silentNotice, soundAct} from "./alertvolume";
+import {closeWarning, readSilent, silentNotice, soundAct} from "./alertvolume";
 import type {Ctx} from "./main";
 
 // The agents the app sets up, in the order of a run; then the ones it cannot yet, named on one "can't set these up yet" line.
@@ -112,7 +112,7 @@ export function render(ctx: Ctx, {first, note = ""}: {first: boolean; note?: str
     // In Preferences the bar shows only while Apply has something to do, or for Done after a run.
     // Only with a test that was sent. Announced by its own role: the bar's live region is a span, which cannot hold a
     // <p>, and a live wrapper would be a flex item in main's column, doubling the 16px gap above the bar.
-    const warn = resultShown() && silent ? silentNotice.replace('<p class="notice"', '<p class="notice" role="status"') : "";
+    const warn = resultShown() && silent ? silentNotice(ctx).replace("<p ", '<p role="status" ') : "";
     const bar = warn + (first || phase === "results" || jobs.length ? `<div class="pkbar"><span class="small subtle" aria-live="polite">${meta}</span><span class="pkbtns">${buttons}</span></div>` : "");
     const list = `<div class="group" role="group" aria-label="Agents" aria-live="polite" aria-busy="${phase === "running"}">${rowsHtml}</div>
       <p class="small subtle sub">Agent Chime can't set these up yet: ${soon.map(([, name]) => name).join(", ")}</p>
@@ -162,7 +162,7 @@ async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][
 /** On window focus: reads alert volume again while its warning can show, and draws only on a change. */
 export function recheck(ctx: Ctx) {
     if (!resultShown()) return;
-    void App.AlertVolumeSilent().catch(() => false).then(s => {
+    void readSilent().then(s => {
         if (!resultShown() || s === silent) return; // a test started meanwhile reads its own
         silent = s;
         ctx.render();
@@ -170,6 +170,7 @@ export function recheck(ctx: Ctx) {
 }
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
+    if (closeWarning(ctx, b, '[data-act="pk-test"]')) return; // Send test: the close button is gone
     const agent = b.dataset.agent ?? "";
     switch (b.dataset.act) {
         case "pk-set":
@@ -191,7 +192,7 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
             testing = true;
             silent = false;
             ctx.render();
-            return void App.SendSetupTest().then(async () => { tested = sentText; silent = await App.AlertVolumeSilent().catch(() => false); }, e => { tested = e instanceof Error ? e.message : String(e); })
+            return void App.SendSetupTest().then(async () => { tested = sentText; silent = await readSilent(); }, e => { tested = e instanceof Error ? e.message : String(e); })
                 .finally(() => { testing = false; ctx.render(); });
         case soundAct:
             return void App.OpenSoundSettings().catch(e => { tested = e instanceof Error ? e.message : String(e); ctx.render(); });
