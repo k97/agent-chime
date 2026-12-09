@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 
 	"github.com/777genius/agent-notifications/internal/logging"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -100,6 +101,9 @@ func main() {
 	setBackground := func(*application.ApplicationEvent) { window.SetBackgroundColour(background(app.Env.IsDarkMode())) }
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, setBackground)
 	app.Event.OnApplicationEvent(events.Common.ThemeChanged, setBackground)
+	// The app spends most of its time in the background. Hand the heap a busy moment left free back to
+	// macOS then, or it stays counted in the footprint for hours (performance log, B12).
+	window.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { go debug.FreeOSMemory() })
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
