@@ -213,7 +213,8 @@ Agent Chime is built on
 777genius and is licensed under GPL-3.0-or-later. Icons: Solar by 480 Design,
 CC BY 4.0.
 
-[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.6...HEAD
+[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.7...HEAD
+[0.1.0-alpha.7]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.6...chime-v0.1.0-alpha.7
 [0.1.0-alpha.6]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.5...chime-v0.1.0-alpha.6
 [0.1.0-alpha.5]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.4...chime-v0.1.0-alpha.5
 [0.1.0-alpha.4]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.3...chime-v0.1.0-alpha.4
