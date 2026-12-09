@@ -14,10 +14,13 @@ export type Draft = {status: string; branch: string; name: string; folder: strin
  *  typed holds text being typed, by field, drawn instead of the stored value (never the address: addressTyped says one is);
  *  eventsOpen is the webhook events fold; glyph draws an event's icon; openIcon is the one on Open settings file;
  *  section is the one asked for (the first drawn shows when it is not drawn); sectionIcon draws a section's icon;
- *  scopes are the agents the tabs offer; noteOpen is the fold of what each agent sends. */
+ *  scopes are the agents the tabs offer; noteOpen is the fold of what each agent sends;
+ *  menu is the service menu's active option while it is open; sending is a service whose save has not landed;
+ *  serviceIcon draws a service's logo. */
 export type Seen = {agent: string; name: string; observers: {Agent: string; SharedFile: boolean}[]; mac?: boolean; draft?: Draft; refused?: string;
     typed?: Record<string, string>; addressTyped?: boolean; eventsOpen?: boolean; glyph?: (status: string) => string; openIcon?: string;
-    section?: string; sectionIcon?: (s: string) => string; scopes?: string[]; noteOpen?: boolean};
+    section?: string; sectionIcon?: (s: string) => string; scopes?: string[]; noteOpen?: boolean;
+    menu?: string | null; sending?: string; serviceIcon?: (v: string) => string};
 export type Section = "timing" | "filters" | "channels";
 
 export const emptyDraft: Draft = {status: "", branch: "any", name: "", folder: ""};
@@ -140,19 +143,33 @@ export function hookNeeds(w: Webhook, address: boolean, chat: string, preset = w
 export const chatHint = (pending: boolean, chat: string) => pending && !chat.trim() ? "Telegram also needs a chat ID." : "";
 
 // A stored value the menu doesn't offer, empty or unknown, is its own selected option rather than the first one.
-const choice = (attrs: string, options: [string, string][], value: string) =>
-    menu(attrs, options.some(([v]) => v === value) ? options : [[value, esc(value)], ...options], value);
+export const withValue = (options: [string, string][], value: string): [string, string][] =>
+    options.some(([v]) => v === value) ? options : [[value, esc(value)], ...options];
+const choice = (attrs: string, options: [string, string][], value: string) => menu(attrs, withValue(options, value), value);
+
+// The service menu: a select-only combobox (WAI-ARIA APG). Focus stays on the button, which points at the active option;
+// the options are buttons so a click reaches delivery.click, and data-hold-focus keeps focus on the menu's button.
+// tabindex="0": WebKit's default keyboard mode leaves buttons out of the Tab order, and the select this replaces was in it.
+// delivery.ts keeps it open and the active option across redraws, and saves only a pick.
+function serviceMenu(value: string, s: Seen) {
+    const options = withValue(presets, value), logo = (v: string) => s.serviceIcon?.(v) ?? "", open = s.menu != null;
+    const at = options.findIndex(([v]) => v === s.menu);
+    return `<span class="select svc"><button type="button" id="h-preset" role="combobox" tabindex="0" data-act="service" aria-haspopup="listbox" aria-expanded="${open}" aria-controls="h-preset-list"${
+        open && at >= 0 ? ` aria-activedescendant="h-preset-opt-${at}"` : ""}>${logo(value)}<span>${options.find(([v]) => v === value)![1]}</span></button>${chevron}<span id="h-preset-list" class="svc-list" role="listbox" aria-label="Service" data-hold-focus${open ? "" : " hidden"}>${
+        options.map(([v, label], i) => `<button type="button" id="h-preset-opt-${i}" role="option" tabindex="-1" data-act="service-pick" data-value="${esc(v)}" aria-selected="${v === value}"${
+            i === at ? ' class="active"' : ""}>${logo(v)}<span>${label}</span></button>`).join("")}</span></span>`;
+}
 
 function webhook(w: Webhook, s: Seen) {
     const line = (key: string, id: string, label: string, control: string, notes = "", extra = "") =>
         `<div class="frow" data-key="${key}"${extra}><span><label class="name" for="${id}">${label}</label>${notes}</span>${control}</div>`;
     // A service chosen but not saved: Telegram, until its chat ID is typed (delivery.ts).
-    const pending = s.typed?.["webhook.preset"], preset = pending ?? w.Preset;
+    const pending = s.typed?.["webhook.preset"], preset = pending ?? s.sending ?? w.Preset;
     const chat = s.typed?.["webhook.chatId"] ?? w.ChatID, why = hookNeeds(w, !!s.addressTyped, chat, preset);
     const variable = w.UsesVariable ? `<span class="note" id="h-url-var">The address uses a variable. It must be set where the agent runs.</span>` : "";
     // The address is never a value attribute: the page puts what was typed back after a draw (delivery.rendered).
     const rows = [
-        line("webhook.preset", "h-preset", "Service", choice(`id="h-preset" data-act="hook"`, presets, preset),
+        line("webhook.preset", "h-preset", "Service", serviceMenu(preset, s),
             `<span class="small subtle" id="h-preset-why">${chatHint(!!pending, chat)}</span>`),
         line("webhook.url", "h-url", "Address", `<input type="password" id="h-url" data-act="hook" placeholder="${esc(w.Address || "https://…")}" ${attrs}${variable ? ` aria-describedby="h-url-var"` : ""}>`, variable),
         preset === "telegram" ? line("webhook.chatId", "h-chat", "Chat ID", `<input type="text" id="h-chat" data-act="hook" value="${esc(chat)}" ${attrs}>`) : "",

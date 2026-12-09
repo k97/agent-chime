@@ -141,7 +141,7 @@ function render() {
         replacing = false;
     }
     document.body.classList.toggle("first", ctx.first);
-    if (current === "delivery" && !ctx.first) delivery.rendered(main); // before focus returns, so the caret lands in the text put back
+    if (current === "delivery" && !ctx.first) delivery.rendered(main, ctx); // before focus returns, so the caret lands in the text put back
     nav.querySelectorAll<HTMLElement>("[data-view]").forEach(b => b.dataset.view === current ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
     if (!inMain) return;
     const selector = act ? (key ? `[data-key="${key}"] [data-act="${act}"]` : `[data-act="${act}"]`) : name ? `input[name="${name}"][value="${CSS.escape(value ?? "")}"]` : "";

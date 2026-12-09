@@ -62,7 +62,15 @@ const current = (revision: string, apply = () => {}) => {
     apply(); // may refuse: then nothing is written and the revision stays
     rev++;
 };
+// The page's document, for the service menu's press listener: Node's EventTarget, so the listener is really added, run and removed.
+// shortcut: no layout, no focus and no WebKit; a press carries its target as an own property (pressAt, below).
+const nodes: Record<string, any> = {}; // by id
+const doc: any = Object.assign(new EventTarget(), {getElementById: (id: string) => nodes[id] ?? null});
+const captured: boolean[] = []; // the capture flag of each pointerdown listener added
+const addListener = doc.addEventListener.bind(doc);
+doc.addEventListener = (type: string, fn: any, options?: {capture?: boolean}) => { if (type === "pointerdown") captured.push(options?.capture === true); addListener(type, fn, options); };
 Object.assign(globalThis, {
+    document: doc,
     HTMLElement: class {},
     App: {
         LoadDelivery: async (a: string) => { calls.push(["LoadDelivery", a]); if (loadFails) throw new Error("The settings file could not be read."); return deliveryView(a); },
@@ -423,12 +431,36 @@ await settle();
 
 // Webhooks: on the All tab only. The address is a secret: it is never drawn, never in an attribute, never remembered.
 const token = "T0-secret-token", addr = `https://hooks.example.invalid/services/${token}`;
-const tag = (h: string, id: string) => h.match(new RegExp(`<(?:input|select)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
+const tag = (h: string, id: string) => h.match(new RegExp(`<(?:input|select|button)[^>]*id="${id}"[^>]*>`))?.[0] ?? "";
+// The service menu's options, in order: value, whether selected and active, the logo drawn before the name, and the name.
+const options = (h: string) => [...h.matchAll(/<button type="button" id="h-preset-opt-(\d+)" role="option" tabindex="-1" data-act="service-pick" data-value="([^"]*)" aria-selected="(true|false)"( class="active")?>(<svg[^]*?<\/svg>)<span>([^<]*)<\/span><\/button>/g)]
+    .map(m => ({at: Number(m[1]), value: m[2], selected: m[3] === "true", active: !!m[4], logo: m[5], label: m[6]}));
+// The service shown: exactly one option is selected, and the button shows its logo and name.
+const chosen = (h: string) => {
+    const picked = options(h).filter(o => o.selected);
+    assert.equal(picked.length, 1, "exactly one option is selected");
+    assert.equal(/<button [^>]*id="h-preset"[^>]*>(.*?)<\/button>/.exec(h)![1], `${picked[0].logo}<span>${picked[0].label}</span>`, "the button shows its logo and name");
+    return picked[0].value;
+};
+const menuOpen = (h: string) => {
+    const open = /aria-expanded="true"/.test(tag(h, "h-preset"));
+    assert.equal(open, !/id="h-preset-list"[^>]* hidden/.test(h), "the list shows exactly while the button says it is open");
+    return open;
+};
+const active = (h: string) => options(h).filter(o => o.active).map(o => o.value);
 const dis = (t: string) => /\sdisabled[\s>]/.test(t);
 const addressBox = {value: ""}, foldBox: any = {open: false, ontoggle: null};
 const noteBox: any = {open: false, ontoggle: null};
-const root: any = {querySelector: (sel: string) => sel.includes("webhook.url") ? addressBox : sel === "details.events" ? foldBox : sel === "details.more" ? noteBox : null};
-const shownAddress = () => (addressBox.value = "", delivery.rendered(root), addressBox.value); // what the person sees in the field after a render
+const marks: string[] = []; // what closing the menu in place wrote to the page
+const element = (id: string, more = {}) => nodes[id] = {setAttribute: (n: string, v: string) => marks.push(`${id} ${n}=${v}`), removeAttribute: (n: string) => marks.push(`${id} -${n}`), ...more};
+const serviceBox: any = element("h-preset", {onkeydown: null, onkeyup: null, focused: 0, focus() { this.focused++; }});
+const listBox: any = element("h-preset-list", {shown: [] as unknown[], scrollIntoView(how: unknown) { this.shown.push(how); }});
+// A press as the document's capture phase sees it, with the element pressed as its target.
+const pressAt = (target: object) => { const e = new Event("pointerdown"); Object.defineProperty(e, "target", {value: target}); doc.dispatchEvent(e); };
+const within = (inside: string) => ({closest: (sel: string) => sel.split(", ").includes(inside) ? {} : null});
+const outsideEl = {closest: () => null};
+const root: any = {querySelector: (sel: string) => sel.includes("webhook.url") ? addressBox : sel === "details.events" ? foldBox : sel === "details.more" ? noteBox : sel.startsWith("#") ? nodes[sel.slice(1)] ?? null : null};
+const shownAddress = () => (addressBox.value = "", delivery.rendered(root, ctx), addressBox.value); // what the person sees in the field after a render
 const switchBox = {disabled: true}, whyBox = {textContent: "x"}, presetWhyBox = {textContent: "x"};
 const hooks = {querySelector: (sel: string) => sel.includes("webhook.enabled") ? switchBox : sel.includes("h-preset-why") ? presetWhyBox : sel.includes("h-why") ? whyBox : null};
 const hookEl = (key: string, more: object) => ({dataset: {act: "hook"}, name: "", closest: (sel: string) => sel === ".hooks" ? hooks : {dataset: {key}}, ...more}) as any;
@@ -452,8 +484,8 @@ for (const agent of ["claude", "codex", "qoder", "pi"]) assert.doesNotMatch(whol
 // The group: service menu, address, Enabled, then the events inside a native details, closed at first.
 html = hooksHTML();
 assert.match(html, /<h2>Webhooks<\/h2>/);
-for (const [value, label] of [["slack", "Slack"], ["discord", "Discord"], ["telegram", "Telegram"], ["lark", "Lark"], ["custom", "Custom"]])
-    assert.ok(html.includes(`<option value="${value}"${value === "slack" ? " selected" : ""}>${label}</option>`), label);
+assert.deepEqual(options(html).map(o => [o.value, o.label]), [["slack", "Slack"], ["discord", "Discord"], ["telegram", "Telegram"], ["lark", "Lark"], ["custom", "Custom"]]);
+assert.equal(chosen(html), "slack");
 assert.doesNotMatch(html, /id="h-chat"|id="h-format"/, "chat ID only for Telegram, format only for Custom");
 assert.ok(html.includes(copy));
 assert.ok(html.indexOf("</details>") < html.indexOf(copy) && html.indexOf(copy) < html.indexOf("An older engine may ignore"));
@@ -542,7 +574,7 @@ delivery.change(ctx, hookEl("webhook.preset", {value: "telegram"}), "change");
 await settle();
 assert.deepEqual(saves(), [], "pending, not saved");
 html = hooksHTML();
-assert.ok(html.includes('<option value="telegram" selected>Telegram</option>'), "the menu shows the pending service");
+assert.equal(chosen(html), "telegram", "the menu shows the pending service");
 assert.deepEqual(drawn(html).filter(k => k.startsWith("webhook.")).slice(0, 4), ["webhook.preset", "webhook.url", "webhook.chatId", "webhook.enabled"]);
 assert.match(html, /id="h-preset-why">Telegram also needs a chat ID\.</);
 assert.doesNotMatch(tag(html, "h-preset"), /aria-describedby/, "the reason is read once, from the switch it blocks");
@@ -556,7 +588,7 @@ assert.deepEqual([switchBox.disabled, whyBox.textContent, presetWhyBox.textConte
 await redraw();
 html = hooksHTML();
 assert.match(html, /id="h-chat"[^>]* value="-100200"/, "typed chat ID kept over a redraw");
-assert.ok(html.includes('<option value="telegram" selected>Telegram</option>'), "and so is the pending service");
+assert.equal(chosen(html), "telegram", "and so is the pending service");
 calls.length = 0;
 typeIn("webhook.chatId", "-100200", "keydown");
 typeIn("webhook.chatId", "-100200", "focusout");
@@ -621,7 +653,7 @@ await pending();
 assert.ok(chatRow());
 await pending("slack");
 assert.deepEqual(saves(), []);
-assert.ok(!chatRow() && !hooksHTML().includes('<option value="telegram" selected'));
+assert.ok(!chatRow() && chosen(hooksHTML()) === "slack");
 await pending();
 await pending("discord");
 assert.deepEqual(saves(), [[["webhook.preset", "discord"]]]);
@@ -635,7 +667,7 @@ await pending("slack");
 await pending();
 assert.ok(chatRow() && /id="h-chat"(?![^>]* value="-1")/.test(hooksHTML()), "the old entry went with the pending service");
 await redraw(); // a save ends while the chat ID is blank: the service stays pending, and so does the row
-assert.ok(chatRow() && hooksHTML().includes('<option value="telegram" selected>Telegram</option>'));
+assert.ok(chatRow() && chosen(hooksHTML()) === "telegram");
 typeIn("webhook.chatId", "-2");
 await redraw(); // ... and while one is being typed
 assert.ok(chatRow() && /id="h-chat"[^>]* value="-2"/.test(hooksHTML()));
@@ -680,7 +712,7 @@ typeIn("webhook.url", second, "focusout");
 await settle();
 assert.deepEqual(saves(), [[["webhook.url", second]]]);
 html = hooksHTML();
-assert.ok(chatRow() && html.includes('<option value="telegram" selected>Telegram</option>'), "still pending after the address saved");
+assert.ok(chatRow() && chosen(html) === "telegram", "still pending after the address saved");
 assert.match(html, /id="h-preset-why">Telegram also needs a chat ID\.</);
 calls.length = 0;
 typeIn("webhook.chatId", "-100700");
@@ -714,7 +746,7 @@ calls.length = 0;
 typeIn("webhook.chatId", "-100800", "focusout");
 await settle();
 html = hooksHTML();
-assert.ok(chatRow() && /id="h-chat"[^>]* value="-100800"/.test(html) && html.includes('<option value="telegram" selected>Telegram</option>'), "chat ID and service kept");
+assert.ok(chatRow() && /id="h-chat"[^>]* value="-100800"/.test(html) && chosen(html) === "telegram", "chat ID and service kept");
 typeIn("webhook.chatId", "-100800", "focusout");
 await settle();
 assert.deepEqual(saves(), [[["webhook.preset", "telegram"], ["webhook.chatId", "-100800"]], [["webhook.preset", "telegram"], ["webhook.chatId", "-100800"]]]);
@@ -744,20 +776,224 @@ assert.equal(shown("delaySeconds"), "4");
 Object.assign(hook, {preset: "slack", chat: "", url: addr});
 await reload();
 
-// A stored service or format that is empty or unknown shows as the select's own value, never as another choice.
-for (const [preset, option] of [["", '<option value="" selected></option>'], ["teams", '<option value="teams" selected>teams</option>']]) {
+// A stored service or format that is empty or unknown shows as the menu's own value, never as another choice.
+for (const preset of ["", "teams"]) {
     hook.preset = preset;
     hook.format = preset ? "xml" : "";
     await reload();
     html = hooksHTML();
-    assert.ok(html.includes(option), `preset ${preset}`);
-    assert.ok(!/<option value="(slack|discord|telegram|lark|custom)" selected/.test(html), `preset ${preset}`);
+    assert.equal(chosen(html), preset, `preset ${preset}`); // the only selected option
+    assert.deepEqual(options(html).map(o => [o.value, o.label]).slice(0, 2), [[preset, preset], ["slack", "Slack"]], `preset ${preset}`);
+    assert.equal(options(html).length, 6, `preset ${preset}`);
     hook.preset = "custom";
     await reload();
     assert.ok(hooksHTML().includes(hook.format ? '<option value="xml" selected>xml</option>' : '<option value="" selected></option>'), `format ${hook.format}`);
 }
 hook.preset = "slack";
 hook.format = "json";
+
+// The service menu, a select-only combobox: a button named by the Service label, closed at first, with a logo before each name.
+Object.assign(hook, {enabled: false, preset: "slack", format: "json", chat: "", url: addr});
+await reload();
+html = hooksHTML();
+assert.ok(!menuOpen(html));
+assert.match(tag(html, "h-preset"), /^<button type="button" id="h-preset" role="combobox" tabindex="0" data-act="service" aria-haspopup="listbox" aria-expanded="false" aria-controls="h-preset-list">$/);
+assert.match(html, /<label class="name" for="h-preset">Service<\/label>/);
+assert.match(html, /<span id="h-preset-list" class="svc-list" role="listbox" aria-label="Service" data-hold-focus hidden>/);
+// Discord's and Telegram's marks in their colours; Slack, Lark and Custom share the neutral icon.
+const logo = Object.fromEntries(options(html).map(o => [o.value, o.logo]));
+assert.match(logo.discord, /fill="#5865F2"/);
+assert.match(logo.telegram, /fill="#26A5E4"/);
+assert.ok(logo.slack === logo.lark && logo.lark === logo.custom && logo.discord !== logo.telegram && ![logo.discord, logo.telegram].includes(logo.slack));
+// Arrows, Home, End and a letter move the active option and save nothing; the first Down opens on the service shown.
+const press = (key: string) => delivery.serviceKey(ctx, key);
+calls.length = 0;
+assert.equal(press("ArrowDown"), true);
+html = hooksHTML();
+assert.ok(menuOpen(html));
+assert.deepEqual([active(html), options(html).length], [["slack"], 5]);
+assert.match(tag(html, "h-preset"), /aria-activedescendant="h-preset-opt-0"/);
+for (const [key, want] of [["ArrowDown", "discord"], ["ArrowDown", "telegram"], ["ArrowUp", "discord"], ["End", "custom"], ["ArrowDown", "custom"],
+    ["Home", "slack"], ["ArrowUp", "slack"], ["l", "lark"], ["T", "telegram"], ["x", "telegram"], ["c", "custom"], ["s", "slack"]]) {
+    assert.equal(press(key), true, key);
+    html = hooksHTML();
+    assert.deepEqual(active(html), [want], key);
+    assert.match(tag(html, "h-preset"), new RegExp(`aria-activedescendant="h-preset-opt-${options(html).find(o => o.value === want)!.at}"`), key);
+    assert.equal(chosen(html), "slack", key); // the shown service stays until a pick
+}
+assert.equal(press("Tab"), false, "Tab is left to the browser");
+assert.ok(!menuOpen(hooksHTML()), "and closes the menu");
+press("ArrowDown");
+// Escape closes it, saving nothing; closed, Escape and a letter with no option are not used.
+assert.equal(press("Escape"), true);
+assert.ok(!menuOpen(hooksHTML()));
+assert.deepEqual([press("Escape"), press("q")], [false, false]);
+await settle();
+assert.deepEqual(calls, [], "moving and closing save nothing");
+// Enter opens it, then picks: one save, through the service path, and the menu closes with focus on its button.
+assert.equal(press("Enter"), true);
+assert.ok(menuOpen(hooksHTML()));
+press("ArrowDown");
+ctx.focus = undefined;
+assert.equal(press("Enter"), true);
+assert.equal(ctx.focus, "#h-preset");
+await settle();
+assert.deepEqual(saves(), [[["webhook.preset", "discord"]]]);
+html = hooksHTML();
+assert.ok(!menuOpen(html) && chosen(html) === "discord");
+// Picking the service shown saves nothing, by Enter, by Space or by a click.
+calls.length = 0;
+press(" ");
+assert.deepEqual(active(hooksHTML()), ["discord"], "Space opens it on the service shown");
+press(" ");
+delivery.click(ctx, button("service"));
+assert.ok(menuOpen(hooksHTML()), "a click on the button opens it");
+delivery.click(ctx, {dataset: {act: "service-pick", value: "discord"}, closest: () => null} as any);
+await settle();
+assert.deepEqual(calls, []);
+assert.ok(!menuOpen(hooksHTML()));
+// A click on another option saves it once.
+delivery.click(ctx, button("service"));
+delivery.click(ctx, button("service"));
+assert.ok(!menuOpen(hooksHTML()), "a second click on the button closes it");
+delivery.click(ctx, button("service"));
+delivery.click(ctx, {dataset: {act: "service-pick", value: "lark"}, closest: () => null} as any);
+await settle();
+assert.deepEqual(saves(), [[["webhook.preset", "lark"]]]);
+assert.ok(!menuOpen(html = hooksHTML()) && chosen(html) === "lark");
+// A redraw keeps the menu open on the same option.
+calls.length = 0;
+press("ArrowDown");
+press("Home");
+await redraw();
+html = hooksHTML();
+assert.ok(menuOpen(html) && active(html)[0] === "slack", "a redraw keeps it open as it was");
+assert.deepEqual(saves(), [[["replaceBanner", true]]], "only the redraw's own save");
+press("Escape");
+// A press outside closes it where it is drawn and saves nothing, through one capture listener that goes with the menu.
+hook.preset = "slack";
+await reload();
+// Real events on Node's EventTarget and no focus events: closing never waits on where focus goes.
+calls.length = captured.length = marks.length = 0;
+delivery.click(ctx, button("service"));
+shownAddress(); // drawn
+assert.ok(menuOpen(hooksHTML()));
+assert.deepEqual(captured, [true], "one listener, in the capture phase");
+pressAt(within(".svc"));
+pressAt(within('label[for="h-preset"]'));
+assert.ok(menuOpen(hooksHTML()) && !marks.length, "a press on the menu, its button or its label is left to their click");
+pressAt(outsideEl);
+assert.ok(!menuOpen(hooksHTML()));
+assert.deepEqual(marks, ["h-preset aria-expanded=false", "h-preset -aria-activedescendant", "h-preset-list hidden="], "closed in place, with no redraw");
+marks.length = 0;
+pressAt(outsideEl);
+assert.deepEqual(marks, [], "the listener went with the menu");
+// Closed any other way, the next draw takes the listener away.
+delivery.click(ctx, button("service"));
+shownAddress();
+press("Escape");
+shownAddress();
+pressAt(outsideEl);
+assert.deepEqual(marks, []);
+// A click on the button toggles the menu once, focus or not: a press on it is not outside, and its click opens or closes.
+delivery.click(ctx, button("service"));
+shownAddress();
+pressAt(within(".svc"));
+serviceBox.focused = 0;
+delivery.click(ctx, button("service"));
+assert.ok(!menuOpen(hooksHTML()), "one click closes it");
+shownAddress();
+assert.equal(serviceBox.focused, 1, "a click that closes it leaves focus on its button too (WebKit moved it to main)");
+serviceBox.focused = 0;
+pressAt(within(".svc"));
+delivery.click(ctx, button("service"));
+assert.ok(menuOpen(hooksHTML()), "one click opens it");
+// Opened by a click, its button takes focus once, for the keys; later draws leave focus alone.
+listBox.shown.length = 0;
+shownAddress();
+shownAddress();
+assert.equal(serviceBox.focused, 1);
+// Each draw while open brings the list into view, at the nearest edge, so it never runs off the bottom; closed, none does.
+assert.deepEqual(listBox.shown, [{block: "nearest"}, {block: "nearest"}]);
+press("Escape");
+shownAddress();
+assert.equal(listBox.shown.length, 2);
+// Drawn, the button takes the keys (Enter included, which main.ts passes on alone); a key it uses never also clicks it.
+let prevented = 0;
+const key = (k: string, more = {}) => serviceBox.onkeydown({key: k, altKey: false, ctrlKey: false, metaKey: false, shiftKey: false, preventDefault: () => prevented++, ...more});
+key("ArrowDown"); // opens
+key("ArrowDown", {metaKey: true}); // a shortcut is left alone
+key("ArrowDown", {ctrlKey: true});
+key("s", {altKey: true});
+assert.equal(prevented, 1);
+assert.deepEqual(active(hooksHTML()), ["slack"]);
+// Alt+Down opens without moving; Alt+Up closes and, unlike the APG's Alt+Up, saves nothing: no save comes from an arrow.
+key("ArrowDown");
+key("ArrowDown", {altKey: true});
+assert.deepEqual(active(hooksHTML()), ["discord"]);
+key("ArrowUp", {altKey: true});
+assert.ok(!menuOpen(hooksHTML()));
+key("ArrowDown", {altKey: true});
+assert.ok(menuOpen(html = hooksHTML()) && active(html)[0] === "slack");
+assert.equal(prevented, 5);
+// Tab and Shift+Tab close it where it is drawn, save nothing, and let focus move on.
+for (const shiftKey of [false, true]) {
+    if (!menuOpen(hooksHTML())) key("Enter");
+    marks.length = 0;
+    prevented = 0;
+    key("Tab", {shiftKey});
+    assert.ok(prevented === 0 && !menuOpen(hooksHTML()) && marks.includes("h-preset aria-expanded=false"), `shift ${shiftKey}`);
+}
+// A button clicks on Space's keyup: the menu takes that keyup, so Space acts once.
+prevented = 0;
+serviceBox.onkeyup({key: " ", preventDefault: () => prevented++});
+serviceBox.onkeyup({key: "Enter", preventDefault: () => prevented++});
+assert.equal(prevented, 1);
+await settle();
+assert.deepEqual(calls, [], "none of this saves");
+// Telegram picked from the menu with no chat ID still waits: nothing is saved, and the Chat ID row appears.
+Object.assign(hook, {preset: "slack", chat: ""});
+await reload();
+calls.length = 0;
+press("t");
+press("Enter");
+await settle();
+assert.deepEqual(saves(), []);
+html = hooksHTML();
+assert.ok(chatRow() && chosen(html) === "telegram" && !menuOpen(html));
+assert.match(html, /id="h-preset-why">Telegram also needs a chat ID\.</);
+// Picking the pending Telegram again keeps it and the chat ID being typed for it.
+typeIn("webhook.chatId", "-4");
+press("Enter");
+press("Enter");
+await settle();
+assert.deepEqual(saves(), []);
+html = hooksHTML();
+assert.ok(chosen(html) === "telegram" && /id="h-chat"[^>]* value="-4"/.test(html) && !menuOpen(html));
+press("Home");
+press("Enter"); // the stored service again clears it
+await settle();
+assert.deepEqual(saves(), []);
+assert.ok(!chatRow() && chosen(hooksHTML()) === "slack");
+// Slack, Discord, Slack, faster than a save lands: the service shown is the one in flight, so Slack is saved last.
+let land!: () => void;
+gate = new Promise<void>(done => { land = done; });
+press("ArrowDown");
+press("ArrowDown");
+press("Enter");
+html = hooksHTML();
+assert.equal(chosen(html), "discord", "the service being saved is shown");
+press("Enter");
+press("Enter"); // Discord again while it is still being saved: nothing more
+press("Enter");
+press("ArrowUp");
+press("Enter");
+land();
+gate = Promise.resolve();
+await settle();
+assert.deepEqual(saves(), [[["webhook.preset", "discord"]], [["webhook.preset", "slack"]]]);
+assert.equal(hook.preset, "slack");
+assert.equal(chosen(hooksHTML()), "slack");
 
 // An address with a variable says where it must be set.
 const variableNote = "The address uses a variable. It must be set where the agent runs.";
@@ -795,7 +1031,7 @@ assert.deepEqual(rowsFor([seen("cursor", false), seen("pi"), seen("opencode")]).
 assert.deepEqual(rowsFor([seen("qoder"), seen("cursor")]).slice(8), ["webhook.event.agent_error", "webhook.event.agent_stopping"]);
 
 // The fold: closed at first, and once opened it stays open across redraws, tabs and views.
-delivery.rendered(root);
+delivery.rendered(root, ctx);
 assert.doesNotMatch(hooksHTML(), /<details class="events" open>/);
 foldBox.open = true;
 foldBox.ontoggle();
@@ -810,7 +1046,7 @@ foldBox.open = false;
 foldBox.ontoggle();
 assert.doesNotMatch(hooksHTML(), /<details class="events" open>/);
 // The note on what each agent sends folds the same way, on its own: opening it leaves the events fold shut.
-delivery.rendered(root);
+delivery.rendered(root, ctx);
 noteBox.open = true;
 noteBox.ontoggle();
 html = hooksHTML();
@@ -998,16 +1234,15 @@ showSection("filters");
 delivery.change(ctx, draft("d-folder", "keep-me"), "input");
 showSection("channels");
 delivery.change(ctx, hookEl("webhook.preset", {value: "telegram"}), "change");
-assert.match(hooksHTML(), /<option value="telegram" selected>/);
+assert.equal(chosen(hooksHTML()), "telegram");
 showSection("filters");
 assert.match(delivery.render(ctx), /data-act="d-folder" value="keep-me"/);
-assert.match(hooksHTML(), /<option value="telegram" selected>/);
+assert.equal(chosen(hooksHTML()), "telegram");
 tab("claude");
 await settle();
 tab("");
 await settle();
-assert.doesNotMatch(hooksHTML(), /<option value="telegram" selected>/);
-assert.match(html = hooksHTML(), /<option value="slack" selected>/);
+assert.equal(chosen(html = hooksHTML()), "slack");
 showSection("filters");
 assert.match(delivery.render(ctx), /data-act="d-folder" value="keep-me"/);
 delivery.change(ctx, draft("d-folder", ""), "input");
