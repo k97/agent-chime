@@ -21,6 +21,8 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 - The agent list is in alphabetical order. Claude Code is still set up last.
 - Preferences shows the engine line only when the engine needs attention.
+- On Routing, the note that Gemini CLI, Antigravity, Cursor CLI and OpenCode
+  ignore these settings shows only on Timing and Filters, and you can close it.
 
 ## [0.1.0-alpha.7] - 2026-12-09
 

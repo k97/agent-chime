@@ -211,8 +211,10 @@ for (const os of ["darwin", "windows"]) {
         assert.equal(html.includes("Claude Code, Codex and Qoder only."), !agent); // the All-only line under the Mute rules heading
         assert.equal(html.includes("<h2>Mute rules</h2>"), !agent || ["claude", "codex", "qoder"].includes(agent), `${os} ${agent}`); // agent scopes: a pointer to All, not Pi
         assert.match(html, /An older engine may ignore some of these\.<\/p>$/);
-        // An agent tab draws only what that agent obeys (the view's keys), so the note on agents that ignore them is All's alone.
-        assert.equal(html.includes("ignore these and always notify at once."), !agent, `${os} ${agent}`);
+        // The agents without a tab obey nothing on an agent tab, nor on All's Timing and Filters; they do send the webhook, so not on Channels.
+        for (const section of sectionsFor(deliveryView(agent, os), agent))
+            assert.equal(deliveryHTML(deliveryView(agent, os), {...page(agent, os === "darwin"), section}).includes("ignore these and always notify at once."),
+                !agent && section !== "channels", `${os} ${agent} ${section}`);
         assert.deepEqual(sectionsFor(deliveryView(agent, os), agent), agent === "pi" ? ["filters", "channels"] : ["timing", "filters", "channels"], `${os} ${agent}`);
     }
 }
@@ -1316,4 +1318,35 @@ assert.doesNotMatch(html, /name="delivery-section" value="timing"/);
 tab("");
 await settle();
 assert.match(delivery.render(ctx), /name="delivery-section" value="timing" checked/);
+
+// The note on All closes as Sounds' notes do: remembered by its text, brought back by the toggle by the heading.
+const intro = "Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once.";
+const toggle = (h: string) => /<div class="lbl"><h1>Routing<\/h1><button class="iconbtn" data-act="notes" aria-label="Notes" aria-pressed="(true|false)"/.exec(h)?.[1];
+html = delivery.render(ctx);
+assert.match(html, /<p class="notice soft">(?:(?!<\/p>).)*Gemini CLI, Antigravity(?:(?!<\/p>).)*data-act="close-note" data-note="routing-intro-closed"/s);
+assert.equal(toggle(html), "true");
+showSection("channels");
+html = delivery.render(ctx);
+assert.ok(!html.includes(intro) && !html.includes('data-act="notes"'), "Channels: no note, no toggle");
+showSection("filters");
+assert.ok(delivery.render(ctx).includes(intro));
+delivery.click(ctx, {dataset: {act: "close-note", note: "routing-intro-closed"}, closest: () => null} as any);
+assert.equal(store.get("routing-intro-closed"), intro);
+assert.equal(ctx.focus, '[data-act="notes"]');
+html = delivery.render(ctx);
+assert.ok(!html.includes(intro));
+assert.equal(toggle(html), "false");
+tab("claude");
+await settle();
+assert.ok(!delivery.render(ctx).includes('data-act="notes"'), "an agent tab: no note, no toggle");
+tab("");
+await settle();
+assert.ok(!delivery.render(ctx).includes(intro), "stays closed across tabs");
+delivery.click(ctx, button("notes"));
+assert.ok(delivery.render(ctx).includes(intro));
+delivery.click(ctx, button("notes"));
+assert.ok(!delivery.render(ctx).includes(intro));
+store.set("routing-intro-closed", "an older wording");
+assert.ok(delivery.render(ctx).includes(intro), "a different text shows again");
+store.delete("routing-intro-closed");
 console.log("delivery ok");
