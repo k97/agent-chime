@@ -14,6 +14,13 @@ Stop for the owner's yes at each **[owner]** step. Everything else you may do.
 ## Steps
 
 1. **Bump** on a clean, up-to-date main: the version in `desktop/version.go`, `desktop/build/config.yml`, `desktop/build/darwin/Info.plist` and `desktop/frontend/src/about.ts` (`TestVersionCopies` keeps them equal); in `desktop/CHANGELOG.md` turn `[Unreleased]` into `[<version>] - <date>` above a new empty `[Unreleased]`. One local commit; run the Verification commands in `desktop/AGENTS.md`. Pre-release *versions* such as `0.1.0-alpha.5` are fine; it is the GitHub pre-release *flag* that must stay off.
+1b. **Performance checkpoint.** This runs on every release, including urgent ones. Run the four steps under "Release checkpoint" in `docs/agent-chime-performance.md`:
+   - the diff lens since the previous tag;
+   - the bundle size against the budgets;
+   - the idle footprint of the installed release;
+   - a new row in the findings log.
+
+   A new poll, listener, goroutine, child process, HTTP call, cache or written file with no budget line or test blocks the dry run. So does a broken budget, unless the owner grants a written exception. If the checkpoint changes code, bump again.
 2. **[owner]** **Dry run** that exact commit (the yes also covers deleting the branch in step 4), so the artifact is what you tag: `git push origin <sha>:refs/heads/chime-dryrun/<name>`. Wait for `desktop release` to pass (only the `macos` job runs; the release job never runs for a branch). Never skip it: workflow mistakes surface only here.
 3. **Check the artifact** (`gh run download <run> -n agent-chime-darwin-universal`, also `-n agent-chime-engine` when the engine changed). Do not launch it on your own profile.
    - `codesign --verify --strict --deep --verbose=2 <app>` passes; `spctl -a -vv <app>` says `Notarized Developer ID`; `xcrun stapler validate` on the disk image.
@@ -40,3 +47,5 @@ The release job also drafts `v<plugin version>` when that tag is new. It must st
 | Publishing as pre-release, or engine as Latest | Installed apps never see the update |
 | Draft notes left as the generated link | The release page has no notes |
 | Dry-run branch left behind | Each push re-runs a signed build |
+| Performance checkpoint skipped because "the dry run is green" | A green build says nothing about a poll, leak, timeout or cache. The 30 s update timeout shipped in alpha.8 that way |
+| Checkpoint run on the new build by launching it on the owner's profile | Not allowed. Measure the installed release, and cover new code with the diff lens and tests |
