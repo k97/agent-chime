@@ -61,8 +61,8 @@ const idle = {codex: act({Notice: notice}), opencode: act(), gemini: act()};
 // 1. Rows, order and states.
 await reset({codex: act({Notice: notice}), opencode: act({Found: false}), gemini: act({SetUp: "", Reason: noBundle})});
 let html = render(ctx, {first: true});
-const order = ["Codex", "OpenCode", "Gemini CLI", "Antigravity", "Claude Code"].map(n => html.indexOf(`<span class="name">${n}</span>`));
-assert.ok(order.every((n, i) => n > 0 && (!i || n > order[i - 1])), "five rows in order");
+const order = ["Antigravity", "Claude Code", "Codex", "Gemini CLI", "OpenCode"].map(n => html.indexOf(`<span class="name">${n}</span>`));
+assert.ok(order.every((n, i) => n > 0 && (!i || n > order[i - 1])), "five rows, by name");
 assert.match(html, /<h1>Choose your agents<\/h1>/);
 assert.ok(html.includes("Agent Chime sets up the agents you tick. You can change this later in Preferences."));
 assert.match(rowOf(html, "codex"), /Found on this Mac/);
@@ -115,7 +115,7 @@ await settle();
 assert.deepEqual(calls, ["set:codex", "set:opencode", "set:gemini"]);
 html = render(ctx, {first: true});
 for (const t of ["codex is set up.", "OpenCode was not set up. opencode failed", "gemini is set up."]) assert.ok(html.includes(t), t);
-assert.equal([...html.matchAll(/<span class="lead (ok|info|bad)">/g)].map(m => m[1]).join(), "info,bad,info"); // a step inside Codex, error, a success with a warning (a note, never the triangle)
+assert.equal([...html.matchAll(/<span class="lead (ok|info|bad)">/g)].map(m => m[1]).join(), "info,info,bad"); // by name: a step inside Codex, a success with a warning (a note, never the triangle), error
 click(ctx, btn("pk-close"));
 // Only Codex has a step inside the agent; any other success is the green tick, though Go always sends a next step.
 await reset({codex: act(), opencode: act(), gemini: act({Found: false})});
@@ -321,11 +321,11 @@ assert.match(rowOf(render(ctx, {first: false}), "claude"), /Removing…/);
 releaseClaude();
 await settle();
 assert.deepEqual(calls, ["remove:claude"]);
-// Antigravity: a row of its own, set up in the list order after Gemini CLI and before Claude Code.
+// Antigravity: a row of its own, listed first by name, set up after Gemini CLI and before Claude Code.
 await reset({codex: act({Found: false}), opencode: act({Found: false}), gemini: act({Found: false}), antigravity: act({Folder: "~/.gemini/antigravity-cli"}), claude: act({Found: false})});
 html = render(ctx, {first: true});
 assert.ok(rowOf(html, "antigravity").includes("Antigravity") && / checked/.test(rowOf(html, "antigravity")), "Antigravity starts ticked when found");
-assert.ok(html.indexOf('<span class="name">Gemini CLI</span>') < html.indexOf('<span class="name">Antigravity</span>') && html.indexOf('<span class="name">Antigravity</span>') < html.indexOf('<span class="name">Claude Code</span>'));
+assert.ok(html.indexOf('<span class="name">Antigravity</span>') < html.indexOf('<span class="name">Claude Code</span>'));
 click(ctx, btn("pk-set"));
 await settle();
 assert.deepEqual(calls, ["set:antigravity"]);

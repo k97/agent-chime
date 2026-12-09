@@ -7,6 +7,10 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Changed
+
+- The agent list is in alphabetical order. Claude Code is still set up last.
+
 ## [0.1.0-alpha.7] - 2026-12-09
 
 A glass sidebar, logos in the Service menu, and steadier setup for Codex.

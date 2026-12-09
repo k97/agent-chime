@@ -6,9 +6,10 @@ import {icon, type IconName} from "./icons";
 import {esc} from "./esc";
 import type {Ctx} from "./main";
 
-// The agents the app sets up, in the order of the list and of a run; then the ones it cannot yet, named on one "can't set these up yet" line.
-// Claude Code last: it is the slowest and needs the network.
+// The agents the app sets up, in the order of a run; then the ones it cannot yet, named on one "can't set these up yet" line.
+// Claude Code last: it is the slowest and needs the network, and the first engine setup decides where the shared engine lives.
 const supported: [id: string, name: string, logo: IconName][] = [["codex", "Codex", "codex-logo"], ["opencode", "OpenCode", "opencode-logo"], ["gemini", "Gemini CLI", "gemini-cli-logo"], ["antigravity", "Antigravity", "antigravity-logo"], ["claude", "Claude Code", "claude-code-logo"]];
+const listed = [...supported].sort((a, b) => a[1].localeCompare(b[1])); // the rows, by name
 const soon: [id: string, name: string, logo: IconName][] = [["qoder", "Qoder", "qoder-logo"], ["cursor", "Cursor CLI", "cursor-logo"], ["pi", "Pi", "pi-logo"]];
 
 export const doneKey = "picker-done";
@@ -78,7 +79,7 @@ function row(id: string, name: string, logo: IconName, first: boolean): string {
 
 /** note: Preferences' own words under the list, above the bar. */
 export function render(ctx: Ctx, {first, note = ""}: {first: boolean; note?: string}): string {
-    const rowsHtml = supported.map(([id, name, logo]) => row(id, name, logo, first)).join("");
+    const rowsHtml = listed.map(([id, name, logo]) => row(id, name, logo, first)).join("");
     const other = allOther(), jobs = supported.filter(([id]) => ticked(id));
     const off = phase === "running" ? `aria-disabled="true"` : "";
     const set = `<button class="btn cta" data-act="pk-set" ${phase === "ready" && jobs.length ? "" : off || "disabled"}>${first ? "Set up" : "Apply"}</button>`;
