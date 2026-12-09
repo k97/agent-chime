@@ -80,6 +80,8 @@ the build that is already installed, and use tests and harnesses for new code.
 
 | Date | Release | Finding | Status |
 |---|---|---|---|
+| 2026-12-09 | alpha.9 | Checkpoint results:<br>**Diff lens:**<br>- `osascript` runs with a 2 s deadline and is waited on<br>- one `focus` listener and one scroll listener, each registered once<br>- the update HTTP client is now finite<br>- per-banner localStorage keys: at most about 30<br>- `open` for the Settings panes had no deadline: fixed<br>**Sizes:** JS 46.7 KB gzip.<br>**Idle (installed alpha.8):** under 1 MB/h, about 0.2% CPU, no stray helpers | Passed |
+| 2026-12-09 | alpha.9 | `OpenOSSettings` and `OpenSoundSettings` ran `open` with no deadline | Fixed in alpha.9: 10 s limit |
 | 2026-12-09 | alpha.9 | The update download used Wails' default 30 s client timeout for the whole 37 MB body, so in-app update failed below about 10 Mbit/s | Fixed in alpha.9: 30 s header timeout, 10 min total |
 | 2026-12-09 | alpha.9 | Uninstall left the helper's `~/Library/Sounds/agent-chime-*.caf` cache behind | Fixed in alpha.9 |
 | 2026-12-09 | alpha.9 | A save landing while the volume slider is dragged redraws the slider; that drag is lost | Backlog |

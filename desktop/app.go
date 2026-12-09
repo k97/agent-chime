@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/777genius/agent-notifications/desktop/engine"
 	"github.com/777genius/agent-notifications/desktop/settings"
@@ -203,7 +204,7 @@ func (a *App) OpenOSSettings() error {
 	if name == "" {
 		return errors.New("no notification settings to open on this system")
 	}
-	return exec.Command(name, args...).Run()
+	return runOpen(name, args)
 }
 
 // OpenSoundSettings opens System Settings > Sound. The app never changes the alert volume itself.
@@ -212,7 +213,7 @@ func (a *App) OpenSoundSettings() error {
 	if name == "" {
 		return errors.New("no sound settings to open on this system")
 	}
-	return exec.Command(name, args...).Run()
+	return runOpen(name, args)
 }
 
 // Actions says what Preferences offers for an agent's setup. SetUp is "setup",
@@ -574,4 +575,11 @@ func (a *App) forgetOpenCode() error {
 		return nil
 	}
 	return settings.ForgetOpenCode(context.Background(), openCodeSource(o), openCodeEngine(o))
+}
+
+// runOpen runs a command that opens a settings pane. `open` returns at once; the deadline only stops a hung one.
+func runOpen(name string, args []string) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return exec.CommandContext(ctx, name, args...).Run()
 }
