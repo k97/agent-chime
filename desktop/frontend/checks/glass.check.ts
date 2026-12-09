@@ -34,6 +34,11 @@ for (const [, selector] of rules.matchAll(/(?:^|[{}])\s*([^{}]+)\{[^}]*backgroun
     if (/(^|\s)(html|body|nav|main)$/.test(s)) assert.match(s, /^html\.glass /, `"${s}" clears a page surface outside html.glass`);
 }
 assert.doesNotMatch(css, /^\s*(html|:root)\s*\{[^}]*background/m, "html must stay clear for body to decide");
+// Heavier labels over glass must not out-rank the selected item's weight.
+for (const [, selector] of rules.matchAll(/(?:^|[{}])\s*(html\.glass nav button[^{}]*)\{[^}]*font-weight/g)) {
+    assert.match(selector, /:not\(\[aria-current="page"\]\)/, `"${selector.trim()}" would override the selected item's weight`);
+}
+assert.match(rules, /^nav button\[aria-current="page"\] \{[^}]*font-weight: 600/m);
 // More contrast or forced colours: a solid sidebar, no material.
 assert.match(css, /@media \(prefers-contrast: more\), \(forced-colors: active\) \{[^@]*html\.glass nav \{ background: linear-gradient\(var\(--hover\), var\(--hover\)\) var\(--bg\); \}/);
 console.log("glass: ok");
