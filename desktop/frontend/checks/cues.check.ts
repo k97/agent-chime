@@ -63,4 +63,8 @@ assert.ok(cueHTML({...view, ReadOnly: "old engine"}, seen, btn).includes('<p cla
 assert.ok(!cueHTML({...view, ReadOnly: "old engine"}, seen, () => null).includes("old engine"), "closed: gone");
 assert.match(cueHTML(null, {...seen, Agent: "cursor", State: "no-consent", Reason: "off at setup"}, btn), /<p class="notice"><span>off at setup[^]*?<\/span><button data-note="sounds-reason-closed:cursor">x<\/button><\/p>$/);
 assert.ok(!cueHTML(null, {...seen, State: "no-consent", Reason: "off at setup"}, () => null).includes("off at setup"), "closed: gone");
+// reason draws the reason note, as cues.ts does with box(); a closed one stays gone.
+const reason = (html: string, key: string) => `<R ${key}>${html}</R>`;
+assert.match(cueHTML(null, {...seen, Agent: "gemini", State: "no-consent", Reason: "off at setup"}, btn, reason), /<R sounds-reason-closed:gemini>off at setup See the [^]*<\/R>$/);
+assert.ok(!cueHTML(null, {...seen, State: "no-consent", Reason: "off at setup"}, () => null, reason).includes("off at setup"), "closed: gone");
 console.log("cues ok");

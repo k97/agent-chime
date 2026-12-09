@@ -20,13 +20,17 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;"
 const notice = (html: string, close?: string | null) => close === null ? "" : `<p class="notice"><span>${html}</span>${close ?? ""}</p>`; // null: closed
 
 /** The screen below the heading. Without a managed agent and its settings it has no controls.
- *  close gives the close button of the note it names, or null while that note is closed (unset draws the notes plain). */
-export function cueHTML(view: CueView | null, seen: Seen, close?: (key: string) => string | null): string {
+ *  close gives the close button of the note it names, or null while that note is closed (unset draws the notes plain).
+ *  reason draws the reason note, closable by its key, in the look every reason shares (unset draws it plain). */
+export function cueHTML(view: CueView | null, seen: Seen, close?: (key: string) => string | null, reason?: (html: string, key: string) => string): string {
     const [name, guide] = agents[seen.Agent] ?? [esc(seen.Agent), ""];
     const intro = `<div class="intro"><p class="subtle">${name} plays only your system's default sound. Sound files, volume and titles can't be changed for it.</p>`
         + (seen.Agent === "cursor" ? `<p class="subtle">Checked with Cursor CLI before the Grok Build rename; newer releases are not yet verified.</p>` : "") + `</div>`;
     const link = guide ? `<button class="linkbtn" data-url="${docs}${guide}">${name} setup guide</button>` : `${name} setup guide`;
-    if (seen.State !== "managed") return intro + notice(`${esc(seen.Reason)} See the ${link}.`, close?.(`sounds-reason-closed:${seen.Agent}`));
+    if (seen.State !== "managed") {
+        const key = `sounds-reason-closed:${seen.Agent}`, html = `${esc(seen.Reason)} See the ${link}.`, btn = close?.(key);
+        return intro + (btn !== null && reason ? reason(html, key) : notice(html, btn));
+    }
     if (!view || view.Agent !== seen.Agent) return intro + `<p class="subtle" role="status">Loading settings…</p>`;
 
     const off = view.ReadOnly ? "disabled" : "";

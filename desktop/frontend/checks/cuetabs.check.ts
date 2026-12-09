@@ -565,6 +565,8 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
         ctx.observers = [seen("cursor", "no-consent"), seen("opencode")];
         html = await tab(agent);
         assert.ok(html.includes(text) && html.includes(`data-note="${key}"`), `${agent}: closable`);
+        if (state === "no-consent") assert.ok(html.slice(html.lastIndexOf('<p class="notice')).startsWith(`<p class="notice soft">${icon("info-circle-linear")}<span>off at setup See the `)
+            && html.endsWith(`</span>${cues.closeBtn(key)}</p>`), `${agent}: the reason is the soft info note Pi and Qoder show`);
         sounds.click(ctx, button({act: "close-note", note: key}));
         assert.equal(store.get(key), version, agent);
         assert.equal(ctx.focus, 'input[name="agent"]:checked', `${agent}: focus to the agent tab`);
