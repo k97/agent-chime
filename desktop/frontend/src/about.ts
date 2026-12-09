@@ -31,7 +31,7 @@ export function render(): string {
       <div class="group">
         ${line("Engine", `Built on ${link("https://github.com/777genius/agent-notifications", "agent-notifications")} by 777genius. GPL-3.0-or-later.`)}
         ${line("Icons", `${link("https://icon-sets.iconify.design/solar/", "Solar")} by 480 Design, ${link("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0")}. ${link("https://github.com/box-icons/boxicons-core", "Boxicons")}, MIT. ${link("https://github.com/carbon-design-system/carbon", "Carbon")} by IBM, Apache-2.0.`)}
-        ${line("Logos", `${link("https://github.com/lobehub/lobe-icons", "LobeHub icons")}, MIT. ${link("https://commons.wikimedia.org/wiki/File:Model_Context_Protocol_logo.svg", "MCP logo")}, MIT. Discord and Telegram logos from ${link("https://github.com/simple-icons/simple-icons", "Simple Icons")}, CC0 1.0. Names and logos are trademarks of their owners.`)}
+        ${line("Logos", `${link("https://github.com/lobehub/lobe-icons", "LobeHub icons")}, MIT. Discord and Telegram logos from ${link("https://github.com/simple-icons/simple-icons", "Simple Icons")}, CC0 1.0. Names and logos are trademarks of their owners.`)}
         ${line("Sounds", `Chimes by Aarni Koskela, ${link("https://creativecommons.org/licenses/by/3.0/", "CC BY 3.0")}. Interface sounds by Kenney and Minimal sounds by Yuki Capital (UI SFX), CC0 1.0.`)}
       </div>`;
 }
