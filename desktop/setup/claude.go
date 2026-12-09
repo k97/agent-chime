@@ -114,12 +114,20 @@ func Claude(ctx context.Context, run engine.Runner, e ClaudeEnv) (Report, error)
 // commit names its root for good, and every later agent runs its engine from
 // there; Codex and Claude Code would name their own folders, which removing
 // them, or the agent itself, can delete. So it runs before their first setup.
+// Removing the last agent deletes the runtime's files but keeps its root named,
+// so an empty record with that root is prepared again.
 func prepareRuntime(ctx context.Context, run engine.Runner, bundle, bin, root string) error {
 	l, _, err := installruntime.ReadOwnership(root)
-	if err != nil || l.RuntimeRoot != "" {
+	if err != nil {
 		return err
 	}
-	_, err = runEngine(ctx, run, bin, "internal-install-runtime", "--stage", filepath.Join(bundle, "bin"), "--target", filepath.Join(root, "runtime", "bin"),
+	target := filepath.Join(root, "runtime", "bin")
+	if shared, err := installruntime.CanonicalPath(filepath.Dir(target)); err != nil {
+		return err
+	} else if l.RuntimeRoot != "" && (len(l.Consumers) != 0 || l.RuntimeRoot != shared) {
+		return nil
+	}
+	_, err = runEngine(ctx, run, bin, "internal-install-runtime", "--stage", filepath.Join(bundle, "bin"), "--target", target,
 		"--entry", filepath.Base(bin), "--consumer", PreparationConsumerID, "--control-root", root)
 	return err
 }

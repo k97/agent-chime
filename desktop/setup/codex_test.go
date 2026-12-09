@@ -440,3 +440,21 @@ func TestEngineAgentsAfterCodexStayOutOfCodexFolder(t *testing.T) {
 		}
 	}
 }
+
+// Removing the last agent deletes the runtime's files but keeps its root in
+// the record; setting Codex up again puts the engine back there.
+func TestCodexSetUpAgainAfterRemoveRefillsSharedRuntime(t *testing.T) {
+	e := testEnv(t)
+	setUp(t, e)
+	if err := RemoveCodex(context.Background(), e); err != nil {
+		t.Fatal(err)
+	}
+	setUp(t, e)
+	l := record(t, e.ControlRoot)
+	if want := canonical(t, filepath.Join(e.ControlRoot, "runtime")); l.RuntimeRoot != want {
+		t.Fatalf("record runtime root %s, want %s", l.RuntimeRoot, want)
+	}
+	if _, err := installruntime.OwnedNotificationCommand(l, l.RuntimeRoot); err != nil {
+		t.Fatalf("no engine under the record's runtime root: %v", err)
+	}
+}
