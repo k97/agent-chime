@@ -10,7 +10,7 @@ const html = readFileSync(new URL("index.html", frontend), "utf8");
 const css = readFileSync(new URL("src/style.css", frontend), "utf8");
 
 // 1. The page's first HTML: the screen is in the body before the script, with the copy from the brief.
-const body = html.slice(html.indexOf("<body"), html.indexOf("<script"));
+const body = html.slice(html.indexOf("<body"), html.indexOf("<script", html.indexOf("<body")));
 const launch = body.match(/<[^>]+id="launch"[^>]*>[\s\S]*<\/(div|section)>/)?.[0] ?? "";
 assert.ok(launch, "index.html has no #launch element before the script");
 assert.match(launch, /<h1>Agent Chime<\/h1>/);
@@ -123,7 +123,7 @@ assert.equal(screen2.removed, true, "a successful first load takes the screen aw
 
 // 5. An error the app does not catch must not leave the screen up either. A throw while a view is imported
 // happens before main.ts runs, so index.html carries a tiny script ahead of the module that listens for it.
-const inline = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
+const inline = html.slice(html.indexOf("<body")).match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? ""; // the head one sets html.glass
 assert.ok(inline, "index.html has no inline script before the module");
 assert.ok(html.indexOf("<script>") < html.indexOf('<script type="module"'), "it must run before the module");
 const fire = (type: string) => [...(listeners[type] ?? [])].forEach(f => f());
