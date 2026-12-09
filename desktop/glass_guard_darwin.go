@@ -1,4 +1,4 @@
-//go:build darwin && production && !private_mac_apis
+//go:build darwin && production && !private_mac_apis && !ios && !server
 
 package main
 
