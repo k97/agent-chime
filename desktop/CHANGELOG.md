@@ -7,6 +7,11 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Changed
+
+- The setup ticks are green again. Dark mode uses a softer green than before
+  the orange.
+
 ## [0.1.0-alpha.8] - 2026-12-09
 
 Test notifications and a Restart button after setup, and a steadier engine

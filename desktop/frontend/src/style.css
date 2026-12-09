@@ -20,7 +20,7 @@
   --warn-surface: #fbe8ae;
   --warn-text: #755f1a;
   --alert-text: #c0154c;
-  --ok-text: #b35900;
+  --ok-text: #206f54;
   --r-s: 6px; --r-m: 8px; --r-l: 12px;
   --fast: .2s cubic-bezier(.4, 0, .6, 1);
   --rail: 64px;
@@ -54,7 +54,7 @@ body:has(#launch) > :is(nav, main) { visibility: hidden; } /* no sidebar, and no
     --warn-surface: #4d3f14;
     --warn-text: #fad24b;
     --alert-text: #fb9d83;
-    --ok-text: #f29321;
+    --ok-text: #5bb98c;
   }
 }
 * { box-sizing: border-box; }
