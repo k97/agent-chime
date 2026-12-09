@@ -10,8 +10,7 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 ### Changed
 
 - The usage-counts line in Preferences is shorter.
-- Agent Chime gives memory it no longer needs back to macOS when its window is
-  in the background, instead of holding on to it for hours after a busy moment.
+- Agent Chime returns unused memory to macOS when its window loses focus.
 
 ### Fixed
 

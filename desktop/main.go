@@ -102,8 +102,9 @@ func main() {
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, setBackground)
 	app.Event.OnApplicationEvent(events.Common.ThemeChanged, setBackground)
 	// The app spends most of its time in the background. Hand the heap a busy moment left free back to
-	// macOS then, or it stays counted in the footprint for hours (performance log, B12).
-	window.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { go debug.FreeOSMemory() })
+	// macOS then, or it stays counted in the footprint for hours (docs/agent-chime-performance.md).
+	// Wails runs each window listener on its own goroutine, so the forced GC never blocks the UI.
+	window.OnWindowEvent(events.Common.WindowLostFocus, func(*application.WindowEvent) { debug.FreeOSMemory() })
 
 	if err := app.Run(); err != nil {
 		log.Fatal(err)
