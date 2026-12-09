@@ -21,7 +21,10 @@ tasks:
           ARCH: '{{.ARCH}}'
           DEV: '{{.DEV}}'
           OUTPUT: '{{.OUTPUT}}'
-          EXTRA_TAGS: '{{.EXTRA_TAGS}}'
+          # Every macOS app build: the private build makes the web view transparent, so the sidebar shows the window's
+          # material (main.go withGlass). Agent Chime ships outside the Mac App Store. glass_guard_darwin.go fails a
+          # production build without it.
+          EXTRA_TAGS: 'private_mac_apis{{if .EXTRA_TAGS}},{{.EXTRA_TAGS}}{{end}}'
           OBFUSCATED: '{{.OBFUSCATED}}'
           GARBLE_ARGS: '{{.GARBLE_ARGS}}'
     vars:
