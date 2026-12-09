@@ -45,9 +45,8 @@ enum PreparedNotificationSound {
         let outputURL = destinationDirectory.appendingPathComponent("agent-chime-\(digest).caf")
         if FileManager.default.fileExists(atPath: outputURL.path) {
             try validateCached(outputURL)
-            // The modification date marks the file as used, for pruneUnused.
+            // The date marks the file as used. Pruning runs only after a new file is made, when old ones can go stale.
             try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: outputURL.path)
-            pruneUnused(in: destinationDirectory, keeping: outputURL)
             return outputURL
         }
         let snapshot = destinationDirectory.appendingPathComponent(".agent-chime-input-\(UUID().uuidString).\(source.pathExtension)")
