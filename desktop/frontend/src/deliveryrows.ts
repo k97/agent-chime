@@ -195,11 +195,10 @@ function webhook(w: Webhook, s: Seen) {
 // Qoder's Config is empty, so its flag is always false though it reads the shared file.
 const openable = (s: Seen) => s.agent !== "pi" || s.observers.some(o => o.Agent === "pi" && o.SharedFile);
 
-/** The note on All for the agents without a tab. Not on Channels: they send the shared webhook. */
-export const introText = "Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore these and always notify at once.";
+/** The note on every tab and section: what the agents without a tab, and older engines, may ignore. */
+export const introText = "Gemini CLI, Antigravity, Cursor CLI and OpenCode ignore timing and filters and always notify at once. An older engine may also ignore some of these settings.";
 /** The section on screen: the one asked for, or the first drawn when it is not drawn (undefined when none is). */
 const shownOf = (view: DeliveryView, agent: string, asked?: string) => { const drawn = sectionsFor(view, agent); return drawn.find(id => id === asked) ?? drawn[0]; };
-export const introShown = (view: DeliveryView, agent: string, asked?: string) => !agent && ["timing", "filters"].includes(shownOf(view, agent, asked) ?? "");
 
 /** The sections drawn for the view, in order: those holding a field; on All also Filters (mute rules) and Channels when there is a webhook. */
 export function sectionsFor(view: DeliveryView, agent: string): Section[] {
@@ -222,7 +221,7 @@ export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
         `<label><input type="radio" name="delivery-section" value="${id}"${id === shown ? " checked" : ""}>${seen.sectionIcon?.(id) ?? ""}${label}${dot(id)}</label>`).join("")}</fieldset>` : "";
     const pointer = all && seen.scopes?.includes("claude") ? `<div class="frow" data-key="more"><span><span class="name">Claude Code has more filters.</span></span><button class="btn" data-act="show-claude">Show Claude Code</button></div>` : "";
     const toAll = (what: string) => `<h2>${what}</h2><p class="sub small subtle">${what} are set for all agents. <button class="linkbtn" data-act="show-all">Switch to All agents</button></p>`;
-    const top = (introShown(view, seen.agent, seen.section) ? seen.intro ?? `<p class="intro small subtle">${introText}</p>` : "")
+    const top = (seen.intro ?? `<p class="intro small subtle">${introText}</p>`)
         + (!all ? "" : seen.observers.filter(o => others[o.Agent] && !o.SharedFile).map(o => notice(`${others[o.Agent]} uses another settings file, so changes here don't reach it.`)).join(""));
     const body = !shown ? "" : group(sections.find(([id]) => id === shown)![2], fields.filter(f => sectionFor(f.Key) === shown), shown === "filters" ? pointer : "")
         + (all && shown === "filters" ? rules(view.Rules ?? [], seen.draft ?? emptyDraft) : "")
@@ -230,6 +229,5 @@ export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
         + (shown === "filters" && ["claude", "codex", "qoder"].includes(seen.agent) ? toAll("Mute rules") : "")
         + (shown === "channels" && !all ? openable(seen) ? toAll("Webhooks") : `<h2>Webhooks</h2><p class="sub small subtle">Pi uses its own settings file; webhooks are set there.</p>` : "");
     return bar + top + body
-        + (openable(seen) ? `<p class="footnote"><button class="btn" data-act="open-file">${seen.openIcon ?? ""}Open settings file</button></p>` : "")
-        + `<p class="small subtle footnote">An older engine may ignore some of these.</p>`;
+        + (openable(seen) ? `<p class="footnote"><button class="btn" data-act="open-file">${seen.openIcon ?? ""}Open settings file</button></p>` : "");
 }
