@@ -95,7 +95,7 @@ the build that is already installed, and use tests and harnesses for new code.
 | 2026-12-09 | alpha.9 | An unanswered permission prompt can leave notifier helpers waiting | Backlog (upstream) |
 | 2026-12-09 | alpha.9 | Engine binaries are stored about 4 times, including amd64 copies on Apple silicon | Backlog |
 | 2026-12-09 | alpha.9 | The engine log never rotates (about 66 KB/h) | Backlog (upstream) |
-| 2026-12-09 | alpha.9 | Release footprint is 129.5 MB against 39 MB for a dev build, left over from a one-off 222 MB peak | Backlog: take one heap profile |
+| 2026-12-09 | alpha.9 | Release footprint is 129.5 MB against 39 MB for a dev build, left over from a one-off 222 MB peak | Fixed (unreleased), to confirm on the installed alpha.10 after a long session: the extra memory is Go heap (read-only check on the installed app: Go heap block 86 MB, rest about 44 MB). The window losing focus now calls `debug.FreeOSMemory`. A/B on a dev build with a simulated 200 MB burst: 81 MB fell to 40 MB at the next focus loss; without the call it stayed at 75–77 MB for 100 s+. The cause of the 222 MB peak is still unknown |
 
 ## Attempts that were measured and not kept
 
