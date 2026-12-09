@@ -342,7 +342,7 @@ func (a *App) SetUp(agent string) (SetupResult, error) {
 	var r setup.Report
 	switch agent {
 	case "codex":
-		r, err = setup.Codex(context.Background(), setup.Env{Bundle: bundle, CodexHome: act.Folder, ControlRoot: a.controlRoot})
+		r, err = setup.Codex(context.Background(), a.runner(), setup.Env{Bundle: bundle, CodexHome: act.Folder, ControlRoot: a.controlRoot, Engine: engineBinary(bundle, a.os(), runtime.GOARCH)})
 	case "claude":
 		var e setup.ClaudeEnv
 		if e, err = a.claudeEnv(bundle); err == nil {

@@ -2,7 +2,9 @@
 package setuptest
 
 import (
+	"context"
 	"encoding/json"
+	"flag"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -79,5 +81,42 @@ func Record(t testing.TB, control, root string, consumers map[string]installrunt
 	}
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// Prepare runs the engine's shared-runtime preparation (internal-install-runtime
+// with the preparation consumer, or its --remove) through the real record, and
+// passes every other run to next. It hides what the engine adds: native helper
+// staging and registration (the engine requires them for a darwin entry), the
+// skill file and the managed-runtime output line.
+func Prepare(next func(context.Context, string, []string, ...string) (string, error)) func(context.Context, string, []string, ...string) (string, error) {
+	return func(ctx context.Context, bin string, env []string, args ...string) (string, error) {
+		flags := flag.NewFlagSet("internal-install-runtime", flag.ContinueOnError)
+		stage, target, entry := flags.String("stage", "", ""), flags.String("target", "", ""), flags.String("entry", "", "")
+		consumer, control, remove := flags.String("consumer", "", ""), flags.String("control-root", "", ""), flags.Bool("remove", false, "")
+		if len(args) == 0 || args[0] != "internal-install-runtime" || flags.Parse(args[1:]) != nil || *consumer != "agent-chime-runtime-preparation" {
+			return next(ctx, bin, env, args...)
+		}
+		destination, err := installruntime.CanonicalPath(*target)
+		if err != nil {
+			return "", err
+		}
+		var files []installruntime.File
+		if !*remove {
+			if files, err = installruntime.StageFiles(*stage, destination, func(rel string) bool { return rel == *entry }); err != nil {
+				return "", err
+			}
+			for _, launcher := range []string{"claude-notifications", "agent-notifications"} {
+				path := filepath.Join(destination, launcher)
+				before, err := installruntime.Fingerprint(path)
+				if err != nil {
+					return "", err
+				}
+				files = append(files, installruntime.File{Path: path, Before: before, Link: *entry})
+			}
+		}
+		_, err = installruntime.Commit(ctx, installruntime.Request{ControlRoot: *control, Owner: "existing-installer", RuntimeRoot: filepath.Dir(destination),
+			ConsumerID: *consumer, Files: files, RemoveConsumer: *remove})
+		return "", err
 	}
 }

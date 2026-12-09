@@ -60,20 +60,12 @@ func Claude(ctx context.Context, run engine.Runner, e ClaudeEnv) (Report, error)
 	if err != nil {
 		return Report{}, err
 	}
-	l, _, err := installruntime.ReadOwnership(root)
-	if err != nil {
+	// Claude Code's own hooks could make the record's first commit once its
+	// plugin is in, and Claude deletes that folder.
+	if err := prepareRuntime(ctx, run, e.Bundle, e.Engine, root); err != nil {
 		return Report{}, err
 	}
-	stage, prepared, entry := filepath.Join(e.Bundle, "bin"), filepath.Join(root, "runtime", "bin"), filepath.Base(e.Engine)
-	// The record's first commit names its runtime root for good; Claude Code's
-	// own hooks could make that commit once its plugin is in, and Claude deletes
-	// that folder. So the shared runtime is prepared before anything else.
-	if l.RuntimeRoot == "" {
-		if _, err := runEngine(ctx, run, e.Engine, "internal-install-runtime", "--stage", stage, "--target", prepared, "--entry", entry,
-			"--consumer", PreparationConsumerID, "--control-root", root); err != nil {
-			return Report{}, err
-		}
-	}
+	stage, entry := filepath.Join(e.Bundle, "bin"), filepath.Base(e.Engine)
 	claude := claudeRunner(run, e)
 	if out, err := claude(ctx, "plugin", "marketplace", "add", marketplaceSource); err != nil {
 		if !strings.Contains(strings.ToLower(out), "already") {
@@ -113,12 +105,40 @@ func Claude(ctx context.Context, run engine.Runner, e ClaudeEnv) (Report, error)
 	if out, err := runEngine(ctx, run, filepath.Join(plugin, "bin", "claude-notifications"), "test-notification", "--probe"); err != nil || strings.TrimSpace(out) != engine.ProbeReply {
 		return r, errors.New("Agent Chime's engine in Claude Code's plugin folder did not answer.")
 	}
-	// Retired only beside Claude Code's entry: removing the last consumer deletes the runtime.
-	if l, _, err := installruntime.ReadOwnership(root); err == nil && hasConsumers(l, PreparationConsumerID, ClaudeConsumerID) {
-		// A failure leaves an entry that does no harm; the next Set up retires it.
-		_, _ = runEngine(ctx, run, e.Engine, "internal-install-runtime", "--remove", "--consumer", PreparationConsumerID, "--target", prepared, "--control-root", root)
-	}
+	retirePreparation(ctx, run, e.Engine, root, ClaudeConsumerID)
 	return r, nil
+}
+
+// prepareRuntime names <control root>/runtime, holding the bundled engine bin,
+// as the record's runtime root when it names none yet. The record's first
+// commit names its root for good, and every later agent runs its engine from
+// there; Codex and Claude Code would name their own folders, which removing
+// them, or the agent itself, can delete. So it runs before their first setup.
+// Removing the last agent deletes the runtime's files but keeps its root named,
+// so an empty record with that root is prepared again.
+func prepareRuntime(ctx context.Context, run engine.Runner, bundle, bin, root string) error {
+	l, _, err := installruntime.ReadOwnership(root)
+	if err != nil {
+		return err
+	}
+	target := filepath.Join(root, "runtime", "bin")
+	if shared, err := installruntime.CanonicalPath(filepath.Dir(target)); err != nil {
+		return err
+	} else if l.RuntimeRoot != "" && (len(l.Consumers) != 0 || l.RuntimeRoot != shared) {
+		return nil
+	}
+	_, err = runEngine(ctx, run, bin, "internal-install-runtime", "--stage", filepath.Join(bundle, "bin"), "--target", target,
+		"--entry", filepath.Base(bin), "--consumer", PreparationConsumerID, "--control-root", root)
+	return err
+}
+
+// retirePreparation removes the preparation entry once consumer is recorded
+// beside it: removing the last consumer deletes the runtime. A failure leaves
+// an entry that does no harm; the next Set up retires it.
+func retirePreparation(ctx context.Context, run engine.Runner, bin, root, consumer string) {
+	if l, _, err := installruntime.ReadOwnership(root); err == nil && hasConsumers(l, PreparationConsumerID, consumer) {
+		_, _ = runEngine(ctx, run, bin, "internal-install-runtime", "--remove", "--consumer", PreparationConsumerID, "--target", filepath.Join(root, "runtime", "bin"), "--control-root", root)
+	}
 }
 
 // RemoveClaude removes Agent Chime's own Claude Code setup: its record entry,

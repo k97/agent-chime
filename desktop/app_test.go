@@ -363,8 +363,9 @@ func writeSound(t *testing.T, root, name string) {
 }
 
 // setupApp isolates the environment and gives an App with a temp record and a
-// runner that refuses, so refreshing the installs after setup runs no stub. The
-// bundle is the repository's own, as AGENT_CHIME_ENGINE_BUNDLE.
+// runner that refuses all but the shared runtime's preparation, so refreshing
+// the installs after setup runs no stub. The bundle is the repository's own,
+// as AGENT_CHIME_ENGINE_BUNDLE.
 func setupApp(t *testing.T) (app *App, codexHome, bundle string) {
 	t.Helper()
 	root, err := installruntime.CanonicalPath(t.TempDir())
@@ -374,7 +375,7 @@ func setupApp(t *testing.T) (app *App, codexHome, bundle string) {
 	testenv.Set(t, root)
 	bundle = setuptest.Bundle(t)
 	t.Setenv("AGENT_CHIME_ENGINE_BUNDLE", bundle)
-	return &App{controlRoot: filepath.Join(root, "control"), run: fakeEngine(nil, "agent-chime-engine 1", "")}, os.Getenv("CODEX_HOME"), bundle
+	return &App{controlRoot: filepath.Join(root, "control"), run: setuptest.Prepare(fakeEngine(nil, "agent-chime-engine 1", ""))}, os.Getenv("CODEX_HOME"), bundle
 }
 
 // fakeEngine answers the probe and --version with the given lines ("" fails)

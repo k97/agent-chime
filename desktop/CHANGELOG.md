@@ -7,6 +7,21 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Fixed
+
+- Gemini CLI, Antigravity and OpenCode set up after Codex no longer run their
+  engine from Codex's plugin folder, `~/.codex/claude-notifications-go`.
+  Deleting or replacing that folder outside Agent Chime would silently stop
+  their notifications. Agent Chime now keeps that engine in its own folder.
+  This applies to new setups: if an earlier version set these agents up after
+  Codex, Set up and Apply keep the old folder. To move them, Uninstall Agent
+  Chime in Preferences, install this version and set the agents up again.
+  Uninstall moves your notification settings to the Trash: copy
+  `~/Library/Application Support/agent-notifications/config.json` first and
+  put it back afterwards, or set them again. If the original
+  claude-notifications is also installed, Uninstall keeps that folder and this
+  does not move the engine.
+
 ## [0.1.0-alpha.7] - 2026-12-09
 
 A glass sidebar, logos in the Service menu, and steadier setup for Codex.
