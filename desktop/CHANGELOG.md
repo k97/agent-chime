@@ -23,6 +23,10 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 - Preferences shows the engine line only when the engine needs attention.
 - On Routing, the note that Gemini CLI, Antigravity, Cursor CLI and OpenCode
   ignore these settings shows only on Timing and Filters, and you can close it.
+- The master volume bar on Sounds and Cues sits on its own raised card, so it
+  no longer looks like a selected row.
+- After Codex's setup, its row asks you to trust Agent Chime's hooks when Codex
+  asks, instead of sending you to `/hooks` first.
 
 ## [0.1.0-alpha.7] - 2026-12-09
 
