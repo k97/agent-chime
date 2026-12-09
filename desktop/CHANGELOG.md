@@ -7,6 +7,41 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+## [0.1.0-alpha.7] - 2026-12-09
+
+A glass sidebar, logos in the Service menu, and steadier setup for Codex.
+
+### Added
+
+- On macOS, the sidebar shows the window's system material (glass), and
+  Windows 11 uses Mica. Reduce Transparency, Increase Contrast and high
+  contrast give a solid sidebar; other systems keep the flat tint.
+- Routing's webhook Service menu shows the Discord and Telegram logos beside
+  their names. Slack, Lark and Custom keep a generic icon.
+
+### Changed
+
+- Routing uses the same agent tabs as Sounds, and each agent's tab shows only
+  the settings that agent follows. The per-agent notes fold behind one short
+  line.
+- Sounds' engine and agent notes are calmer and can be closed; an info button
+  by the heading brings them back.
+- The Sounds controls wrap cleanly in a narrow window.
+- The sidebar no longer repeats the engine status.
+- The agent picker says plainly which agents Agent Chime can't set up yet, and
+  its buttons sit in a footer bar.
+- Preferences shows the Apply bar only while Apply has something to do.
+- The new app icon now also shows on the About page, the agent picker, the
+  launch screen, the Linux and helper notification icon and webhook messages.
+
+### Fixed
+
+- Setting up Codex no longer refuses when only an untouched copy of the
+  original's settings template is left over from an earlier install, from any
+  shipped version.
+- Uninstall decides whether Codex's copy is Agent Chime's before Codex is
+  removed, and checks again before moving it to the Trash.
+
 ## [0.1.0-alpha.6] - 2026-12-08
 
 A new icon and a tidier Preferences page.
