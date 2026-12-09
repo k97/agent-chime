@@ -247,8 +247,13 @@ assert.ok(/ checked/.test(rowOf(render(ctx, {first: false}), "opencode")), "the 
 click(ctx, btn("pk-set"));
 await settle();
 assert.deepEqual(calls, ["set:opencode", "set:gemini"], "Codex is not set up again");
-assert.ok(barOf(render(ctx, {first: false})).includes('data-act="pk-close">Done<'), "Done in the bar after a run");
-click(ctx, btn("pk-close"));
+html = render(ctx, {first: false});
+assert.ok(barOf(html).includes('data-act="pk-close">Done<'), "Done in the bar after a run");
+assert.ok(rowOf(html, "codex").includes("Set up by Agent Chime") && !/type="checkbox"[^>]*disabled/.test(rowOf(html, "codex")), "a row that did not run can still be ticked");
+tick("codex", true);
+html = render(ctx, {first: false});
+assert.ok(!html.includes('data-act="pk-close"') && barOf(html).includes('data-act="pk-set" >Apply<') && / checked/.test(rowOf(html, "codex")), "the tick leaves the results: Apply, not Done");
+tick("codex", false);
 // A Remove: one at a time while it runs; then the result shows on its row and the other rows work again, no Done.
 const setUpRow = act({Remove: true, SetUp: "repair"});
 await reset({codex: setUpRow, opencode: setUpRow, gemini: act({Found: false})});

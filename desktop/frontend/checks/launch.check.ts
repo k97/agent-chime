@@ -53,7 +53,10 @@ class Fake {
     scrollTop = 0; clientTop = 0; style: Record<string, string> = {}; rect = {top: 0, bottom: 0};
     on: Record<string, {fn: (e?: unknown) => void, opts?: {passive?: boolean}}[]> = {};
     classList = {toggle: (c: string, on?: boolean) => (on ?? !this.classes.has(c)) ? this.classes.add(c) : this.classes.delete(c), contains: (c: string) => this.classes.has(c)};
-    querySelector(sel: string) { return this.found.get(sel) ?? this.found.set(sel, new Fake()).get(sel)!; }
+    querySelector(sel: string) {
+        if (sel.includes(":active")) return (globalThis as any).dragging ? new Fake() : null; // a slider held down
+        return this.found.get(sel) ?? this.found.set(sel, new Fake()).get(sel)!;
+    }
     querySelectorAll() { return []; }
     getBoundingClientRect() { return this.rect; }
     remove() { this.removed = true; }
@@ -211,6 +214,16 @@ assert.equal(pinned(), true, "a render keeps the class");
 main.scrollTop = 0; // a shorter view clamps scrollTop, and no scroll event says so
 show("about");
 assert.equal(pinned(), false, "a render reads scrollTop again");
+// A render while a slider is dragged waits for the release, then draws once.
+(globalThis as any).dragging = true;
+main.innerHTML = "held";
+show("about"); show("about");
+assert.equal(main.innerHTML, "held", "no draw under the pointer: it would replace the slider and end the drag");
+assert.equal(listeners.pointerup?.length, 1, "one wait, however many renders asked");
+(globalThis as any).dragging = false;
+fire("pointerup");
+assert.notEqual(main.innerHTML, "held", "drawn once the slider is let go");
+assert.equal(listeners.pointerup?.length ?? 0, 0);
 // Focus: 10px clear of the header's visible part, whatever its height (one row, or wrapped to two).
 Object.assign(main, {rect: {top: 0, bottom: 680}, clientTop: 28});
 main.querySelector(":scope > .head").rect = {top: 12, bottom: 130};

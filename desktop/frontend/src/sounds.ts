@@ -193,12 +193,13 @@ export function refresh(ctx: Ctx) {
 
 /** Reads macOS alert volume again, also when the window regains focus. Draws only on a change: a draw replaces
  *  all of main, and a read must not disturb what is being edited. A failed read is unknown, which shows nothing. */
+let reading: Promise<void> | null = null; // one osascript at a time, however many focus events arrive
 export function recheck(ctx: Ctx) {
-    void readSilent().then(s => {
+    reading ??= readSilent().then(s => {
         if (s === silent) return;
         silent = s;
         ctx.render();
-    });
+    }).finally(() => { reading = null; });
 }
 
 // An agent gets a tab once its engine is installed, an observer once it is registered.
@@ -439,8 +440,7 @@ export async function change(ctx: Ctx, t: HTMLInputElement, type: string) {
             return save(ctx, scope, [set("", "sound", t.checked)]);
         case "volume": {
             const v = volume = {value: Number(t.value) / 100, scope}, made = screen;
-            mark(ctx);
-            ctx.render(); // the label follows the slider before the save
+            mark(ctx); // the label already follows the slider: "input" set it in place
             return volumeSave.push(() => save(ctx, scope, [set("", "volume", v.value)], made, () => {
                 if (volume === v) volume = null; // no newer press: show the stored volume again
             }));

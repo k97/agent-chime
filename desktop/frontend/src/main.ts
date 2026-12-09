@@ -126,7 +126,14 @@ function sidebar(rail: boolean) {
 }
 sidebar(ctx.remember("sidebar") === "rail");
 
+let held = false;
 function render() {
+    // A render replaces the slider under the pointer and ends the drag, so it waits for the release.
+    if (main.querySelector("input[type=range]:active")) {
+        if (!held) addEventListener("pointerup", () => { held = false; render(); }, {once: true});
+        held = true;
+        return;
+    }
     // Re-rendering replaces the controls; put focus back on the same one.
     const f = document.activeElement as HTMLInputElement | null;
     const inMain = !!f && main.contains(f) && f !== main;

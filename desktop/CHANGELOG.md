@@ -7,7 +7,16 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Changed
+
+- The usage-counts line in Preferences is shorter.
+
 ### Fixed
+
+- In Preferences, after **Apply**, the other agents' boxes can be ticked
+  again; a tick closes the results, as **Done** does.
+- Dragging the volume slider is no longer interrupted when a save lands
+  mid-drag.
 
 - Uninstall also moves to the Trash the temporary files the sound helper can
   leave in `~/Library/Sounds` if it quits while preparing a sound. They are now

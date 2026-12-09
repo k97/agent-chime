@@ -76,7 +76,7 @@ function row(id: string, name: string, logo: IconName, first: boolean): string {
         const restart = done.restart ? `<button class="btn" data-act="pk-restart" data-agent="${id}" aria-label="Restart the ${name} app" ${restarting ? `aria-disabled="true"` : ""}>Restart</button>` : "";
         return `<div class="frow pick" data-key="pk-${id}"><div class="pickl"><span class="lead ${done.kind}">${icon(glyph[done.kind])}</span>${head}<span class="small">${lined(done.text)}</span>${note}</span></div>${restart}</div>`;
     }
-    const a = found(id), locked = phase !== "ready";
+    const a = found(id), locked = phase === "running"; // after a run the other rows still work: see moveOn
     const notice = a && tickable(a) && a.Notice ? `<span class="small subtle">${esc(a.Notice)}</span>` : "";
     const looked = a && stateLine(id) === notFound ? `<span class="small subtle">Looked in ${esc(a.Folder)}</span>` : "";
     const result = done ? `<span class="note${done.kind === "bad" ? " bad" : ""}">${lined(done.text)}</span>` : ""; // a Remove's, until the next run
@@ -179,7 +179,8 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
             ctx.remember(doneKey, "1");
             return void run(ctx, jobs);
         case "pk-remove":
-            if (phase !== "ready" || !found(agent)?.Remove || found(agent)?.Other && agent !== "claude") return;
+            if (phase === "running" || !found(agent)?.Remove || found(agent)?.Other && agent !== "claude") return;
+            moveOn();
             acting = agent;
             return void run(ctx, [[agent, () => App.Remove(agent)]], true);
         case "pk-revert": // back to the ticks the picker opened with
@@ -215,8 +216,16 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
     }
 }
 
+/** A tick or Remove after a run leaves its results, as Done would, instead of a row that ignores the click. */
+function moveOn() {
+    if (phase !== "results") return;
+    phase = "ready";
+    lines = [];
+}
+
 export function change(ctx: Ctx, t: HTMLInputElement, type: string) {
-    if (type !== "change" || t.dataset.act !== "pk-tick" || phase !== "ready") return;
+    if (type !== "change" || t.dataset.act !== "pk-tick" || phase === "running") return;
+    moveOn();
     ticks[t.dataset.agent!] = t.checked;
     ctx.render();
 }
