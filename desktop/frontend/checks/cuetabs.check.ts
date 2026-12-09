@@ -250,8 +250,18 @@ ctx.installs = [{Agent: "claude", State: "ready"}];
 ctx.observers = [seen("pi"), {...seen("qoder", "no-consent"), Reason: "off <at> setup"}];
 sounds.refresh(ctx);
 await settle();
-assert.match(sounds.render(ctx), /^<div class="head"><h1>Sounds<\/h1><fieldset(?:(?!<\/fieldset>).)*<\/fieldset><\/div><p class="notice"><svg(?:(?!<\/svg>).)*<\/svg><span>off &lt;at&gt; setup<\/span><\/p>$/s,
-    "unmanaged qoder shows only its reason");
+assert.match(sounds.render(ctx), /^<div class="head"><h1>Sounds<\/h1><fieldset(?:(?!<\/fieldset>).)*<\/fieldset><\/div><p class="notice soft"><svg(?:(?!<\/svg>).)*<\/svg><span>off &lt;at&gt; setup<\/span><button class="iconbtn close" data-act="close-note" data-note="sounds-reason-closed:qoder" aria-label="Close note" title="Close">(?:(?!<\/button>).)*<\/button><\/p>$/s,
+    "unmanaged qoder shows only its reason, which closes");
+{
+    const {version} = await import("../src/about.ts");
+    sounds.click(ctx, button({act: "close-note", note: "sounds-reason-closed:qoder"}));
+    assert.equal(store.get("sounds-reason-closed:qoder"), version);
+    assert.equal(ctx.focus, 'input[name="agent"]:checked', "focus goes to the agent tab: no controls follow");
+    assert.doesNotMatch(sounds.render(ctx), /off &lt;at&gt; setup/, "closed");
+    store.set("sounds-reason-closed:qoder", "0.0.0-older");
+    assert.match(sounds.render(ctx), /off &lt;at&gt; setup/, "another version shows it again");
+    store.delete("sounds-reason-closed:qoder");
+}
 
 pick("");
 await settle();
@@ -335,8 +345,8 @@ assert.doesNotMatch(sounds.render(ctx), /class="line"/, "no notes, no banner");
 assert.doesNotMatch(sounds.render(ctx), /data-act="notes"|close-note/, "nothing to show: no toggle by the heading");
 assert.match(sounds.render(ctx), /<div class="head"><h1>Sounds<\/h1><fieldset/);
 
-// The engine note and the agents' notes close; closed, they stay closed across launches while their text is the same,
-// and the toggle by the heading brings them back. Error notices never close.
+// The engine note and the agents' notes close; closed, they stay closed across launches until the next update,
+// and the toggle by the heading brings them back. Action errors never close.
 Object.assign(ctx, {installs: [{Agent: "codex", State: "absent"}], observers: [seen("opencode")], observersError: ""});
 store.clear();
 pick("");
@@ -353,7 +363,7 @@ html = sounds.render(ctx);
 assert.ok(!html.includes(engineNote) && bannerOf(html).length === 1, "only the closed note goes");
 assert.equal(ctx.focus, '[data-act="notes"]', "focus moves to the toggle, as the close button is gone");
 assert.deepEqual(toggleOf(html), ["true", "Hide"], "a note still shows");
-assert.match(store.get("sounds-limit-closed:")!, new RegExp(`^${engineNote}`));
+assert.equal(store.get("sounds-limit-closed:"), (await import("../src/about.ts")).version, "closing stores the app version");
 sounds.click(ctx, button({act: "close-note", note: "sounds-notes-closed"}));
 assert.deepEqual(toggleOf(sounds.render(ctx)), ["false", "Show"]);
 assert.equal(bannerOf(sounds.render(ctx)).length, 0);
@@ -365,9 +375,12 @@ html = relaunched.render(ctx);
 assert.ok(html.includes("<fieldset") && html.includes('class="master"'), "the screen is drawn");
 assert.ok(!html.includes(engineNote) && bannerOf(html).length === 0, "closed notes stay closed after a relaunch");
 assert.deepEqual(toggleOf(html), ["false", "Show"]);
-// A different note is not one the user closed: it shows.
+// A different note on the same tab stays closed too: it comes back with the next update, not with its condition.
 ctx.installs = [{Agent: "codex", State: "not-downloaded"}];
-assert.match(relaunched.render(ctx), /Play and Send test need the engine, and the Codex plugin is installed without it\./);
+assert.doesNotMatch(relaunched.render(ctx), /Play and Send test need the engine, and the Codex plugin is installed without it\./);
+store.set("sounds-limit-closed:", "0.0.0-older");
+assert.match(relaunched.render(ctx), /Play and Send test need the engine, and the Codex plugin is installed without it\./, "another version shows it again");
+relaunched.click(ctx, button({act: "close-note", note: "sounds-limit-closed:"}));
 ctx.installs = [{Agent: "codex", State: "absent"}];
 assert.deepEqual(toggleOf(relaunched.render(ctx)), ["false", "Show"]); // a click acts on the screen as last drawn
 // The toggle brings every note back, and hides them all again.
@@ -410,7 +423,7 @@ relaunched.render(ctx);
 relaunched.change(ctx, input("notify", false), "change");
 await settle();
 const failed = () => relaunched.render(ctx).match(/<p class="notice[^"]*">(?:(?!<\/p>).)*disk &lt;full&gt;(?:(?!<\/p>).)*<\/p>/s)?.[0];
-assert.ok(failed() && failed()!.startsWith('<p class="notice">') && !failed()!.includes("close-note"), "an error notice cannot be closed");
+assert.ok(failed() && failed()!.startsWith('<p class="notice">') && !failed()!.includes("close-note"), "a failed save is an action error: it cannot be closed");
 relaunched.click(ctx, button({act: "close-note", note: "sounds-limit-closed:"}));
 relaunched.click(ctx, button({act: "notes"}));
 assert.ok(failed(), "closing or hiding the notes leaves the error");
@@ -501,5 +514,84 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
     store.delete("alert-volume-closed");
     silent = false;
     await shows();
+}
+// One helper closes every banner: closed while it holds this app version, shown again on any other.
+{
+    const {version} = await import("../src/about.ts");
+    const {icon} = await import("../src/icons.ts");
+    store.delete("some-note");
+    assert.equal(cues.closed(ctx, "some-note"), false, "never closed: shown");
+    cues.closeNote(ctx, "some-note", "#next");
+    assert.equal(store.get("some-note"), version, "closing stores the app version");
+    assert.equal(ctx.focus, "#next");
+    assert.equal(cues.closed(ctx, "some-note"), true, "same version: hidden");
+    store.set("some-note", "0.0.0-older");
+    assert.equal(cues.closed(ctx, "some-note"), false, "another version: shown");
+    cues.closeNote(ctx, "some-note", "#next", true);
+    assert.equal(cues.closed(ctx, "some-note"), false, "opened again");
+    store.delete("some-note");
+    ctx.focus = undefined;
+    // A closable warning keeps its look: the danger icon, the warning surface, and the close button.
+    const warn = cues.box("w", true, "k");
+    assert.ok(warn.startsWith(`<p class="notice">${icon("danger-triangle-linear")}<span>w</span>`) && warn.includes('data-note="k"'), "bad + close: a warning with a close button");
+    assert.ok(cues.box("i", false, "k").startsWith(`<p class="notice soft">${icon("info-circle-linear")}`), "an informational note closes soft");
+    assert.ok(!cues.box("e", true).includes("close-note"), "no key, no close button");
+    // The alert volume warning is a warning again.
+    silent = true;
+    sounds.refresh(ctx);
+    html = await tab("claude");
+    assert.ok(html.slice(html.lastIndexOf("<p class=", html.indexOf(warning))).startsWith(`<p class="notice">${icon("danger-triangle-linear")}<span>${warning}`), "the danger icon on the warning surface, not soft");
+    silent = false;
+    sounds.refresh(ctx);
+    await settle();
+
+    // The check of the other agents failed: a warning that closes, focus to the first master control.
+    Object.assign(ctx, {installs: [{Agent: "claude", State: "ready"}], observers: [], observersError: "no <access>."});
+    html = await tab("");
+    const failedCheck = html.match(/<p class="notice[^"]*">(?:(?!<\/p>).)*could not check(?:(?!<\/p>).)*<\/p>/s)?.[0] ?? "";
+    assert.ok(failedCheck.startsWith(`<p class="notice">${icon("danger-triangle-linear")}`) && failedCheck.includes('data-note="sounds-check-error-closed"'), failedCheck);
+    sounds.click(ctx, button({act: "close-note", note: "sounds-check-error-closed"}));
+    assert.equal(store.get("sounds-check-error-closed"), version);
+    assert.equal(ctx.focus, ".master input");
+    assert.ok(!sounds.render(ctx).includes("could not check"), "closed");
+    store.set("sounds-check-error-closed", "0.0.0-older");
+    assert.ok(sounds.render(ctx).includes("could not check"), "another version shows it again");
+    store.delete("sounds-check-error-closed");
+    ctx.observersError = "";
+
+    // An observer tab's reason, and its read-only note, close per agent; focus goes to the agent tab.
+    for (const [agent, state, text, key] of [["cursor", "no-consent", "off at setup", "sounds-reason-closed:cursor"], ["opencode", "managed", "old &lt;engine&gt;", "sounds-readonly-closed:opencode"]]) {
+        views.opencode = {...view("opencode", "o9"), ReadOnly: "old <engine>"};
+        ctx.observers = [seen("cursor", "no-consent"), seen("opencode")];
+        html = await tab(agent);
+        assert.ok(html.includes(text) && html.includes(`data-note="${key}"`), `${agent}: closable`);
+        sounds.click(ctx, button({act: "close-note", note: key}));
+        assert.equal(store.get(key), version, agent);
+        assert.equal(ctx.focus, 'input[name="agent"]:checked', `${agent}: focus to the agent tab`);
+        assert.ok(!(await tab(agent)).includes(text), `${agent}: closed`);
+        store.set(key, "0.0.0-older");
+        assert.ok(sounds.render(ctx).includes(text), `${agent}: another version shows it again`);
+        store.delete(key);
+    }
+    views.opencode = view("opencode", "o9");
+
+    // Action errors keep no close button: a load error with Try again, a title not saved, a Preferences failure.
+    ctx.observers = [];
+    (globalThis as any).App.Load = async () => { throw new Error("unreadable <file>"); };
+    store.set("recovered", JSON.stringify([{status: "question", value: "kept", scope: ""}]));
+    const fresh = await import("../src/sounds.ts?errors");
+    fresh.refresh(ctx);
+    await settle();
+    html = fresh.render(ctx);
+    for (const text of ["unreadable &lt;file&gt;", "was not saved"]) {
+        const box = html.match(new RegExp(`<p class="notice[^"]*">(?:(?!</p>).)*${text}(?:(?!</p>).)*</p>`, "s"))?.[0];
+        assert.ok(box && !box.includes("close-note"), `${text}: no close button`);
+    }
+    store.delete("recovered");
+    (globalThis as any).App.OpenOSSettings = async () => { throw new Error("no <settings>"); };
+    setup.click(ctx, button({act: "os"}));
+    await settle();
+    const prefs = setup.render(ctx).match(/<div aria-live="polite">(?:(?!<\/div>).)*<\/div>/s)![0];
+    assert.ok(prefs.includes("no &lt;settings&gt;") && !prefs.includes("close-note"), "a Preferences failure cannot be closed");
 }
 console.log("cue tabs ok");

@@ -12,7 +12,7 @@ registerHooks({
         if (specifier === "@wailsio/runtime") return data("export const Browser = {}, Clipboard = {};");
         if (specifier === "./sounds") return data(`export const box = html => html; export {esc} from "${new URL("../src/esc.ts", import.meta.url)}";`);
         if (specifier.endsWith(".png")) return data("export default '';");
-        if (specifier === "./about") return data("export const repo = '', version = '';");
+        if (specifier === "./about") return data("export const repo = '', version = '9.9.9-check';");
         return next(specifier.startsWith(".") && !specifier.endsWith(".ts") ? `${specifier}.ts` : specifier, context);
     },
 });
@@ -22,7 +22,9 @@ const {icon} = await import("../src/icons.ts");
 
 // Preferences shows the picker's Agents group first, then the engines; the old Codex-only row is gone.
 let rendered = 0;
-const ctx = {installs: [{Agent: "claude", State: "absent"}, {Agent: "codex", State: "absent"}], observers: [], checking: false, path: "", render: () => rendered++, check() {}, remember: () => null};
+const store = new Map<string, string>();
+const ctx: any = {installs: [{Agent: "claude", State: "absent"}, {Agent: "codex", State: "absent"}], observers: [], checking: false, path: "", render: () => rendered++, check() {},
+    remember: (k: string, v?: string) => (v !== undefined && store.set(k, v), store.get(k) ?? null)};
 const page = render(ctx as any);
 assert.equal(page.match(/<h2>Agents<\/h2>/g)!.length, 1, "one Agents heading; the engine rows have none");
 assert.ok(page.includes('aria-label="Agents"') && !page.includes("Engines</h2>"));
@@ -48,7 +50,7 @@ let opened = 0;
 click(ctx as any, {dataset: {act: "file"}} as any);
 await new Promise(r => setTimeout(r));
 assert.equal(opened, 1);
-// Check again is off while the picker sets agents up: a reload mid-run would redraw the queued rows.
+// Scan agents is off while the picker sets agents up: a reload mid-run would redraw the queued rows.
 let release!: () => void;
 const gate = new Promise<void>(r => { release = r; });
 (globalThis as any).fakeApp.SetUp = async () => { await gate; return {Message: "", NextStep: "", Warnings: null}; };
@@ -73,4 +75,20 @@ assert.match(render(ctx as any), /value="general" checked>/, "a switch during a 
 release();
 for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r));
 assert.match(render(ctx as any), /data-act="check" >/);
+// The button scans the agents; while it runs it says so.
+assert.match(render(ctx as any), /data-act="check" >[^]*?Scan agents<\/button>/);
+assert.match(render({...ctx, checking: true} as any), /data-act="check" disabled>[^]*?Scanning…<\/button>/);
+// The engine banner closes until the next update, keeping its id and focus target; focus goes to the section bar.
+section("agents");
+assert.match(render(ctx as any), /<div class="banner warn" id="engine-banner" tabindex="-1"><strong class="status">[^]*?<\/strong><button class="iconbtn close" data-act="close-note" data-note="engine-banner-closed" aria-label="Close note" title="Close">/);
+rendered = 0;
+click(ctx as any, {dataset: {act: "close-note", note: "engine-banner-closed"}} as any);
+assert.equal(store.get("engine-banner-closed"), "9.9.9-check", "closing stores the app version");
+assert.equal(ctx.focus, 'input[name="prefs-section"]:checked');
+assert.equal(rendered, 1);
+assert.ok(!render(ctx as any).includes("engine-banner"), "closed");
+ctx.installs = [{Agent: "claude", State: "ready"}, {Agent: "codex", State: "no-helper"}];
+assert.ok(!render(ctx as any).includes("engine-banner"), "a different engine warning stays closed until the next update");
+store.set("engine-banner-closed", "0.0.0-older");
+assert.ok(render(ctx as any).includes("engine-banner"), "another version shows it again");
 console.log("setup ok");

@@ -8,12 +8,14 @@ import {usageRow} from "./usagerows";
 import type {Ctx} from "./main";
 import * as picker from "./picker";
 import {closeKey} from "./alertvolume";
+import {closeBtn, closed, closeNote} from "./cues";
 
 const names: Record<string, string> = {claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", gemini: "Gemini CLI", antigravity: "Antigravity", pi: "Pi", qoder: "Qoder"};
 const mac = navigator.userAgent.includes("Mac");
 let failure = "", copied = false, copyReset = 0;
 let busy = ""; // the action that is collecting diagnostics
 let section = "agents"; // the section shown, kept across redraws, as Routing keeps its own
+const bannerKey = "engine-banner-closed";
 const sections: [string, string, IconName][] = [["agents", "Agents", "boxicons-grid-circle"], ["general", "General", "settings-linear"], ["help", "Help", "question-circle-linear"]];
 
 const ready = (i: Install) => i.State === State.Ready;
@@ -48,8 +50,8 @@ export function render(ctx: Ctx): string {
     const bar = `<fieldset class="pills"><legend>Section</legend>${sections.map(([id, label, name]) =>
         `<label><input type="radio" name="prefs-section" value="${id}"${id === section ? " checked" : ""}>${icon(name)}${label}</label>`).join("")}</fieldset>`;
     const body: Record<string, () => string> = {
-        // A ready engine needs nothing from the user, so only a warning gets a line.
-        agents: () => `${ok ? "" : `<div class="banner warn" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong></div>`}
+        // A ready engine needs nothing from the user, so only a warning gets a line. Closed, it stays hidden until the next update.
+        agents: () => `${ok || closed(ctx, bannerKey) ? "" : `<div class="banner warn" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong>${closeBtn(bannerKey)}</div>`}
       ${picker.render(ctx, {first: false, note: `<p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>`})}`,
         general: () => `<h2>System</h2>
       <div class="group">${setting("System notification settings", mac ? "Focus settings apply automatically." : "", "os", `${icon("square-top-down-linear")}Open`)}
@@ -64,7 +66,7 @@ export function render(ctx: Ctx): string {
         ${setting("Request a feature", "Suggest a new feature or improvement", "feature", "Request…")}
       </div>`,
     };
-    return `<div class="head"><h1>Preferences</h1><button class="btn cta" data-act="check" ${ctx.checking || picker.busy() ? "disabled" : ""}>${icon("refresh-linear")}${ctx.checking ? "Checking…" : "Check again"}</button></div>
+    return `<div class="head"><h1>Preferences</h1><button class="btn cta" data-act="check" ${ctx.checking || picker.busy() ? "disabled" : ""}>${icon("refresh-linear")}${ctx.checking ? "Scanning…" : "Scan agents"}</button></div>
       <div aria-live="polite">${failure ? box(failure, true) : ""}</div>
       ${bar}${body[section]()}`;
 }
@@ -99,6 +101,8 @@ async function collect(ctx: Ctx, act: "copy" | "bug", failed: (e: unknown) => vo
 }
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
+    // A close is no action: a failure stays. The banner's button goes away: focus goes to the section bar above it.
+    if (b.dataset.note === bannerKey) return closeNote(ctx, bannerKey, 'input[name="prefs-section"]:checked');
     failure = "";
     if (b.dataset.act?.startsWith("pk-") || b.dataset.note === closeKey) return picker.click(ctx, b); // the picker's warning closes there
     const failed = (e: unknown) => { failure = esc(e instanceof Error ? e.message : String(e)); ctx.render(); };

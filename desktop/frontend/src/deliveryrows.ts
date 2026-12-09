@@ -16,11 +16,12 @@ export type Draft = {status: string; branch: string; name: string; folder: strin
  *  section is the one asked for (the first drawn shows when it is not drawn); sectionIcon draws a section's icon;
  *  scopes are the agents the tabs offer; noteOpen is the fold of what each agent sends;
  *  menu is the service menu's active option while it is open; sending is a service whose save has not landed;
- *  serviceIcon draws a service's logo; intro is the closable note drawn for introText ("" once closed; unset draws it plain). */
+ *  serviceIcon draws a service's logo; intro is the closable note drawn for introText ("" once closed; unset draws it plain);
+ *  close gives the close button of the note it names, or null while that note is closed (unset draws the notes plain). */
 export type Seen = {agent: string; name: string; observers: {Agent: string; SharedFile: boolean}[]; mac?: boolean; draft?: Draft; refused?: string;
     typed?: Record<string, string>; addressTyped?: boolean; eventsOpen?: boolean; glyph?: (status: string) => string; openIcon?: string;
     section?: string; sectionIcon?: (s: string) => string; scopes?: string[]; noteOpen?: boolean;
-    menu?: string | null; sending?: string; serviceIcon?: (v: string) => string; intro?: string};
+    menu?: string | null; sending?: string; serviceIcon?: (v: string) => string; intro?: string; close?: (key: string) => string | null};
 export type Section = "timing" | "filters" | "channels";
 
 export const emptyDraft: Draft = {status: "", branch: "any", name: "", folder: ""};
@@ -68,7 +69,7 @@ const hookNote = (s: Seen) => `<details class="more small subtle"${s.noteOpen ? 
     hookCopy.map(d => `<li>${d}</li>`).join("")}</ul></details>`;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"})[c]!);
-const notice = (html: string) => `<p class="notice"><span>${html}</span></p>`;
+const notice = (html: string, close?: string | null) => close === null ? "" : `<p class="notice"><span>${html}</span>${close ?? ""}</p>`; // null: closed
 const chevron = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M19 9L12 15L5 9"/></svg>`;
 export const menu = (attrs: string, options: [string, string][], value: string) => `<span class="select"><select ${attrs}>${options.map(([v, label]) =>
     `<option value="${esc(v)}"${v === value ? " selected" : ""}>${label}</option>`).join("")}</select>${chevron}</span>`;
@@ -222,7 +223,7 @@ export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
     const pointer = all && seen.scopes?.includes("claude") ? `<div class="frow" data-key="more"><span><span class="name">Claude Code has more filters.</span></span><button class="btn" data-act="show-claude">Show Claude Code</button></div>` : "";
     const toAll = (what: string) => `<h2>${what}</h2><p class="sub small subtle">${what} are set for all agents. <button class="linkbtn" data-act="show-all">Switch to All agents</button></p>`;
     const top = (seen.intro ?? `<p class="intro small subtle">${introText}</p>`)
-        + (!all ? "" : seen.observers.filter(o => others[o.Agent] && !o.SharedFile).map(o => notice(`${others[o.Agent]} uses another settings file, so changes here don't reach it.`)).join(""));
+        + (!all ? "" : seen.observers.filter(o => others[o.Agent] && !o.SharedFile).map(o => notice(`${others[o.Agent]} uses another settings file, so changes here don't reach it.`, seen.close?.(`routing-other-file-closed:${o.Agent}`))).join(""));
     const body = !shown ? "" : group(sections.find(([id]) => id === shown)![2], fields.filter(f => sectionFor(f.Key) === shown), shown === "filters" ? pointer : "")
         + (all && shown === "filters" ? rules(view.Rules ?? [], seen.draft ?? emptyDraft) : "")
         + (all && shown === "channels" && view.Webhook ? webhook(view.Webhook, seen) : "")

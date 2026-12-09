@@ -366,7 +366,7 @@ await sendTest(true);
 for (const first of [true, false]) {
     html = render(ctx, {first});
     assert.ok(html.includes(warning) && html.indexOf(warning) < html.indexOf('<div class="pkbar">'), `silent: the warning, above the bar (first ${first})`);
-    assert.match(html, /<p role="status" class="notice soft">[^]*?alert volume is 0/, "announced: the bar's live region is a span, which cannot hold it");
+    assert.ok(html.includes(`<p role="status" class="notice">${(await import("../src/icons.ts")).icon("danger-triangle-linear")}<span>${warning}`), "announced: the bar's live region is a span, which cannot hold it; a warning, not a soft note");
     assert.ok(html.includes('data-act="close-note" data-note="alert-volume-closed" aria-label="Close note"'), "closable");
     assert.match(html, /<button class="linkbtn" data-act="pk-sound">Open Sound Settings<\/button>/);
     assert.ok(barOf(html).includes("Test notification sent."), "with the result");

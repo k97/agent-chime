@@ -1382,4 +1382,55 @@ loadFails = false;
 tab("");
 await settle();
 store.delete("routing-intro-closed");
+
+// Every other Routing banner closes too, until the app updates, each under its own key; errors never close.
+const noteOf = (h: string, text: string) => h.match(new RegExp(`<p class="notice[^"]*">(?:(?!</p>).)*${text}(?:(?!</p>).)*</p>`, "s"))?.[0];
+const closeOn = (note: string) => delivery.click(ctx, {dataset: {act: "close-note", note}, closest: () => null} as any);
+{
+    // The other settings file, one note per agent: closing Pi's keeps Cursor's, in the notice's own look.
+    ctx.observers = [seen("cursor", false), seen("pi", false)];
+    tab("");
+    await settle();
+    html = delivery.render(ctx);
+    const piNote = noteOf(html, "Pi uses another settings file")!;
+    assert.match(piNote, /^<p class="notice"><span>[^<]*<\/span><button class="iconbtn close" data-act="close-note" data-note="routing-other-file-closed:pi" aria-label="Close note"/);
+    closeOn("routing-other-file-closed:pi");
+    assert.equal(store.get("routing-other-file-closed:pi"), version);
+    assert.equal(ctx.focus, 'input[name="delivery-section"]:checked', "focus goes to the section bar above: the close button is gone");
+    html = delivery.render(ctx);
+    assert.ok(!noteOf(html, "Pi uses another settings file") && noteOf(html, "Cursor CLI uses another settings file"), "only Pi's closes");
+    assert.ok(html.includes(intro), "the Routing note stays");
+    delivery.click(ctx, button("notes"));
+    delivery.click(ctx, button("notes"));
+    assert.ok(!noteOf(delivery.render(ctx), "Pi uses another settings file"), "the Notes toggle leaves it closed");
+    store.set("routing-other-file-closed:pi", "0.0.1");
+    assert.ok(noteOf(delivery.render(ctx), "Pi uses another settings file"), "closed on another version: an update shows it again");
+    // Why a tab has no settings, per agent.
+    ctx.observers = [{Agent: "pi", State: "unmanaged", Reason: "Pi is not set up here.", SharedFile: false}];
+    tab("pi");
+    await settle();
+    assert.match(noteOf(delivery.render(ctx), "Pi is not set up here")!, /data-note="routing-reason-closed:pi"/);
+    closeOn("routing-reason-closed:pi");
+    assert.equal(store.get("routing-reason-closed:pi"), version);
+    assert.equal(ctx.focus, '[data-act="scope"] input:checked', "focus goes to the agent tabs");
+    assert.ok(!delivery.render(ctx).includes("Pi is not set up here."), "closed");
+    store.set("routing-reason-closed:pi", "0.0.1");
+    assert.ok(delivery.render(ctx).includes("Pi is not set up here."), "another version shows it again");
+    // A load error and a refused save have no close button.
+    ctx.observers = observers;
+    loadFails = true;
+    tab("qoder");
+    await settle();
+    html = delivery.render(ctx);
+    assert.ok(noteOf(html, "could not be read") && !noteOf(html, "could not be read")!.includes("close-note"), "a load error cannot be closed");
+    loadFails = false;
+    tab("");
+    await settle();
+    refuse = "disk full";
+    delivery.change(ctx, control("field", "onlyWhenUnfocused", {checked: true}), "change");
+    await settle();
+    html = delivery.render(ctx);
+    assert.ok(noteOf(html, "disk full") && !noteOf(html, "disk full")!.includes("close-note"), "a refused save cannot be closed");
+    for (const k of ["routing-other-file-closed:pi", "routing-reason-closed:pi"]) store.delete(k);
+}
 console.log("delivery ok");

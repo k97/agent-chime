@@ -24,4 +24,7 @@ for (const [, selector] of rules.matchAll(/(?:^|[{}])\s*([^{}]+)\{[^}]*backgroun
 assert.doesNotMatch(css, /^\s*(html|:root)\s*\{[^}]*background/m, "html must stay clear for body to decide");
 // More contrast or forced colours: a solid sidebar, no material.
 assert.match(css, /@media \(prefers-contrast: more\), \(forced-colors: active\) \{[^@]*html\.glass nav \{ background: linear-gradient\(var\(--hover\), var\(--hover\)\) var\(--bg\); \}/);
+// 3. A notice's icon and close button sit centred on its text, one line or wrapped.
+assert.match(css, /^\.notice \{[^}]*align-items: center;/m, "notices centre their icon and close button");
+assert.doesNotMatch(css, /^\.notice > \.i \{[^}]*margin-top/m, "no nudge off the centre");
 console.log("glass: ok");

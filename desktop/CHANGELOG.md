@@ -12,7 +12,7 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 - On a Mac whose alert volume is 0, Sounds and the result of **Send test
   notification** say that notification sounds are silent, with an **Open Sound
   Settings** button. Agent Chime only reads the alert volume; it never changes
-  it.
+  it. You can close the warning, and it stays closed until the next update.
 
 ### Changed
 
@@ -20,9 +20,18 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
   the orange.
 - On Sounds, the volume slider keeps one width on every tab instead of
   stretching across the window.
+- Every banner and note can be closed, and stays closed until the next update,
+  even if what it says stops being true and comes back. Errors from something
+  you just did, such as a save that failed, can't be closed.
+- On Routing, the note that Gemini CLI, Antigravity, Cursor CLI and OpenCode
+  ignore these settings shows on every tab and section, and now also says that
+  an older engine may ignore some of them.
+- In Preferences, **Check again** is now **Scan agents**.
 
 ### Fixed
 
+- A note that wraps onto two lines centres its icon and close button, as a
+  one-line note does.
 - Uninstall from the app now also moves Codex's leftover plugin folder,
   `~/.codex/claude-notifications-go`, to the Trash when it holds only folders
   and an unchanged settings template. Otherwise it stays, and the uninstall log
