@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/777genius/agent-notifications/desktop/engine"
 	"github.com/777genius/agent-notifications/internal/codexsetup"
 	"github.com/777genius/agent-notifications/internal/config"
 )
@@ -31,7 +32,7 @@ type Report struct {
 const timeout = 60 * time.Second
 
 // Codex sets up, updates or repairs the Codex hooks from e.Bundle.
-func Codex(ctx context.Context, e Env) (Report, error) {
+func Codex(ctx context.Context, run engine.Runner, e Env) (Report, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	_, noHelper := os.Stat(filepath.Join(e.Bundle, "bin", "ClaudeNotifier.app"))

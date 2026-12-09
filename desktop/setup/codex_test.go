@@ -34,6 +34,11 @@ func testEnv(t *testing.T) Env {
 	return Env{Bundle: setuptest.Bundle(t), CodexHome: filepath.Join(base, "codex"), ControlRoot: filepath.Join(base, "control")}
 }
 
+// noEngine fails every engine run: the bundle's engine is a stub.
+func noEngine(context.Context, string, []string, ...string) (string, error) {
+	return "", errors.New("no engine runs in tests")
+}
+
 func canonical(t *testing.T, path string) string {
 	t.Helper()
 	path, err := installruntime.CanonicalPath(path)
@@ -45,7 +50,7 @@ func canonical(t *testing.T, path string) string {
 
 func setUp(t *testing.T, e Env) Report {
 	t.Helper()
-	r, err := Codex(context.Background(), e)
+	r, err := Codex(context.Background(), noEngine, e)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +208,7 @@ func TestCodexSetUpRefusesInvalidHooksFile(t *testing.T) {
 	e := testEnv(t)
 	hooks := filepath.Join(e.CodexHome, "hooks.json")
 	writeFile(t, hooks, "{not json")
-	if _, err := Codex(context.Background(), e); err == nil {
+	if _, err := Codex(context.Background(), noEngine, e); err == nil {
 		t.Fatal("setup accepted an invalid hooks.json")
 	}
 	if string(readFile(t, hooks)) != "{not json" {
@@ -257,7 +262,7 @@ func TestCodexSetUpReportsSettingsProblem(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(config.OverrideEnv, filepath.Join(public, "config.json"))
-	r, err := Codex(context.Background(), e)
+	r, err := Codex(context.Background(), noEngine, e)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +333,7 @@ func TestCodexSetUpLegacySettings(t *testing.T) {
 		`{"notifications":{"desktop":{"enabled":false}}}`)
 	hooks := filepath.Join(e.CodexHome, "hooks.json")
 	writeFile(t, hooks, foreignHooks)
-	_, err := Codex(context.Background(), e)
+	_, err := Codex(context.Background(), noEngine, e)
 	if err == nil {
 		t.Fatal("setup ignored legacy settings")
 	}
