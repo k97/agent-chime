@@ -47,7 +47,8 @@ export function render(ctx: Ctx): string {
     const bar = `<fieldset class="pills"><legend>Section</legend>${sections.map(([id, label, name]) =>
         `<label><input type="radio" name="prefs-section" value="${id}"${id === section ? " checked" : ""}>${icon(name)}${label}</label>`).join("")}</fieldset>`;
     const body: Record<string, () => string> = {
-        agents: () => `<div class="banner ${ok ? "" : "warn"}" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong></div>
+        // A ready engine needs nothing from the user, so only a warning gets a line.
+        agents: () => `${ok ? "" : `<div class="banner warn" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong></div>`}
       ${picker.render(ctx, {first: false, note: `<p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>`})}`,
         general: () => `<h2>System</h2>
       <div class="group">${setting("System notification settings", mac ? "Focus settings apply automatically." : "", "os", `${icon("square-top-down-linear")}Open`)}

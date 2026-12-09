@@ -183,7 +183,9 @@ for (const installs of [[], [{Agent: "claude", State: "absent"}, {Agent: "codex"
 }
 // Other cases unchanged: an engine and a managed observer are ready.
 assert.deepEqual(engineLine([{Agent: "claude", State: "ready"}], [seen("opencode")]).ok, true);
-assert.match(engineLine([{Agent: "claude", State: "ready"}], [seen("opencode")]).html, /Engine: ready$/);
+// A ready engine draws no line in Preferences, not even an empty banner.
+Object.assign(ctx, {installs: [{Agent: "claude", State: "ready"}], observers: [seen("opencode")]});
+assert.doesNotMatch(setup.render(ctx), /engine-banner|Engine: ready/);
 assert.match(engineLine([], []).html, /No engine found$/);
 // Observer agents alone, set up fully or limited: All still edits sounds and does not say nothing is set up.
 for (const state of ["managed", "no-consent"]) {

@@ -292,6 +292,7 @@ main:has(> .pkbar) > * { flex-shrink: 0; } /* a clipped .group would otherwise s
 .pkbar { position: sticky; bottom: 0; z-index: 1; display: flex; align-items: center; gap: 8px 16px; margin: auto -28px 0; padding: 12px 28px;
          border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
 main > :has(+ .pkbar) { margin-bottom: 16px; } /* clear of the bar at the end of the scroll */
+main:has(> .pkbar) > .pills + h2 { margin-top: 4px; } /* a column keeps margins from collapsing: 20 + 4 is the 24 h2 gets without the bar */
 .pkbar > span:first-child { flex: 1; min-width: 0; }
 .pkbtns { display: flex; gap: 8px; flex: none; }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .pkbar { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
