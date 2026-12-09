@@ -3,12 +3,9 @@
 # its apps, and moves its folders to the Trash (mv into ~/.Trash, never rm).
 usage() {
 	cat <<'USAGE'
-usage: uninstall.sh [--yes] [--original] [--codex-copy-ours] [--wait-pid <pid>] [--app <bundle>] [--claude <path>] [--help]
+usage: uninstall.sh [--yes] [--original] [--wait-pid <pid>] [--app <bundle>] [--claude <path>] [--help]
   --yes            do not ask for confirmation
   --original       the app says the original installation is here: keep what it shares
-  --codex-copy-ours
-                   the app says Codex's copy was Agent Chime's before it removed the agents,
-                   and they left only folders and an untouched shipped config.json
   --wait-pid <pid> wait for this process (the app) to exit first, up to 30 s
   --app <bundle>   the app bundle to remove (default /Applications/Agent Chime.app, else
                    /Applications/agent-chime.app, where in-app updates keep older installs)
@@ -34,6 +31,7 @@ while [ $# -gt 0 ]; do
 	case "$1" in
 	--yes) YES=1 ;;
 	--original) FORCE_ORIGINAL=1 ;;
+	# Internal, left out of usage: only the app passes it, after checking the config is a shipped template, which this script cannot.
 	--codex-copy-ours) CODEX_APP_CHECKED=1 ;;
 	--wait-pid) WAIT_PID="${2:?--wait-pid needs a pid}"; shift ;;
 	--app) APP="${2:?--app needs a path}"; APP_GIVEN=1; shift ;;

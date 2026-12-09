@@ -199,12 +199,13 @@ func TestUninstallCodexSkeleton(t *testing.T) {
 	ours := `{"name":"claude-notifications-go","homepage": "https://github.com/k97/agent-chime"}`
 	for _, tc := range []struct {
 		name, plugin, config, extra string
-		original, want              bool
+		original, symlink, want     bool
 	}{
 		{name: "ours, template", plugin: ours, config: string(template), want: true},
 		{name: "ours, no config", plugin: ours, want: true},
 		{name: "ours, edited config", plugin: ours, config: `{"custom":true}`},
 		{name: "ours, unknown file", plugin: ours, config: string(template), extra: "sounds/packs/a/mine.wav"},
+		{name: "ours, config a symlink to the template", plugin: ours, symlink: true},
 		{name: "the original's copy", plugin: `{"name":"claude-notifications-go","author":{"name":"777genius"}}`, config: string(template)},
 		{name: "the original is here", plugin: ours, config: string(template), original: true},
 	} {
@@ -233,6 +234,12 @@ func TestUninstallCodexSkeleton(t *testing.T) {
 			}
 			if err := os.MkdirAll(filepath.Join(copyDir, "bin"), 0o700); err != nil {
 				t.Fatal(err)
+			}
+			if tc.symlink {
+				target, _ := filepath.Abs(filepath.Join("..", "config", "config.json"))
+				if err := os.Symlink(target, filepath.Join(copyDir, "config", "config.json")); err != nil {
+					t.Fatal(err)
+				}
 			}
 			if tc.original {
 				home, _ := os.UserHomeDir()

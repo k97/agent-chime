@@ -232,6 +232,7 @@ plant_codex_skeleton() {
 
 new_case; plant_app; plant_home; plant_codex_skeleton
 run --yes --codex-copy-ours
+check "app-checked Codex skeleton: exits 0" test "$RC" = 0
 check "app-checked Codex skeleton: trashed" trashed "$H/.codex/claude-notifications-go"
 check "app-checked Codex skeleton: the plan names it" has <(echo "$OUT") "move its Codex plugin copy"
 check "app-checked Codex skeleton: no LEFT line" lacks <(echo "$OUT") "Codex's install copy"
@@ -239,12 +240,20 @@ check "app-checked Codex skeleton: no LEFT line" lacks <(echo "$OUT") "Codex's i
 new_case; plant_app; plant_home; plant_codex_skeleton
 echo '{"custom":true}' >"$H/.codex/claude-notifications-go/config/config.json"
 run --yes # the app leaves the flag out for an edited config
-check "Codex skeleton, edited config: kept" test -f "$H/.codex/claude-notifications-go/config/config.json"
-check "Codex skeleton, edited config: LEFT line" has <(echo "$OUT") "Codex's install copy"
+check "Codex skeleton, edited config, no flag (as the app sends it): kept" test -f "$H/.codex/claude-notifications-go/config/config.json"
+check "Codex skeleton, edited config, no flag (as the app sends it): LEFT line" has <(echo "$OUT") "Codex's install copy"
+
+# The script checks only the layout; the config's contents are the app's check. So the flag by hand trashes an edited config.
+new_case; plant_app; plant_home; plant_codex_skeleton
+echo '{"custom":true}' >"$H/.codex/claude-notifications-go/config/config.json"
+run --yes --codex-copy-ours
+check "Codex skeleton, edited config, flag by hand: exits 0" test "$RC" = 0
+check "Codex skeleton, edited config, flag by hand: trashed, config with it" test -f "$T/trash/claude-notifications-go/config/config.json"
 
 new_case; plant_app; plant_home; plant_codex_skeleton
 touch "$H/.codex/claude-notifications-go/sounds/packs/a/mine.wav"
 run --yes --codex-copy-ours
+check "Codex skeleton, unknown file: exits 0" test "$RC" = 0
 check "Codex skeleton, unknown file: kept" test -f "$H/.codex/claude-notifications-go/sounds/packs/a/mine.wav"
 check "Codex skeleton, unknown file: LEFT line" has <(echo "$OUT") "Codex's install copy"
 check "Codex skeleton, unknown file: the plan does not name it" lacks <(echo "$OUT") "move its Codex plugin copy"
@@ -256,10 +265,12 @@ check "Codex skeleton without the app's check: LEFT line" has <(echo "$OUT") "Co
 
 new_case; plant_app; plant_home; plant_codex_skeleton; plant_codex_copy "$CODEX_THEIRS"
 ENGINE_OLD=1 run --yes --codex-copy-ours # an old engine keeps the original's plugin.json in place
+check "original's Codex copy with the flag: exits 0" test "$RC" = 0
 check "original's Codex copy with the flag: not trashed" test -f "$H/.codex/claude-notifications-go/.claude-plugin/plugin.json"
 
 new_case; plant_app; plant_home; plant_codex_skeleton
 run --yes --original --codex-copy-ours
+check "original present, Codex skeleton with the flag: exits 0" test "$RC" = 0
 check "original present, Codex skeleton with the flag: kept" test -d "$H/.codex/claude-notifications-go/config"
 
 new_case; plant_app; plant_home; mkplist "$APP" com.example.other
