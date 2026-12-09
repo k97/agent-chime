@@ -11,6 +11,8 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 - The setup ticks are green again. Dark mode uses a softer green than before
   the orange.
+- On Sounds, the volume slider keeps one width on every tab instead of
+  stretching across the window.
 
 ### Fixed
 
