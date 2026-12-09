@@ -33,13 +33,22 @@ const timeout = 60 * time.Second
 
 // Codex sets up, updates or repairs the Codex hooks from e.Bundle.
 func Codex(ctx context.Context, run engine.Runner, e Env) (Report, error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	root, err := controlRoot(e)
+	if err != nil {
+		return Report{}, err
+	}
+	// Codex's own commit would name its folder as the record's runtime root.
+	if err := prepareRuntime(ctx, run, e.Bundle, e.Engine, root); err != nil {
+		return Report{}, err
+	}
+	codexCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	_, noHelper := os.Stat(filepath.Join(e.Bundle, "bin", "ClaudeNotifier.app"))
 	res, err := codexsetup.Run(codexsetup.Options{
 		PluginRoot: e.Bundle, CodexHome: e.CodexHome, ControlRoot: e.ControlRoot,
-		RequireNative: noHelper == nil, Context: ctx,
+		RequireNative: noHelper == nil, Context: codexCtx,
 	})
+	retirePreparation(ctx, run, e.Engine, root, "codex:"+res.HooksPath)
 	r := Report{InstallDir: res.InstallDir, HooksPath: res.HooksPath, BackupPath: res.BackupPath, Warnings: res.Warnings}
 	var settings *codexsetup.InitializationError
 	var ce *config.Error

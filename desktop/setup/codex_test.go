@@ -8,14 +8,18 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/777genius/agent-notifications/desktop/internal/observertest"
 	"github.com/777genius/agent-notifications/desktop/internal/setuptest"
+	"github.com/777genius/agent-notifications/internal/antigravityinstall"
 	"github.com/777genius/agent-notifications/internal/codexsetup"
 	"github.com/777genius/agent-notifications/internal/config"
 	"github.com/777genius/agent-notifications/internal/desktopinstall"
+	"github.com/777genius/agent-notifications/internal/geminiinstall"
 	"github.com/777genius/agent-notifications/internal/installruntime"
 	"github.com/777genius/agent-notifications/internal/testenv"
 )
@@ -31,7 +35,9 @@ func testEnv(t *testing.T) Env {
 	t.Helper()
 	testenv.Set(t, t.TempDir())
 	base := canonical(t, t.TempDir())
-	return Env{Bundle: setuptest.Bundle(t), CodexHome: filepath.Join(base, "codex"), ControlRoot: filepath.Join(base, "control")}
+	bundle := setuptest.Bundle(t)
+	return Env{Bundle: bundle, CodexHome: filepath.Join(base, "codex"), ControlRoot: filepath.Join(base, "control"),
+		Engine: filepath.Join(bundle, "bin", "claude-notifications-"+runtime.GOOS+"-"+runtime.GOARCH)}
 }
 
 // noEngine fails every engine run: the bundle's engine is a stub.
@@ -50,7 +56,7 @@ func canonical(t *testing.T, path string) string {
 
 func setUp(t *testing.T, e Env) Report {
 	t.Helper()
-	r, err := Codex(context.Background(), noEngine, e)
+	r, err := Codex(context.Background(), setuptest.Prepare(noEngine), e)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -175,16 +181,23 @@ func TestCodexSetUpOnEmptyHome(t *testing.T) {
 }
 
 // Readers of the record (the engine's configure step, the portable engine
-// lookup) find the engine under its runtime root, so it is the Codex folder.
-func TestCodexSetUpRecordsCodexFolderAsRuntimeRoot(t *testing.T) {
+// lookup) find the engine under its runtime root, so the shared runtime holds
+// one. Codex keeps its own folder as its consumer's root.
+func TestCodexSetUpRecordsSharedRuntimeRoot(t *testing.T) {
 	e := testEnv(t)
 	r := setUp(t, e)
 	l := record(t, e.ControlRoot)
-	if consumer := l.Consumers["codex:"+r.HooksPath].RuntimeRoot; canonical(t, l.RuntimeRoot) != canonical(t, consumer) {
-		t.Fatalf("record runtime root %s, Codex consumer root %s", l.RuntimeRoot, consumer)
+	if want := canonical(t, filepath.Join(e.ControlRoot, "runtime")); l.RuntimeRoot != want {
+		t.Fatalf("record runtime root %s, want %s", l.RuntimeRoot, want)
 	}
 	if _, err := installruntime.OwnedNotificationCommand(l, l.RuntimeRoot); err != nil {
 		t.Fatalf("no engine under the record's runtime root: %v", err)
+	}
+	if consumer := l.Consumers["codex:"+r.HooksPath].RuntimeRoot; consumer != canonical(t, filepath.Join(e.CodexHome, codexsetup.InstallDirName)) {
+		t.Fatalf("Codex consumer root %s", consumer)
+	}
+	if _, ok := l.Consumers[PreparationConsumerID]; ok {
+		t.Fatal("the preparation entry was not retired")
 	}
 }
 
@@ -208,7 +221,7 @@ func TestCodexSetUpRefusesInvalidHooksFile(t *testing.T) {
 	e := testEnv(t)
 	hooks := filepath.Join(e.CodexHome, "hooks.json")
 	writeFile(t, hooks, "{not json")
-	if _, err := Codex(context.Background(), noEngine, e); err == nil {
+	if _, err := Codex(context.Background(), setuptest.Prepare(noEngine), e); err == nil {
 		t.Fatal("setup accepted an invalid hooks.json")
 	}
 	if string(readFile(t, hooks)) != "{not json" {
@@ -262,7 +275,7 @@ func TestCodexSetUpReportsSettingsProblem(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Setenv(config.OverrideEnv, filepath.Join(public, "config.json"))
-	r, err := Codex(context.Background(), noEngine, e)
+	r, err := Codex(context.Background(), setuptest.Prepare(noEngine), e)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -333,7 +346,7 @@ func TestCodexSetUpLegacySettings(t *testing.T) {
 		`{"notifications":{"desktop":{"enabled":false}}}`)
 	hooks := filepath.Join(e.CodexHome, "hooks.json")
 	writeFile(t, hooks, foreignHooks)
-	_, err := Codex(context.Background(), noEngine, e)
+	_, err := Codex(context.Background(), setuptest.Prepare(noEngine), e)
 	if err == nil {
 		t.Fatal("setup ignored legacy settings")
 	}
@@ -377,5 +390,53 @@ func TestCodexRemoveUnknownInstall(t *testing.T) {
 	}
 	if !codexsetup.HasManagedHooks(e.CodexHome) {
 		t.Fatal("hooks removed without a record")
+	}
+}
+
+// Picker order on a fresh profile: Codex first, then the agents that run the
+// engine from the record's runtime root. None may run it from the Codex copy,
+// which removing Codex, Codex itself or the uninstaller can delete.
+func TestEngineAgentsAfterCodexStayOutOfCodexFolder(t *testing.T) {
+	e := testEnv(t)
+	if _, err := Codex(context.Background(), setuptest.Prepare(noEngine), e); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	base := canonical(t, t.TempDir())
+	// A copy of this test binary passes the installers' header and writer checks; nothing runs it.
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binary := filepath.Join(base, "engine")
+	writeFile(t, binary, string(readFile(t, self)))
+	if err := os.Chmod(binary, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(base, "home")
+	writeFile(t, filepath.Join(home, ".gemini", "settings.json"), "{}")
+	// An empty runtime root adopts the record's, as the app's setup does once one is recorded.
+	if err := observertest.OpenCodeAt(t, e.ControlRoot, "", false); err != nil {
+		t.Fatalf("OpenCode: %v", err)
+	}
+	if err := geminiinstall.Apply(ctx, geminiinstall.Request{Action: geminiinstall.Install, ControlRoot: e.ControlRoot, BinarySource: binary,
+		HomeDir: home, Webhook: true, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH}); err != nil {
+		t.Fatalf("Gemini CLI: %v", err)
+	}
+	if err := antigravityinstall.Apply(ctx, antigravityinstall.Request{Action: antigravityinstall.Install, ControlRoot: e.ControlRoot, BinarySource: binary,
+		HomeDir: home, Webhook: true, GOOS: runtime.GOOS, GOARCH: runtime.GOARCH}); err != nil {
+		t.Fatalf("Antigravity: %v", err)
+	}
+	codexCopy := canonical(t, filepath.Join(e.CodexHome, codexsetup.InstallDirName))
+	l := record(t, e.ControlRoot)
+	for _, id := range []string{desktopinstall.OpenCodeConsumerID, desktopinstall.GeminiConsumerID, desktopinstall.AntigravityConsumerID} {
+		c, ok := l.Consumers[id]
+		if !ok || len(c.Commands) == 0 {
+			t.Fatalf("consumer %s missing from %v", id, l.Consumers)
+		}
+		if engine := canonical(t, c.Commands[0]); strings.HasPrefix(engine, codexCopy+string(filepath.Separator)) {
+			t.Errorf("%s runs the engine from the Codex copy: %s", id, engine)
+		}
 	}
 }

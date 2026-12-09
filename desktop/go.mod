@@ -8,6 +8,7 @@ require (
 	git.sr.ht/~jackmordaunt/go-toast v1.1.2 // indirect
 	github.com/777genius/plugin-kit-ai/install/integrationctl v0.1.1-0.20261128135754-aeb3c5e3580e // indirect
 	github.com/777genius/plugin-kit-ai/install/integrationctl/agentplugins v0.0.0-20261128135754-aeb3c5e3580e // indirect
+	github.com/777genius/plugin-kit-ai/sdk v1.3.1-0.20261028163038-6ca8dc291616 // indirect
 	github.com/coder/websocket v1.8.14 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect
 	github.com/esiqveland/notify v0.14.0 // indirect
@@ -31,7 +32,9 @@ require (
 	github.com/sergeymakinen/go-bmp v1.0.0 // indirect
 	github.com/sergeymakinen/go-ico v1.0.0-beta.0 // indirect
 	github.com/tadvi/systray v0.0.0-20190226123456-11a2b8fa57af // indirect
+	github.com/tailscale/hujson v0.0.0-20260302212456-ecc657c15afd // indirect
 	golang.org/x/mod v0.41.0 // indirect
+	gopkg.in/yaml.v3 v3.0.1 // indirect
 )
 
 require (

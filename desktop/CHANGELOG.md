@@ -7,6 +7,16 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Fixed
+
+- Gemini CLI, Antigravity and OpenCode set up after Codex no longer run their
+  engine from Codex's plugin folder. Removing Codex, an update of Codex's
+  plugin or Uninstall could delete it and silently stop their notifications.
+  Agent Chime now keeps that engine in its own folder. This applies to new
+  setups: if 0.1.0-alpha.7 set these agents up after Codex, Set up and Apply
+  keep the old folder. To move them, Uninstall Agent Chime in Preferences,
+  install this version and set the agents up again.
+
 ## [0.1.0-alpha.7] - 2026-12-09
 
 A glass sidebar, logos in the Service menu, and steadier setup for Codex.
