@@ -7,6 +7,8 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+## [0.1.0-alpha.10] - 2026-12-10
+
 ### Changed
 
 - The usage-counts line in Preferences is shorter.
@@ -312,7 +314,8 @@ Agent Chime is built on
 777genius and is licensed under GPL-3.0-or-later. Icons: Solar by 480 Design,
 CC BY 4.0.
 
-[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.9...HEAD
+[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.10...HEAD
+[0.1.0-alpha.10]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.9...chime-v0.1.0-alpha.10
 [0.1.0-alpha.9]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.8...chime-v0.1.0-alpha.9
 [0.1.0-alpha.8]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.7...chime-v0.1.0-alpha.8
 [0.1.0-alpha.7]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.6...chime-v0.1.0-alpha.7
