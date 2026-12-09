@@ -7,6 +7,10 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Added
+
+- On a Mac with its alert volume at 0, Sounds, and the result of **Send test notification**, say that notification sounds are silent, with an **Open Sound Settings** button. Agent Chime only reads the alert volume, it never changes it.
+
 ## [0.1.0-alpha.8] - 2026-12-09
 
 Test notifications and a Restart button after setup, and a steadier engine

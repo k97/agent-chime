@@ -4,6 +4,7 @@ import iconDark from "./assets/icon-dark.png";
 import iconLight from "./assets/icon-light.png";
 import {icon, type IconName} from "./icons";
 import {esc} from "./esc";
+import {silentNotice, soundAct} from "./alertvolume";
 import type {Ctx} from "./main";
 
 // The agents the app sets up, in the order of a run; then the ones it cannot yet, named on one "can't set these up yet" line.
@@ -22,7 +23,7 @@ const rows: Record<string, Actions | string | undefined> = {}; // an Actions, or
 const ticks: Record<string, boolean> = {}; // what the user chose; unset means the default
 let phase: "ready" | "running" | "results" = "ready", acting = "", current = "", lines: Line[] = []; // acting: the agent being removed; current: being set up
 let opened: Record<string, boolean> = {}; // the ticks the picker opened with, for Revert
-let testing = false, tested = ""; // Send test notification after a run: running, and what it said
+let testing = false, tested = "", silent = false; // Send test notification after a run: running, what it said, and whether alert volume is 0
 let restarting = ""; // the agent whose app a Restart is quitting and opening
 /** Starts the ticks over from the defaults, with `to` on top, and takes that as what the picker opened with. */
 const reset = (to: Record<string, boolean> = {}) => { for (const k in ticks) delete ticks[k]; Object.assign(ticks, to); opened = {...to}; };
@@ -106,7 +107,8 @@ export function render(ctx: Ctx, {first, note = ""}: {first: boolean; note?: str
         buttons = `<button class="btn" data-act="pk-revert" ${off}>Revert</button>` + set;
     }
     // In Preferences the bar shows only while Apply has something to do, or for Done after a run.
-    const bar = first || phase === "results" || jobs.length ? `<div class="pkbar"><span class="small subtle" aria-live="polite">${meta}</span><span class="pkbtns">${buttons}</span></div>` : "";
+    const warn = phase === "results" && tested === sentText && silent ? silentNotice : ""; // only with a test that was sent
+    const bar = warn + (first || phase === "results" || jobs.length ? `<div class="pkbar"><span class="small subtle" aria-live="polite">${meta}</span><span class="pkbtns">${buttons}</span></div>` : "");
     const list = `<div class="group" role="group" aria-label="Agents" aria-live="polite" aria-busy="${phase === "running"}">${rowsHtml}</div>
       <p class="small subtle sub">Agent Chime can't set these up yet: ${soon.map(([, name]) => name).join(", ")}</p>
       ${other ? `<p class="small subtle after">You can still change sounds and delivery in Agent Chime.</p>` : ""}`;
@@ -172,9 +174,12 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
         case "pk-test":
             if (phase !== "results" || testing) return;
             testing = true;
+            silent = false;
             ctx.render();
-            return void App.SendSetupTest().then(() => { tested = sentText; }, e => { tested = e instanceof Error ? e.message : String(e); })
+            return void App.SendSetupTest().then(async () => { tested = sentText; silent = await App.AlertVolumeSilent().catch(() => false); }, e => { tested = e instanceof Error ? e.message : String(e); })
                 .finally(() => { testing = false; ctx.render(); });
+        case soundAct:
+            return void App.OpenSoundSettings().catch(e => { tested = e instanceof Error ? e.message : String(e); ctx.render(); });
         case "pk-restart": { // Go asks first, quits the app the normal way and opens it again
             const line = lines.find(l => l.agent === agent && l.restart);
             if (phase !== "results" || !line || restarting) return;
