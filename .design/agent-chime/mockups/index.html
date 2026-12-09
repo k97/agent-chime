@@ -287,7 +287,7 @@ const menu = (act, label, options, value, extra = "") => `<select data-act="${ac
 // The app's own icon; <picture> would ignore the mockup's Appearance override.
 const appIcon = size => {
   const theme = document.documentElement.dataset.theme || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-  return `<img src="../../../desktop/frontend/src/assets/icon-${theme}.svg" alt="" width="${size}" height="${size}">`;
+  return `<img src="../../../desktop/frontend/src/assets/icon-${theme}.png" alt="" width="${size}" height="${size}">`;
 };
 
 // Agent picker: rows for the agents the app can set up. Reasons are the proposed copy (see sign-off.md).
