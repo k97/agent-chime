@@ -125,10 +125,10 @@ export function render(ctx: Ctx): string {
     const head = `<div class="head">${btn ? `<div class="lbl"><h1>Routing</h1>${btn}</div>` : "<h1>Routing</h1>"}${seg}</div>`;
     if (!ctx.installs || agent === null) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;
     const top = head + `<div aria-live="polite">${notice ? box(notice.html, notice.bad) : ""}</div>`;
-    if (seen && seen.State !== ObserverState.ObserverManaged) return top + (closed(ctx, reasonKey(agent)) ? "" : box(esc(seen.Reason), false, reasonKey(agent)));
+    if (seen && seen.State !== ObserverState.ObserverManaged) return top + (closed(ctx, reasonKey(agent)) ? "" : box(esc(seen.Reason), false, [reasonKey(agent), `${agents[agent]} setup note`]));
     if (loadError) return top + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
     return top + deliveryHTML(view ?? null, {agent, name: agents[agent], observers: ctx.observers ?? [], mac, draft, refused, eventsOpen,
-        intro: introOpen ? box(introText, false, introKey) : "", close: closer(ctx),
+        intro: introOpen ? box(introText, false, [introKey, "Routing note"]) : "", close: closer(ctx),
         section, sectionIcon: s => icon(sectionIcons[s]), scopes: tabs(ctx), noteOpen, menu, sending: sending?.value,
         serviceIcon: v => icon(serviceIcons[v] ?? "cloud-linear"),
         addressTyped: typed.has("webhook.url"), glyph: status => icon(glyphs[status]), openIcon: icon("square-top-down-linear"),

@@ -37,7 +37,6 @@ let open = "", playing = "", sent = "";
 let silent = false; // macOS alert volume is 0; read on open, on every check and on window focus, never polled
 // The notes the Notes toggle acts on, as last drawn: [key, text], with "" for one not drawn on this tab.
 let notes: [string, string][] = [];
-const checkKey = "sounds-check-error-closed"; // the note that the other agents could not be checked
 const reasonKey = (a: string) => `sounds-reason-closed:${a}`; // why an agent's tab has no settings; cuerows.ts names it too
 type Draft = {status: string; value: string; scope: string};
 // Titles being typed, not saved yet, by scope and event. Each stays until its own save succeeds.
@@ -303,7 +302,7 @@ export function render(ctx: Ctx): string {
     const warn = silent ? silentNotice(ctx) : "";
     if (seen) return head() + (notice ? box(notice.html, notice.bad) : "") + (warn && `<div aria-live="polite">${warn}</div>`) + cues.render(seen, ctx);
     const found = listed(ctx); // by now only a Pi or Qoder tab can still match an observer
-    if (found && found.State !== ObserverState.ObserverManaged) return head() + (closed(ctx, reasonKey(found.Agent)) ? "" : box(esc(found.Reason), false, reasonKey(found.Agent)));
+    if (found && found.State !== ObserverState.ObserverManaged) return head() + (closed(ctx, reasonKey(found.Agent)) ? "" : box(esc(found.Reason), false, [reasonKey(found.Agent), `${agents[found.Agent]} setup note`]));
     const loading = head() + `<p class="subtle" role="status">Loading settings…</p>`;
     if (behind) return loading;
     if (loadError) return head() + recoveredBoxes() + (notice ? box(notice.html, notice.bad) : "") + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
@@ -323,9 +322,9 @@ export function render(ctx: Ctx): string {
     const [limitNote, linesNote] = notes.map(([k, text]) => !!text && !closed(ctx, k));
     const shown = limitNote || linesNote;
     const notesBtn = notes.some(n => n[1]) ? `<button class="iconbtn" data-act="notes" aria-label="Notes" aria-pressed="${shown}" title="${shown ? "Hide notes" : "Show notes"}">${icon("info-circle-linear")}</button>` : "";
-    const others = agent ? "" : (ctx.observersError && !closed(ctx, checkKey) ? box(`Agent Chime could not check which other agents are set up: ${esc(ctx.observersError.replace(/\.$/, ""))}.`, true, checkKey) : "")
-        + (linesNote ? box(lines.map(noteLine).join(""), false, notes[1][0]) : "");
-    return head(notesBtn) + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limitNote ? box(limit, false, notes[0][0]) : ""}${warn}</div>${others}
+    const others = agent ? "" : (ctx.observersError ? box(`Agent Chime could not check which other agents are set up: ${esc(ctx.observersError.replace(/\.$/, ""))}.`, true) : "") // a failed load: never closes
+        + (linesNote ? box(lines.map(noteLine).join(""), false, [notes[1][0], "other agents note"]) : "");
+    return head(notesBtn) + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limitNote ? box(limit, false, [notes[0][0], "engine note"]) : ""}${warn}</div>${others}
       <div class="master">
         <div class="mc"><span class="ctl">${notifyLabel()}${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
         <div class="mc"><span class="ctl"><label for="m-sound">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`)}</span>${toggle(view.SoundEnabled, "sound-master", `id="m-sound"`)}</div>
@@ -341,12 +340,15 @@ export function render(ctx: Ctx): string {
 const shownScope = () => view?.Agent ?? agent!;
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
-    if (closeWarning(ctx, b, ".master input")) return; // the first master control: the close button is gone
-    // A note's close button goes away, so focus moves on: to the Notes toggle for the notes it brings back, to the agent
-    // tab when the master controls are absent or disabled, else to the first master control. A notice stays.
+    // The close button goes away: focus goes to the first master control while one can take it, else to the agent tab,
+    // never to another close button. A read-only observer tab disables its switches; a reason-only tab has none.
+    const seen = observer(ctx);
+    if (closeWarning(ctx, b, (seen ? cues.editable(seen) : !behind && !loadError && !!view) ? ".master input:enabled" : 'input[name="agent"]:checked')) return;
+    // A note's close button goes away, so focus moves on: to the Notes toggle for the notes it brings back, else to the
+    // agent tab, as the master controls are absent or disabled beside those notes. A notice stays.
     if (b.dataset.act === "close-note") {
         const note = b.dataset.note ?? "";
-        return closeNote(ctx, note, notes.some(([k]) => k === note) ? `[data-act="notes"]` : note === checkKey ? ".master input" : 'input[name="agent"]:checked');
+        return closeNote(ctx, note, notes.some(([k]) => k === note) ? `[data-act="notes"]` : 'input[name="agent"]:checked');
     }
     if (b.dataset.act === soundAct) return void App.OpenSoundSettings().catch(e => { notice = {html: message(e), bad: true}; ctx.render(); });
     if (observed(agent)) {

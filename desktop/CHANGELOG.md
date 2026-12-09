@@ -21,8 +21,8 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 - On Sounds, the volume slider keeps one width on every tab instead of
   stretching across the window.
 - Every banner and note can be closed, and stays closed until the next update,
-  even if what it says stops being true and comes back. Errors from something
-  you just did, such as a save that failed, can't be closed.
+  even if what it says stops being true and comes back. Errors, such as a save
+  or a scan of the agents that failed, can't be closed.
 - On Routing, the note that Gemini CLI, Antigravity, Cursor CLI and OpenCode
   ignore these settings shows on every tab and section, and now also says that
   an older engine may ignore some of them.

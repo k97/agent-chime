@@ -21,7 +21,7 @@ export type Draft = {status: string; branch: string; name: string; folder: strin
 export type Seen = {agent: string; name: string; observers: {Agent: string; SharedFile: boolean}[]; mac?: boolean; draft?: Draft; refused?: string;
     typed?: Record<string, string>; addressTyped?: boolean; eventsOpen?: boolean; glyph?: (status: string) => string; openIcon?: string;
     section?: string; sectionIcon?: (s: string) => string; scopes?: string[]; noteOpen?: boolean;
-    menu?: string | null; sending?: string; serviceIcon?: (v: string) => string; intro?: string; close?: (key: string) => string | null};
+    menu?: string | null; sending?: string; serviceIcon?: (v: string) => string; intro?: string; close?: (key: string, name: string) => string | null};
 export type Section = "timing" | "filters" | "channels";
 
 export const emptyDraft: Draft = {status: "", branch: "any", name: "", folder: ""};
@@ -223,7 +223,7 @@ export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
     const pointer = all && seen.scopes?.includes("claude") ? `<div class="frow" data-key="more"><span><span class="name">Claude Code has more filters.</span></span><button class="btn" data-act="show-claude">Show Claude Code</button></div>` : "";
     const toAll = (what: string) => `<h2>${what}</h2><p class="sub small subtle">${what} are set for all agents. <button class="linkbtn" data-act="show-all">Switch to All agents</button></p>`;
     const top = (seen.intro ?? `<p class="intro small subtle">${introText}</p>`)
-        + (!all ? "" : seen.observers.filter(o => others[o.Agent] && !o.SharedFile).map(o => notice(`${others[o.Agent]} uses another settings file, so changes here don't reach it.`, seen.close?.(`routing-other-file-closed:${o.Agent}`))).join(""));
+        + (!all ? "" : seen.observers.filter(o => others[o.Agent] && !o.SharedFile).map(o => notice(`${others[o.Agent]} uses another settings file, so changes here don't reach it.`, seen.close?.(`routing-other-file-closed:${o.Agent}`, `${others[o.Agent]} settings file note`))).join(""));
     const body = !shown ? "" : group(sections.find(([id]) => id === shown)![2], fields.filter(f => sectionFor(f.Key) === shown), shown === "filters" ? pointer : "")
         + (all && shown === "filters" ? rules(view.Rules ?? [], seen.draft ?? emptyDraft) : "")
         + (all && shown === "channels" && view.Webhook ? webhook(view.Webhook, seen) : "")

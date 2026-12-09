@@ -250,7 +250,7 @@ ctx.installs = [{Agent: "claude", State: "ready"}];
 ctx.observers = [seen("pi"), {...seen("qoder", "no-consent"), Reason: "off <at> setup"}];
 sounds.refresh(ctx);
 await settle();
-assert.match(sounds.render(ctx), /^<div class="head"><h1>Sounds<\/h1><fieldset(?:(?!<\/fieldset>).)*<\/fieldset><\/div><p class="notice soft"><svg(?:(?!<\/svg>).)*<\/svg><span>off &lt;at&gt; setup<\/span><button class="iconbtn close" data-act="close-note" data-note="sounds-reason-closed:qoder" aria-label="Close note" title="Close">(?:(?!<\/button>).)*<\/button><\/p>$/s,
+assert.match(sounds.render(ctx), /^<div class="head"><h1>Sounds<\/h1><fieldset(?:(?!<\/fieldset>).)*<\/fieldset><\/div><p class="notice soft"><svg(?:(?!<\/svg>).)*<\/svg><span>off &lt;at&gt; setup<\/span><button class="iconbtn close" data-act="close-note" data-note="sounds-reason-closed:qoder" aria-label="Close Qoder setup note" title="Close">(?:(?!<\/button>).)*<\/button><\/p>$/s,
     "unmanaged qoder shows only its reason, which closes");
 {
     const {version} = await import("../src/about.ts");
@@ -355,7 +355,7 @@ const engineNote = "Play and Send test need the Claude Code or Codex engine";
 const toggleOf = (h: string) => h.match(/<div class="lbl"><h1>Sounds<\/h1><button class="iconbtn" data-act="notes" aria-label="Notes" aria-pressed="(true|false)" title="(Hide|Show) notes">/)?.slice(1);
 html = sounds.render(ctx);
 assert.deepEqual(toggleOf(html), ["true", "Hide"]);
-assert.match(html, new RegExp(`<p class="notice soft"><svg(?:(?!</p>).)*${engineNote}(?:(?!</p>).)*<button class="iconbtn close" data-act="close-note" data-note="sounds-limit-closed:" aria-label="Close note" title="Close">`, "s"));
+assert.match(html, new RegExp(`<p class="notice soft"><svg(?:(?!</p>).)*${engineNote}(?:(?!</p>).)*<button class="iconbtn close" data-act="close-note" data-note="sounds-limit-closed:" aria-label="Close engine note" title="Close">`, "s"));
 assert.equal(bannerOf(html).length, 1);
 assert.match(bannerOf(html)[0], /^<p class="notice soft">.*data-note="sounds-notes-closed"/s);
 sounds.click(ctx, button({act: "close-note", note: "sounds-limit-closed:"}));
@@ -438,7 +438,7 @@ for (const on of [false, true]) {
     if (on) {
         const at = html.indexOf(warning);
         assert.ok(at < html.indexOf('<div class="master">'), "above the master bar");
-        assert.ok(html.slice(at, html.indexOf("</p>", at)).includes('data-act="close-note" data-note="alert-volume-closed" aria-label="Close note"'), "closable, as Routing's note is");
+        assert.ok(html.slice(at, html.indexOf("</p>", at)).includes('data-act="close-note" data-note="alert-volume-closed" aria-label="Close alert volume warning"'), "closable, as Routing's note is");
         assert.match(html, /<button class="linkbtn" data-act="pk-sound">Open Sound Settings<\/button>/);
         assert.match(html, /<div aria-live="polite">(?:(?!<\/div>).)*alert volume is 0/s, "inside the live region, so it is announced");
     }
@@ -497,7 +497,7 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
     sounds.click(ctx, button({act: "close-note", note: "alert-volume-closed"}));
     assert.ok(!sounds.render(ctx).includes(warning), "closed: hidden");
     assert.equal(store.get("alert-volume-closed"), version, "the version it was closed on");
-    assert.equal(ctx.focus, ".master input", "focus goes to the first master control: the close button is gone");
+    assert.equal(ctx.focus, ".master input:enabled", "focus goes to the first master control: the close button is gone");
     assert.ok(!await shows(), "a later read of 0 keeps it hidden");
     silent = false;
     await shows();
@@ -532,9 +532,9 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
     store.delete("some-note");
     ctx.focus = undefined;
     // A closable warning keeps its look: the danger icon, the warning surface, and the close button.
-    const warn = cues.box("w", true, "k");
-    assert.ok(warn.startsWith(`<p class="notice">${icon("danger-triangle-linear")}<span>w</span>`) && warn.includes('data-note="k"'), "bad + close: a warning with a close button");
-    assert.ok(cues.box("i", false, "k").startsWith(`<p class="notice soft">${icon("info-circle-linear")}`), "an informational note closes soft");
+    const warn = cues.box("w", true, ["k", "w warning"]);
+    assert.ok(warn.startsWith(`<p class="notice">${icon("danger-triangle-linear")}<span>w</span>`) && warn.includes('data-note="k" aria-label="Close w warning" title="Close"'), "bad + close: a warning with a close button named for it");
+    assert.ok(cues.box("i", false, ["k", "i note"]).startsWith(`<p class="notice soft">${icon("info-circle-linear")}`), "an informational note closes soft");
     assert.ok(!cues.box("e", true).includes("close-note"), "no key, no close button");
     // The alert volume warning is a warning again.
     silent = true;
@@ -545,18 +545,11 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
     sounds.refresh(ctx);
     await settle();
 
-    // The check of the other agents failed: a warning that closes, focus to the first master control.
+    // The check of the other agents failed: a failed load, a warning with no close button.
     Object.assign(ctx, {installs: [{Agent: "claude", State: "ready"}], observers: [], observersError: "no <access>."});
     html = await tab("");
     const failedCheck = html.match(/<p class="notice[^"]*">(?:(?!<\/p>).)*could not check(?:(?!<\/p>).)*<\/p>/s)?.[0] ?? "";
-    assert.ok(failedCheck.startsWith(`<p class="notice">${icon("danger-triangle-linear")}`) && failedCheck.includes('data-note="sounds-check-error-closed"'), failedCheck);
-    sounds.click(ctx, button({act: "close-note", note: "sounds-check-error-closed"}));
-    assert.equal(store.get("sounds-check-error-closed"), version);
-    assert.equal(ctx.focus, ".master input");
-    assert.ok(!sounds.render(ctx).includes("could not check"), "closed");
-    store.set("sounds-check-error-closed", "0.0.0-older");
-    assert.ok(sounds.render(ctx).includes("could not check"), "another version shows it again");
-    store.delete("sounds-check-error-closed");
+    assert.ok(failedCheck.startsWith(`<p class="notice">${icon("danger-triangle-linear")}`) && !failedCheck.includes("close-note"), "a failed load cannot be closed");
     ctx.observersError = "";
 
     // An observer tab's reason, and its read-only note, close per agent; focus goes to the agent tab.
@@ -566,7 +559,8 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
         html = await tab(agent);
         assert.ok(html.includes(text) && html.includes(`data-note="${key}"`), `${agent}: closable`);
         if (state === "no-consent") assert.ok(html.slice(html.lastIndexOf('<p class="notice')).startsWith(`<p class="notice soft">${icon("info-circle-linear")}<span>off at setup See the `)
-            && html.endsWith(`</span>${cues.closeBtn(key)}</p>`), `${agent}: the reason is the soft info note Pi and Qoder show`);
+            && html.endsWith(`</span>${cues.closeBtn(key, "Cursor CLI setup note")}</p>`), `${agent}: the reason is the soft info note Pi and Qoder show, its close button named for it`);
+        else assert.ok(html.includes(`aria-label="Close OpenCode read-only note"`), `${agent}: its close button is named for it`);
         sounds.click(ctx, button({act: "close-note", note: key}));
         assert.equal(store.get(key), version, agent);
         assert.equal(ctx.focus, 'input[name="agent"]:checked', `${agent}: focus to the agent tab`);
@@ -575,6 +569,24 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
         assert.ok(sounds.render(ctx).includes(text), `${agent}: another version shows it again`);
         store.delete(key);
     }
+    views.opencode = view("opencode", "o9");
+
+    // Closing the alert volume warning never sends focus to a disabled switch or to another close button:
+    // read-only and reason-only observer tabs send it to the agent tab, an editable one to its first enabled switch.
+    silent = true;
+    for (const [agent, readOnly, next] of [["opencode", true, 'input[name="agent"]:checked'], ["cursor", false, 'input[name="agent"]:checked'], ["opencode", false, ".master input:enabled"]] as const) {
+        views.opencode = {...view("opencode", "o9"), ReadOnly: readOnly ? "old engine" : ""};
+        ctx.observers = [seen("cursor", "no-consent"), seen("opencode")];
+        sounds.refresh(ctx);
+        html = await tab(agent);
+        assert.ok(html.includes(warning), `${agent} read-only ${readOnly}: the warning`);
+        sounds.click(ctx, button({act: "close-note", note: "alert-volume-closed"}));
+        assert.equal(ctx.focus, next, `${agent} read-only ${readOnly}`);
+        store.delete("alert-volume-closed");
+    }
+    silent = false;
+    sounds.refresh(ctx);
+    await settle();
     views.opencode = view("opencode", "o9");
 
     // Action errors keep no close button: a load error with Try again, a title not saved, a Preferences failure.
@@ -595,5 +607,8 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
     await settle();
     const prefs = setup.render(ctx).match(/<div aria-live="polite">(?:(?!<\/div>).)*<\/div>/s)![0];
     assert.ok(prefs.includes("no &lt;settings&gt;") && !prefs.includes("close-note"), "a Preferences failure cannot be closed");
+    setup.click(ctx, button({act: "close-note", note: "alert-volume-closed"}));
+    assert.ok(setup.render(ctx).includes("no &lt;settings&gt;"), "closing the alert volume warning leaves the failure");
+    store.delete("alert-volume-closed");
 }
 console.log("cue tabs ok");

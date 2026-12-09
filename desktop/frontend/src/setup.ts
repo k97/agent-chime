@@ -51,7 +51,7 @@ export function render(ctx: Ctx): string {
         `<label><input type="radio" name="prefs-section" value="${id}"${id === section ? " checked" : ""}>${icon(name)}${label}</label>`).join("")}</fieldset>`;
     const body: Record<string, () => string> = {
         // A ready engine needs nothing from the user, so only a warning gets a line. Closed, it stays hidden until the next update.
-        agents: () => `${ok || closed(ctx, bannerKey) ? "" : `<div class="banner warn" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong>${closeBtn(bannerKey)}</div>`}
+        agents: () => `${ok || closed(ctx, bannerKey) ? "" : `<div class="banner warn" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong>${closeBtn(bannerKey, "engine status")}</div>`}
       ${picker.render(ctx, {first: false, note: `<p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>`})}`,
         general: () => `<h2>System</h2>
       <div class="group">${setting("System notification settings", mac ? "Focus settings apply automatically." : "", "os", `${icon("square-top-down-linear")}Open`)}
@@ -103,8 +103,9 @@ async function collect(ctx: Ctx, act: "copy" | "bug", failed: (e: unknown) => vo
 export function click(ctx: Ctx, b: HTMLButtonElement) {
     // A close is no action: a failure stays. The banner's button goes away: focus goes to the section bar above it.
     if (b.dataset.note === bannerKey) return closeNote(ctx, bannerKey, 'input[name="prefs-section"]:checked');
+    if (b.dataset.note === closeKey) return picker.click(ctx, b); // the picker's warning closes there
     failure = "";
-    if (b.dataset.act?.startsWith("pk-") || b.dataset.note === closeKey) return picker.click(ctx, b); // the picker's warning closes there
+    if (b.dataset.act?.startsWith("pk-")) return picker.click(ctx, b);
     const failed = (e: unknown) => { failure = esc(e instanceof Error ? e.message : String(e)); ctx.render(); };
     switch (b.dataset.act) {
         case "check":

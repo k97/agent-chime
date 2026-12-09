@@ -1341,7 +1341,7 @@ const everywhere = async () => {
     return out;
 };
 html = delivery.render(ctx);
-assert.match(html, /<p class="notice soft">(?:(?!<\/p>).)*Gemini CLI, Antigravity(?:(?!<\/p>).)*data-act="close-note" data-note="routing-intro-closed"/s);
+assert.match(html, /<p class="notice soft">(?:(?!<\/p>).)*Gemini CLI, Antigravity(?:(?!<\/p>).)*data-act="close-note" data-note="routing-intro-closed" aria-label="Close Routing note"/s);
 let all = await everywhere();
 assert.deepEqual(all.filter(([, note, t]) => !note || t !== "true"), [], "open: the note and a pressed toggle on every tab and section");
 tab("claude");
@@ -1393,7 +1393,7 @@ const closeOn = (note: string) => delivery.click(ctx, {dataset: {act: "close-not
     await settle();
     html = delivery.render(ctx);
     const piNote = noteOf(html, "Pi uses another settings file")!;
-    assert.match(piNote, /^<p class="notice"><span>[^<]*<\/span><button class="iconbtn close" data-act="close-note" data-note="routing-other-file-closed:pi" aria-label="Close note"/);
+    assert.match(piNote, /^<p class="notice"><span>[^<]*<\/span><button class="iconbtn close" data-act="close-note" data-note="routing-other-file-closed:pi" aria-label="Close Pi settings file note"/);
     closeOn("routing-other-file-closed:pi");
     assert.equal(store.get("routing-other-file-closed:pi"), version);
     assert.equal(ctx.focus, 'input[name="delivery-section"]:checked', "focus goes to the section bar above: the close button is gone");
@@ -1409,7 +1409,7 @@ const closeOn = (note: string) => delivery.click(ctx, {dataset: {act: "close-not
     ctx.observers = [{Agent: "pi", State: "unmanaged", Reason: "Pi is not set up here.", SharedFile: false}];
     tab("pi");
     await settle();
-    assert.match(noteOf(delivery.render(ctx), "Pi is not set up here")!, /data-note="routing-reason-closed:pi"/);
+    assert.match(noteOf(delivery.render(ctx), "Pi is not set up here")!, /data-note="routing-reason-closed:pi" aria-label="Close Pi setup note"/);
     closeOn("routing-reason-closed:pi");
     assert.equal(store.get("routing-reason-closed:pi"), version);
     assert.equal(ctx.focus, '[data-act="scope"] input:checked', "focus goes to the agent tabs");

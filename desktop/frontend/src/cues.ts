@@ -12,19 +12,25 @@ import type {Ctx} from "./main";
 type Notice = {html: string; bad?: boolean};
 
 export const message = (e: unknown) => esc(e instanceof Error ? e.message : String(e));
-/** The button that closes the note named `key`; the page's click handler calls closeNote. */
-export const closeBtn = (key: string) => `<button class="iconbtn close" data-act="close-note" data-note="${key}" aria-label="Close note" title="Close">${icon("close-linear")}</button>`;
-/** close names the note and adds its close button; never for an action error. A closable note is soft; a closable warning (bad) keeps its look. */
-export const box = (html: string, bad = false, close = "") => `<p class="notice${close && !bad ? " soft" : ""}">${icon(bad ? "danger-triangle-linear" : "info-circle-linear")}<span>${html}</span>${close ? closeBtn(close) : ""}</p>`;
+/** The button that closes the note `key`; name says which note to a screen reader. The page's click handler calls closeNote. */
+export const closeBtn = (key: string, name: string) => `<button class="iconbtn close" data-act="close-note" data-note="${key}" aria-label="Close ${name}" title="Close">${icon("close-linear")}</button>`;
+/** close, [key, name], adds the note's close button; never for an error. A closable note is soft; a closable warning (bad) keeps its look. */
+export const box = (html: string, bad = false, close?: [key: string, name: string]) => `<p class="notice${close && !bad ? " soft" : ""}">${icon(bad ? "danger-triangle-linear" : "info-circle-linear")}<span>${html}</span>${close ? closeBtn(...close) : ""}</p>`;
 /** Whether the note `key` was closed on this app version: closed, it stays hidden whatever its condition does, until the next update. */
 export const closed = (ctx: Ctx, key: string) => ctx.remember(key) === version;
 /** The close button of the note `key`, or null while it is closed: what cuerows.ts and deliveryrows.ts take, having no imports. */
-export const closer = (ctx: Ctx) => (key: string) => closed(ctx, key) ? null : closeBtn(key);
+export const closer = (ctx: Ctx) => (key: string, name: string) => closed(ctx, key) ? null : closeBtn(key, name);
 /** Closes the notes `keys` (open: shows them again), puts focus on `next` since a close button goes away, and draws. */
 export function closeNote(ctx: Ctx, keys: string | string[], next: string, open = false) {
     for (const key of [keys].flat()) ctx.remember(key, open ? "" : version);
     ctx.focus = next;
     ctx.render();
+}
+
+/** Whether the tab of `seen` draws master switches that can take focus: read since it opened (so managed), and not read-only. */
+export function editable(seen: Seen) {
+    const view = fresh ? views.get(seen.Agent) : undefined;
+    return !loadError && view?.Agent === seen.Agent && !view.ReadOnly;
 }
 
 let queue = Promise.resolve();
@@ -78,7 +84,7 @@ export function render(seen: Seen, ctx?: Ctx): string {
     const note = notices.get(seen.Agent);
     const top = `<div aria-live="polite">${note ? box(note.html, note.bad) : ""}</div>`;
     if (seen.State === "managed" && loadError) return top + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
-    return top + cueHTML(fresh ? views.get(seen.Agent) ?? null : null, seen, ctx && closer(ctx), ctx && ((html, key) => box(html, false, key)));
+    return top + cueHTML(fresh ? views.get(seen.Agent) ?? null : null, seen, ctx && closer(ctx), ctx && ((html, key, name) => box(html, false, [key, name])));
 }
 
 function save(ctx: Ctx, change: CueChange) {

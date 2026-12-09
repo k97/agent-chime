@@ -22,14 +22,14 @@ const notice = (html: string, close?: string | null) => close === null ? "" : `<
 /** The screen below the heading. Without a managed agent and its settings it has no controls.
  *  close gives the close button of the note it names, or null while that note is closed (unset draws the notes plain).
  *  reason draws the reason note, closable by its key, in the look every reason shares (unset draws it plain). */
-export function cueHTML(view: CueView | null, seen: Seen, close?: (key: string) => string | null, reason?: (html: string, key: string) => string): string {
+export function cueHTML(view: CueView | null, seen: Seen, close?: (key: string, name: string) => string | null, reason?: (html: string, key: string, name: string) => string): string {
     const [name, guide] = agents[seen.Agent] ?? [esc(seen.Agent), ""];
     const intro = `<div class="intro"><p class="subtle">${name} plays only your system's default sound. Sound files, volume and titles can't be changed for it.</p>`
         + (seen.Agent === "cursor" ? `<p class="subtle">Checked with Cursor CLI before the Grok Build rename; newer releases are not yet verified.</p>` : "") + `</div>`;
     const link = guide ? `<button class="linkbtn" data-url="${docs}${guide}">${name} setup guide</button>` : `${name} setup guide`;
     if (seen.State !== "managed") {
-        const key = `sounds-reason-closed:${seen.Agent}`, html = `${esc(seen.Reason)} See the ${link}.`, btn = close?.(key);
-        return intro + (btn !== null && reason ? reason(html, key) : notice(html, btn));
+        const key = `sounds-reason-closed:${seen.Agent}`, html = `${esc(seen.Reason)} See the ${link}.`, what = `${name} setup note`, btn = close?.(key, what);
+        return intro + (btn !== null && reason ? reason(html, key, what) : notice(html, btn));
     }
     if (!view || view.Agent !== seen.Agent) return intro + `<p class="subtle" role="status">Loading settings…</p>`;
 
@@ -47,7 +47,7 @@ export function cueHTML(view: CueView | null, seen: Seen, close?: (key: string) 
         return `<li class="frow ${e.Enabled && view.DesktopEnabled ? "" : "off-row"}" data-key="${status}">
             <span><label class="name" for="${id}">${events[e.Status] ?? status}</label>${only(e.Overridden, `data-act="cue-default"`)}</span>${toggle(e.Enabled, "cue-event", id)}</li>`;
     }).join("");
-    return intro + (view.ReadOnly ? notice(esc(view.ReadOnly), close?.(`sounds-readonly-closed:${seen.Agent}`)) : "")
+    return intro + (view.ReadOnly ? notice(esc(view.ReadOnly), close?.(`sounds-readonly-closed:${seen.Agent}`, `${name} read-only note`)) : "")
         + `<div class="master">${master("Notifications", "cue-notify", view.DesktopEnabled, view.DesktopOverridden, "enabled")}
           ${master("System sound", "cue-sound", view.SystemSound, view.SoundOverridden, "sound")}</div>
           <h2>Events</h2><div class="group"><ul class="rows">${rows}</ul></div>`;

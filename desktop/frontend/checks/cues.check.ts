@@ -58,13 +58,13 @@ const unmanaged = cueHTML(null, {...seen, State: "damaged", Reason: "broken"});
 assert.match(unmanaged, /data-url="https:\/\/github\.com\/k97\/agent-chime\/blob\/HEAD\/docs\/opencode-notifications\.md">OpenCode setup guide<\/button>/);
 assert.ok(!unmanaged.includes("(docs/"));
 // With close, the read-only note and an unmanaged agent's reason close per agent, in their own look; null is closed.
-const btn = (key: string) => `<button data-note="${key}">x</button>`;
-assert.ok(cueHTML({...view, ReadOnly: "old engine"}, seen, btn).includes('<p class="notice"><span>old engine</span><button data-note="sounds-readonly-closed:opencode">x</button></p>'));
+const btn = (key: string, name: string) => `<button data-note="${key}" aria-label="Close ${name}">x</button>`;
+assert.ok(cueHTML({...view, ReadOnly: "old engine"}, seen, btn).includes('<p class="notice"><span>old engine</span><button data-note="sounds-readonly-closed:opencode" aria-label="Close OpenCode read-only note">x</button></p>'));
 assert.ok(!cueHTML({...view, ReadOnly: "old engine"}, seen, () => null).includes("old engine"), "closed: gone");
-assert.match(cueHTML(null, {...seen, Agent: "cursor", State: "no-consent", Reason: "off at setup"}, btn), /<p class="notice"><span>off at setup[^]*?<\/span><button data-note="sounds-reason-closed:cursor">x<\/button><\/p>$/);
+assert.match(cueHTML(null, {...seen, Agent: "cursor", State: "no-consent", Reason: "off at setup"}, btn), /<p class="notice"><span>off at setup[^]*?<\/span><button data-note="sounds-reason-closed:cursor" aria-label="Close Cursor CLI setup note">x<\/button><\/p>$/);
 assert.ok(!cueHTML(null, {...seen, State: "no-consent", Reason: "off at setup"}, () => null).includes("off at setup"), "closed: gone");
 // reason draws the reason note, as cues.ts does with box(); a closed one stays gone.
-const reason = (html: string, key: string) => `<R ${key}>${html}</R>`;
-assert.match(cueHTML(null, {...seen, Agent: "gemini", State: "no-consent", Reason: "off at setup"}, btn, reason), /<R sounds-reason-closed:gemini>off at setup See the [^]*<\/R>$/);
+const reason = (html: string, key: string, name: string) => `<R ${key} ${name}>${html}</R>`;
+assert.match(cueHTML(null, {...seen, Agent: "gemini", State: "no-consent", Reason: "off at setup"}, btn, reason), /<R sounds-reason-closed:gemini Gemini CLI setup note>off at setup See the [^]*<\/R>$/);
 assert.ok(!cueHTML(null, {...seen, State: "no-consent", Reason: "off at setup"}, () => null, reason).includes("off at setup"), "closed: gone");
 console.log("cues ok");

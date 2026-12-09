@@ -12,7 +12,7 @@ const text = `Your Mac's alert volume is 0, so notification sounds are silent. <
 export const readSilent = () => App.AlertVolumeSilent().catch(() => false);
 
 /** The warning, or "" while it is closed on this version. */
-export const silentNotice = (ctx: Ctx) => closed(ctx, closeKey) ? "" : box(text, true, closeKey);
+export const silentNotice = (ctx: Ctx) => closed(ctx, closeKey) ? "" : box(text, true, [closeKey, "alert volume warning"]);
 
 /** The warning's close button: closes it, and puts focus on `next`, since the button goes away. */
 export function closeWarning(ctx: Ctx, b: HTMLButtonElement, next: string): boolean {

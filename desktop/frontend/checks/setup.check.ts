@@ -80,7 +80,7 @@ assert.match(render(ctx as any), /data-act="check" >[^]*?Scan agents<\/button>/)
 assert.match(render({...ctx, checking: true} as any), /data-act="check" disabled>[^]*?Scanning…<\/button>/);
 // The engine banner closes until the next update, keeping its id and focus target; focus goes to the section bar.
 section("agents");
-assert.match(render(ctx as any), /<div class="banner warn" id="engine-banner" tabindex="-1"><strong class="status">[^]*?<\/strong><button class="iconbtn close" data-act="close-note" data-note="engine-banner-closed" aria-label="Close note" title="Close">/);
+assert.match(render(ctx as any), /<div class="banner warn" id="engine-banner" tabindex="-1"><strong class="status">[^]*?<\/strong><button class="iconbtn close" data-act="close-note" data-note="engine-banner-closed" aria-label="Close engine status" title="Close">/);
 rendered = 0;
 click(ctx as any, {dataset: {act: "close-note", note: "engine-banner-closed"}} as any);
 assert.equal(store.get("engine-banner-closed"), "9.9.9-check", "closing stores the app version");
