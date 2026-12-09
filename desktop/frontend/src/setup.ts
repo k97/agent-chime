@@ -7,6 +7,7 @@ import {repo, version} from "./about";
 import {usageRow} from "./usagerows";
 import type {Ctx} from "./main";
 import * as picker from "./picker";
+import {closeKey} from "./alertvolume";
 
 const names: Record<string, string> = {claude: "Claude Code", codex: "Codex", opencode: "OpenCode", cursor: "Cursor CLI", gemini: "Gemini CLI", antigravity: "Antigravity", pi: "Pi", qoder: "Qoder"};
 const mac = navigator.userAgent.includes("Mac");
@@ -99,7 +100,7 @@ async function collect(ctx: Ctx, act: "copy" | "bug", failed: (e: unknown) => vo
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
     failure = "";
-    if (b.dataset.act?.startsWith("pk-")) return picker.click(ctx, b);
+    if (b.dataset.act?.startsWith("pk-") || b.dataset.note === closeKey) return picker.click(ctx, b); // the picker's warning closes there
     const failed = (e: unknown) => { failure = esc(e instanceof Error ? e.message : String(e)); ctx.render(); };
     switch (b.dataset.act) {
         case "check":

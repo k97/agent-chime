@@ -414,7 +414,7 @@ assert.ok(failed() && failed()!.startsWith('<p class="notice">') && !failed()!.i
 relaunched.click(ctx, button({act: "close-note", note: "sounds-limit-closed:"}));
 relaunched.click(ctx, button({act: "notes"}));
 assert.ok(failed(), "closing or hiding the notes leaves the error");
-// Alert volume 0: one warning above the master bar, read on each refresh, never closable; its button opens Sound settings.
+// Alert volume 0: one warning above the master bar, read on each refresh; its button opens Sound settings.
 const warning = "Your Mac's alert volume is 0, so notification sounds are silent.";
 Object.assign(ctx, {installs: [{Agent: "claude", State: "ready"}], observers: [seen("cursor")]});
 for (const on of [false, true]) {
@@ -424,7 +424,8 @@ for (const on of [false, true]) {
     assert.equal(html.includes(warning), on, `claude tab, silent ${on}`);
     if (on) {
         const at = html.indexOf(warning);
-        assert.ok(at < html.indexOf('<div class="master">') && !html.slice(at, html.indexOf("</p>", at)).includes("close-note"), "above the master bar, with no close");
+        assert.ok(at < html.indexOf('<div class="master">'), "above the master bar");
+        assert.ok(html.slice(at, html.indexOf("</p>", at)).includes('data-act="close-note" data-note="alert-volume-closed" aria-label="Close note"'), "closable, as Routing's note is");
         assert.match(html, /<button class="linkbtn" data-act="pk-sound">Open Sound Settings<\/button>/);
         assert.match(html, /<div aria-live="polite">(?:(?!<\/div>).)*alert volume is 0/s, "inside the live region, so it is announced");
     }
@@ -473,5 +474,32 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
     assert.equal(drawn, 2, "raised again: one redraw");
     assert.ok(!sounds.render(ctx).includes(warning), "the warning goes");
     ctx.render = draw;
+}
+// Close: hidden until the next app update, whatever the volume does meanwhile; across launches too.
+{
+    const {version} = await import("../src/about.ts");
+    const shows = async () => { sounds.recheck(ctx); await settle(); return sounds.render(ctx).includes(warning); };
+    silent = true;
+    assert.ok(await shows(), "at 0: the warning");
+    sounds.click(ctx, button({act: "close-note", note: "alert-volume-closed"}));
+    assert.ok(!sounds.render(ctx).includes(warning), "closed: hidden");
+    assert.equal(store.get("alert-volume-closed"), version, "the version it was closed on");
+    assert.equal(ctx.focus, ".master input", "focus goes to the first master control: the close button is gone");
+    assert.ok(!await shows(), "a later read of 0 keeps it hidden");
+    silent = false;
+    await shows();
+    silent = true;
+    assert.ok(!await shows(), "above 0 and back to 0: still hidden until an update");
+    relaunched.recheck(ctx);
+    await settle();
+    assert.ok(!relaunched.render(ctx).includes(warning), "the next launch, which reads 0 too, keeps it hidden");
+    store.set("alert-volume-closed", "0.0.0-older");
+    assert.ok(await shows(), "closed on another version: an update shows it again");
+    ctx.focus = undefined;
+    setup.click(ctx, button({act: "close-note", note: "alert-volume-closed"}));
+    assert.equal(ctx.focus, '[data-act="pk-test"]', "Preferences passes the picker's close on");
+    store.delete("alert-volume-closed");
+    silent = false;
+    await shows();
 }
 console.log("cue tabs ok");
