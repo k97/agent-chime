@@ -85,3 +85,17 @@ func TestRestartOpenCode(t *testing.T) {
 		t.Fatal("Restart ran on Windows")
 	}
 }
+
+// A stuck osascript must not hold up the setup run, which waits on CanRestart.
+func TestCanRestartGivesUpOnAStuckLook(t *testing.T) {
+	lookLimit = 20 * time.Millisecond
+	t.Cleanup(func() { lookLimit = 5 * time.Second })
+	a := &App{goos: "darwin", run: func(ctx context.Context, _ string, _ []string, _ ...string) (string, error) {
+		<-ctx.Done()
+		return "", ctx.Err()
+	}}
+	start := time.Now()
+	if a.CanRestart("opencode") || time.Since(start) > time.Second {
+		t.Fatalf("CanRestart waited %v", time.Since(start))
+	}
+}
