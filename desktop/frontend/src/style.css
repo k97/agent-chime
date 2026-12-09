@@ -79,9 +79,6 @@ input[type="checkbox"], input[type="range"], input[type="radio"] { accent-color:
 nav { background: var(--hover); border-right: 1px solid var(--line); padding: calc(12px + var(--bar)) 12px 12px; display: flex; flex-direction: column; gap: 4px; min-height: 0; }
 html.glass body { background: none; }
 html.glass nav { background: none; }
-/* Vibrancy: over a changing backdrop, heavier labels and full-contrast icons (apple-design section 12). */
-html.glass nav button:not([aria-current="page"]) { font-weight: 500; } /* the selected item keeps its 600 */
-html.glass nav .side { color: var(--text); }
 @media (prefers-contrast: more), (forced-colors: active) {
   nav { border-right-color: var(--border); }
   html.glass nav { background: linear-gradient(var(--hover), var(--hover)) var(--bg); } /* solid, no material */
