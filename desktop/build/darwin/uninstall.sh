@@ -168,7 +168,7 @@ plan() {
 		if [ "$CODEX_COPY_OURS" != 0 ]; then note "  - move its Codex plugin copy, $CODEX_DIR/claude-notifications-go, to the Trash"; fi
 	fi
 	sound_cache
-	[ "${#SOUNDS[@]}" = 0 ] || note "  - move Agent Chime's prepared notification sounds (~/Library/Sounds/agent-chime-*.caf) to the Trash"
+	[ "${#SOUNDS[@]}" = 0 ] || note "  - move Agent Chime's prepared notification sounds and their temporary files (~/Library/Sounds/agent-chime-* and .agent-chime-*) to the Trash"
 }
 
 confirm() {

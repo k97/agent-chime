@@ -496,7 +496,7 @@ check "sound cache trashed: exits 0" test "$RC" = 0
 check "sound cache trashed: both agent-chime files in ~/.Trash" bash -c '[ -f "$1/.Trash/agent-chime-aaa.caf" ] && [ -f "$1/.Trash/agent-chime-bbb.caf" ] && [ ! -e "$1/Library/Sounds/agent-chime-aaa.caf" ] && [ ! -e "$1/Library/Sounds/agent-chime-bbb.caf" ]' _ "$H"
 check "sound cache trashed: other apps' and the user's sounds stay" bash -c '[ -f "$1/Library/Sounds/codex-alert-x.wav" ] && [ -f "$1/Library/Sounds/mine.caf" ] && [ ! -e "$1/.Trash/mine.caf" ]' _ "$H"
 check "sound cache trashed: the report lists them" bash -c 'grep -qF "trashed $1/Library/Sounds/agent-chime-aaa.caf" <<<"$2" && grep -qF "trashed $1/Library/Sounds/agent-chime-bbb.caf" <<<"$2"' _ "$H" "$OUT"
-check "sound cache trashed: the plan names it" has <(echo "$OUT") "~/Library/Sounds/agent-chime-*.caf"
+check "sound cache trashed: the plan names it" has <(echo "$OUT") "~/Library/Sounds/agent-chime-* and .agent-chime-*"
 unset TRASH_SEAM
 
 new_case; plant_app; plant_home
