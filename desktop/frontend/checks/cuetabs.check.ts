@@ -5,7 +5,7 @@ import {registerHooks} from "node:module";
 const calls: unknown[][] = [];
 const views: Record<string, any> = {};
 let refuse = ""; // the error the next SaveCues returns
-let silent = false; // what AlertVolumeSilent reads; not in calls, so the call lists below stay as they are
+let silent = false, readFails = false; // what AlertVolumeSilent reads, or that the call itself fails; not in calls, so the call lists below stay as they are
 const view = (Agent: string, Revision: string) => ({Agent, Path: `/c/${Agent}.json`, Revision, DesktopEnabled: true, SystemSound: false,
     DesktopOverridden: false, SoundOverridden: false, ReadOnly: "", Events: [{Status: "question", Enabled: true, Overridden: false}]});
 const shared = {Agent: "", Path: "/c/config.json", Revision: "s", DesktopEnabled: true, SoundEnabled: true, Volume: 1, DesktopOverridden: {}, Events: []};
@@ -26,7 +26,7 @@ Object.assign(globalThis, {
         },
         Load: async (a: string) => (calls.push(["Load", a]), {...shared, Agent: a, ...own[a]}),
         SoundList: async (a: string) => (calls.push(["SoundList", a]), []),
-        AlertVolumeSilent: async () => silent,
+        AlertVolumeSilent: async () => { if (readFails) throw new Error("binding gone"); return silent; },
         OpenSoundSettings: async () => void calls.push(["OpenSoundSettings"]),
     },
 });
@@ -426,16 +426,22 @@ for (const on of [false, true]) {
         const at = html.indexOf(warning);
         assert.ok(at < html.indexOf('<div class="master">') && !html.slice(at, html.indexOf("</p>", at)).includes("close-note"), "above the master bar, with no close");
         assert.match(html, /<button class="linkbtn" data-act="pk-sound">Open Sound Settings<\/button>/);
+        assert.match(html, /<div aria-live="polite">(?:(?!<\/div>).)*alert volume is 0/s, "inside the live region, so it is announced");
     }
     html = await tab("cursor");
     assert.equal(html.includes(warning), on, `observer tab, silent ${on}`);
     if (on) assert.ok(html.indexOf(warning) < html.indexOf('<div class="master">'), "above the observer's master bar");
+    if (on) assert.match(html, /<div aria-live="polite">(?:(?!<\/div>).)*alert volume is 0/s, "announced on an observer tab too");
 }
 calls.length = 0;
 sounds.click(ctx, button({act: "pk-sound"}));
 await settle();
 assert.deepEqual(calls, [["OpenSoundSettings"]], "an observer tab passes the button on to Go, not to cues");
 assert.ok((await tab("claude")).includes(warning), "the button keeps the warning: it says what is still true");
+readFails = true;
+sounds.refresh(ctx);
+assert.ok(!(await tab("claude")).includes(warning), "a failed read is unknown: the last warning does not stay");
+readFails = false;
 silent = false;
 sounds.refresh(ctx);
 assert.ok(!(await tab("claude")).includes(warning), "gone after a refresh that reads it back");

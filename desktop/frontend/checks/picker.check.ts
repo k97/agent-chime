@@ -8,6 +8,7 @@ registerHooks({
     resolve(specifier, context, next) {
         if (specifier.endsWith("/agent-notifications/desktop")) return data("export const App = new Proxy({}, {get: (_, n) => globalThis.fakeApp[n]});");
         if (specifier.endsWith(".png")) return data("export default '';");
+        if (specifier === "@wailsio/runtime") return data("export const Browser = {};"); // cues.ts, for box()
         return next(specifier.startsWith(".") && !specifier.endsWith(".ts") ? `${specifier}.ts` : specifier, context);
     },
 });
@@ -40,7 +41,7 @@ const result = (what: string, agent: string) => async () => {
     Restart: async (agent: string) => { calls.push(`restart:${agent}`); await gate.restart; if (failing.has("restart")) throw new Error(failText); return restartSays; },
     SendSetupTest: async () => { calls.push("test"); await gate.test; if (failing.has("test")) throw new Error(failText); },
     AlertVolumeSilent: async () => silent,
-    OpenSoundSettings: async () => void calls.push("sound"),
+    OpenSoundSettings: async () => { calls.push("sound"); if (failing.has("sound")) throw new Error(failText); },
 };
 const {render, click, change, load, needsFirst} = await import("../src/picker.ts");
 
@@ -363,6 +364,7 @@ await sendTest(true);
 for (const first of [true, false]) {
     html = render(ctx, {first});
     assert.ok(html.includes(warning) && html.indexOf(warning) < html.indexOf('<div class="pkbar">'), `silent: the warning, above the bar (first ${first})`);
+    assert.match(html, /<p class="notice" role="status">[^]*?alert volume is 0/, "announced: the bar's live region is a span, which cannot hold it");
     assert.match(html, /<button class="linkbtn" data-act="pk-sound">Open Sound Settings<\/button>/);
     assert.ok(barOf(html).includes("Test notification sent."), "with the result");
 }
@@ -370,6 +372,20 @@ calls.length = 0;
 click(ctx, btn("pk-sound"));
 await settle();
 assert.deepEqual(calls, ["sound"], "the button opens Sound settings");
+// Opening Sound settings fails: the bar says why, and the warning goes with the result it belonged to.
+failing = new Set(["sound"]); failText = "no <pane>";
+click(ctx, btn("pk-sound"));
+await settle();
+html = render(ctx, {first: true});
+assert.ok(barOf(html).includes("no &lt;pane&gt;") && !html.includes(warning), "the error, not the warning");
+// A second test while the first one's warning shows: none while it sends.
+await sendTest(true);
+let releaseSecond!: () => void;
+gate.test = new Promise(r => { releaseSecond = r; });
+click(ctx, btn("pk-test"));
+assert.ok(!render(ctx, {first: true}).includes(warning), "no warning from the last test while this one sends");
+releaseSecond();
+await settle();
 await sendTest(true, true);
 assert.ok(!render(ctx, {first: true}).includes(warning), "a failed test says only why it failed");
 click(ctx, btn("pk-close"));

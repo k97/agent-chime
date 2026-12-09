@@ -189,7 +189,7 @@ export function refresh(ctx: Ctx) {
     const seen = observer(ctx);
     if (seen) cues.open(ctx, seen);
     enqueue(ctx, () => load(ctx));
-    void App.AlertVolumeSilent().then(s => { silent = s; ctx.render(); }, () => {}); // unknown shows nothing
+    void App.AlertVolumeSilent().catch(() => false).then(s => { silent = s; ctx.render(); }); // unknown shows nothing
 }
 
 // An agent gets a tab once its engine is installed, an observer once it is registered.
@@ -291,7 +291,7 @@ export function render(ctx: Ctx): string {
     if (!ctx.installs) return head() + `<p class="subtle" role="status">Looking for installed engines…</p>`;
     const seen = observer(ctx);
     const warn = silent ? silentNotice : "";
-    if (seen) return head() + (notice ? box(notice.html, notice.bad) : "") + warn + cues.render(seen);
+    if (seen) return head() + (notice ? box(notice.html, notice.bad) : "") + (warn && `<div aria-live="polite">${warn}</div>`) + cues.render(seen);
     const found = listed(ctx); // by now only a Pi or Qoder tab can still match an observer
     if (found && found.State !== ObserverState.ObserverManaged) return head() + box(esc(found.Reason));
     const loading = head() + `<p class="subtle" role="status">Loading settings…</p>`;
@@ -315,7 +315,7 @@ export function render(ctx: Ctx): string {
     const notesBtn = notes.some(n => n[1]) ? `<button class="iconbtn" data-act="notes" aria-label="Notes" aria-pressed="${shown}" title="${shown ? "Hide notes" : "Show notes"}">${icon("info-circle-linear")}</button>` : "";
     const others = agent ? "" : (ctx.observersError ? box(`Agent Chime could not check which other agents are set up: ${esc(ctx.observersError.replace(/\.$/, ""))}.`) : "")
         + (linesNote ? box(lines.map(noteLine).join(""), false, notes[1][0]) : "");
-    return head(notesBtn) + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limitNote ? box(limit, false, notes[0][0]) : ""}</div>${others}${warn}
+    return head(notesBtn) + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limitNote ? box(limit, false, notes[0][0]) : ""}${warn}</div>${others}
       <div class="master">
         <div class="mc"><span class="ctl">${notifyLabel()}${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
         <div class="mc"><span class="ctl"><label for="m-sound">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`)}</span>${toggle(view.SoundEnabled, "sound-master", `id="m-sound"`)}</div>
