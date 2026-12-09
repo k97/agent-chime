@@ -107,7 +107,9 @@ export function render(ctx: Ctx, {first, note = ""}: {first: boolean; note?: str
         buttons = `<button class="btn" data-act="pk-revert" ${off}>Revert</button>` + set;
     }
     // In Preferences the bar shows only while Apply has something to do, or for Done after a run.
-    const warn = phase === "results" && tested === sentText && silent ? silentNotice : ""; // only with a test that was sent
+    // Only with a test that was sent. Announced by its own role: the bar's live region is a span, which cannot hold a
+    // <p>, and a live wrapper would be a flex item in main's column, doubling the 16px gap above the bar.
+    const warn = phase === "results" && tested === sentText && silent ? silentNotice.replace('<p class="notice"', '<p class="notice" role="status"') : "";
     const bar = warn + (first || phase === "results" || jobs.length ? `<div class="pkbar"><span class="small subtle" aria-live="polite">${meta}</span><span class="pkbtns">${buttons}</span></div>` : "");
     const list = `<div class="group" role="group" aria-label="Agents" aria-live="polite" aria-busy="${phase === "running"}">${rowsHtml}</div>
       <p class="small subtle sub">Agent Chime can't set these up yet: ${soon.map(([, name]) => name).join(", ")}</p>

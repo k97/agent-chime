@@ -20,6 +20,7 @@ func TestAlertVolumeSilent(t *testing.T) {
 		{"garbage is unknown", "garbage", nil, false},
 		{"missing value is unknown", "missing value\n", nil, false},
 		{"out of range is unknown", "-1\n", nil, false},
+		{"extra tokens are unknown", "0 1\n", nil, false},
 		{"an error is unknown", "0\n", errors.New("exit status 1"), false},
 	} {
 		run := func(ctx context.Context, name string, args ...string) (string, error) {
