@@ -17,8 +17,8 @@ assert.match(launch, /<h1>Agent Chime<\/h1>/);
 assert.match(launch, /<p class="subtle">Starting…<\/p>/);
 assert.match(launch, /<progress aria-label="Starting Agent Chime"><\/progress>/); // no value: indeterminate
 assert.match(launch, /width="128" height="128"/);
-assert.match(launch, /<source media="\(prefers-color-scheme: dark\)" srcset="[^"]*icon-dark\.svg">/);
-assert.match(launch, /<img src="[^"]*icon-light\.svg" alt=""/);
+assert.match(launch, /<source media="\(prefers-color-scheme: dark\)" srcset="[^"]*icon-dark\.png">/);
+assert.match(launch, /<img src="[^"]*icon-light\.png" alt=""/);
 assert.ok(body.indexOf('id="launch"') < body.indexOf("<main"), "the screen must come first");
 assert.ok(!/<progress[^>]*\svalue=/.test(launch), "the progress bar must be indeterminate");
 // The window stays draggable and the sidebar stays out of sight while the screen shows.
@@ -34,7 +34,7 @@ registerHooks({
             export const ObserverState = {ObserverManaged: "managed"};`);
         if (specifier === "@wailsio/runtime") return data("export const Window = {}, Browser = {}, Clipboard = {};");
         if (specifier === "./style.css") return data("");
-        if (specifier.endsWith(".svg")) return data("export default '';");
+        if (specifier.endsWith(".png")) return data("export default '';");
         if (specifier === "./about") return data("export const repo = '', version = '', render = () => '', click = () => {}, change = () => {};");
         // The other views are not under test; setup is real, because its Agents banner is where a failed engine check shows.
         if (/^\.\/(sounds|sessions|delivery)$/.test(specifier)) return data(`export {esc} from "${new URL("src/esc.ts", frontend)}";

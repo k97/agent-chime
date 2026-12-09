@@ -1,7 +1,7 @@
 import {App} from "../bindings/github.com/777genius/agent-notifications/desktop";
 import type {Actions} from "../bindings/github.com/777genius/agent-notifications/desktop/models";
-import iconDark from "./assets/icon-dark.svg";
-import iconLight from "./assets/icon-light.svg";
+import iconDark from "./assets/icon-dark.png";
+import iconLight from "./assets/icon-light.png";
 import {icon, type IconName} from "./icons";
 import {esc} from "./esc";
 import type {Ctx} from "./main";
