@@ -3,14 +3,16 @@ package main
 import (
 	"context"
 	"errors"
+	"net/http"
+	"time"
 
 	"github.com/777genius/agent-notifications/internal/logging"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint"
 )
 
-// updateFeed is the signed update manifest of the latest GitHub release.
-const updateFeed = "https://github.com/k97/agent-chime/releases/latest/download/manifest.json"
+// feedURL is the signed update manifest of the latest GitHub release.
+const feedURL = "https://github.com/k97/agent-chime/releases/latest/download/manifest.json"
 
 // updatePublicKey is the public half of the release signing key (PEM). While it is
 // empty no build updates itself: an unsigned update is never installed.
@@ -28,12 +30,24 @@ func initUpdates(u *updater.Updater, release, key string) (bool, error) {
 	if release != "yes" || key == "" {
 		return false, nil
 	}
-	feed, err := endpoint.New(endpoint.Config{URL: updateFeed})
+	feed, err := endpoint.New(updateFeed())
 	if err != nil {
 		return false, err
 	}
 	err = u.Init(updater.Config{CurrentVersion: version, Providers: []updater.Provider{feed}, PublicKey: []byte(key)})
 	return err == nil, err
+}
+
+// updateClient fetches the manifest and the update zip. Wails' default 30 s timeout covers the whole
+// body and stops a 37 MB download on a slow connection; nothing cancels the update, so both limits stay finite.
+func updateClient() *http.Client {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.ResponseHeaderTimeout = 30 * time.Second
+	return &http.Client{Timeout: 10 * time.Minute, Transport: t}
+}
+
+func updateFeed() endpoint.Config {
+	return endpoint.Config{URL: feedURL, HTTPClient: updateClient()}
 }
 
 // CheckForUpdates opens the update window, which checks, downloads and installs.

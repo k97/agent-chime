@@ -42,6 +42,8 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
   `~/.codex/claude-notifications-go`, to the Trash when it holds only folders
   and an unchanged settings template. Otherwise it stays, and the uninstall log
   says so.
+- In-app update no longer stops after 30 seconds on a slow connection; the
+  download can take up to 10 minutes.
 
 ## [0.1.0-alpha.8] - 2026-12-09
 
