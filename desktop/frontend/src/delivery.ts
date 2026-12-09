@@ -5,7 +5,7 @@ import {ObserverState, State} from "../bindings/github.com/777genius/agent-notif
 import type {DeliveryChange} from "../bindings/github.com/777genius/agent-notifications/desktop/settings/models";
 import * as cues from "./cues";
 import {box, message, mustReload, reloadNotice} from "./cues";
-import {chatHint, deliveryHTML, emptyDraft, hookNeeds, limits, presets, ruleOf, withValue, type DeliveryView} from "./deliveryrows";
+import {chatHint, deliveryHTML, emptyDraft, hookNeeds, introShown, introText, limits, presets, ruleOf, withValue, type DeliveryView} from "./deliveryrows";
 import {esc} from "./esc";
 import {icon, type IconName} from "./icons";
 import {agents, agentSeg, events, flush} from "./sounds";
@@ -34,6 +34,7 @@ let grab = false; // the button was clicked: it takes focus once, as WebKit give
 // The service whose save is queued last, shown and compared with until it lands: a quick second pick is never lost to a stale read.
 let sending: {value: string} | null = null;
 const serviceIcons: Record<string, IconName> = {discord: "discord-logo", telegram: "telegram-logo"}; // Slack and Lark: no logo we may use
+const introKey = "routing-intro-closed"; // holds the note's text once closed
 let section = "timing"; // the section asked for, kept across agents; deliveryHTML shows the first drawn one when it is not drawn
 const sectionIcons: Record<string, IconName> = {timing: "clock-circle-linear", filters: "filter-linear", channels: "plain-linear"};
 const glyphs: Record<string, IconName> = {...Object.fromEntries(events.map(([status, , glyph]) => [status, glyph])), agent_stopping: "check-circle-linear"};
@@ -114,13 +115,18 @@ const carried = (service: {text: string} | undefined, saved: boolean) => { if (s
 export function render(ctx: Ctx): string {
     // data-act on the fieldset, not the radios: main.ts restores focus by act before value, so the first radio would win.
     const seg = ctx.installs ? agentSeg(tabs(ctx), agent ?? "", "delivery-agent", "Settings for", ' data-act="scope"') : "";
-    const head = `<div class="head"><h1>Routing</h1>${seg}</div>`;
+    // As on Sounds: the note closes and stays closed while its text is the one closed; a toggle by the heading brings it back.
+    const view = agent === null ? undefined : views.get(agent), hasIntro = !!view && !loadError && introShown(view, agent!, section);
+    const introOpen = ctx.remember(introKey) !== introText;
+    const btn = hasIntro ? `<button class="iconbtn" data-act="notes" aria-label="Notes" aria-pressed="${introOpen}" title="${introOpen ? "Hide notes" : "Show notes"}">${icon("info-circle-linear")}</button>` : "";
+    const head = `<div class="head">${btn ? `<div class="lbl"><h1>Routing</h1>${btn}</div>` : "<h1>Routing</h1>"}${seg}</div>`;
     if (!ctx.installs || agent === null) return head + `<p class="subtle" role="status">Looking for installed engines…</p>`;
     const top = head + `<div aria-live="polite">${notice ? box(notice.html, notice.bad) : ""}</div>`;
     const seen = ctx.observers?.find(o => o.Agent === agent);
     if (seen && seen.State !== ObserverState.ObserverManaged) return top + box(esc(seen.Reason));
     if (loadError) return top + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
-    return top + deliveryHTML(views.get(agent) ?? null, {agent, name: agents[agent], observers: ctx.observers ?? [], mac, draft, refused, eventsOpen,
+    return top + deliveryHTML(view ?? null, {agent, name: agents[agent], observers: ctx.observers ?? [], mac, draft, refused, eventsOpen,
+        intro: introOpen ? box(introText, false, introKey) : "",
         section, sectionIcon: s => icon(sectionIcons[s]), scopes: tabs(ctx), noteOpen, menu, sending: sending?.value,
         serviceIcon: v => icon(serviceIcons[v] ?? "cloud-linear"),
         addressTyped: typed.has("webhook.url"), glyph: status => icon(glyphs[status]), openIcon: icon("square-top-down-linear"),
@@ -207,6 +213,11 @@ export function serviceKey(ctx: Ctx, key: string): boolean {
 }
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
+    if (b.dataset.act === "close-note" || b.dataset.act === "notes") { // no action on the settings: a notice stays
+        ctx.remember(introKey, b.dataset.act === "notes" && ctx.remember(introKey) === introText ? "" : introText);
+        ctx.focus = `[data-act="notes"]`; // the close button is gone
+        return ctx.render();
+    }
     notice = null; // a notice, or a number not saved, stays until the user's next action
     refused = "";
     const key = b.closest<HTMLElement>("[data-key]")?.dataset.key ?? "";
