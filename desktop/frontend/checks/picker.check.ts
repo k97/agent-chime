@@ -21,8 +21,8 @@ const notice = "Another notification helper is active on this Mac.";
 let table: Record<string, A | Error> = {};
 const calls: string[] = [];
 let gate: Record<string, Promise<void>> = {}, failing = new Set<string>(), failText = "";
-const steps: Record<string, string> = {codex: "In Codex, run /hooks and trust Agent Chime, then start a new session.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI.", antigravity: "Restart Antigravity.", claude: "Start a new Claude Code session."};
-let running = 0, overlap = false;
+const steps: Record<string, string> = {codex: "Start Codex and trust Agent Chime's hooks when it asks.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI.", antigravity: "Restart Antigravity.", claude: "Start a new Claude Code session."};
+let running = 0, overlap = false, appOpen = "", restartSays = "";
 const result = (what: string, agent: string) => async () => {
     calls.push(`${what}:${agent}`);
     if (++running > 1) overlap = true;
@@ -36,6 +36,9 @@ const result = (what: string, agent: string) => async () => {
     Actions: async (agent: string) => { const a = table[agent] ?? (agent === "antigravity" ? act({Other: true, SetUp: "", Reason: other}) : undefined); if (a instanceof Error) throw a; return a; },
     SetUp: (agent: string) => result("set", agent)(),
     Remove: (agent: string) => result("remove", agent)(),
+    CanRestart: async (agent: string) => agent === appOpen,
+    Restart: async (agent: string) => { calls.push(`restart:${agent}`); await gate.restart; if (failing.has("restart")) throw new Error(failText); return restartSays; },
+    SendSetupTest: async () => { calls.push("test"); await gate.test; if (failing.has("test")) throw new Error(failText); },
 };
 const {render, click, change, load, needsFirst} = await import("../src/picker.ts");
 
@@ -61,8 +64,8 @@ const idle = {codex: act({Notice: notice}), opencode: act(), gemini: act()};
 // 1. Rows, order and states.
 await reset({codex: act({Notice: notice}), opencode: act({Found: false}), gemini: act({SetUp: "", Reason: noBundle})});
 let html = render(ctx, {first: true});
-const order = ["Codex", "OpenCode", "Gemini CLI", "Antigravity", "Claude Code"].map(n => html.indexOf(`<span class="name">${n}</span>`));
-assert.ok(order.every((n, i) => n > 0 && (!i || n > order[i - 1])), "five rows in order");
+const order = ["Antigravity", "Claude Code", "Codex", "Gemini CLI", "OpenCode"].map(n => html.indexOf(`<span class="name">${n}</span>`));
+assert.ok(order.every((n, i) => n > 0 && (!i || n > order[i - 1])), "five rows, by name");
 assert.match(html, /<h1>Choose your agents<\/h1>/);
 assert.ok(html.includes("Agent Chime sets up the agents you tick. You can change this later in Preferences."));
 assert.match(rowOf(html, "codex"), /Found on this Mac/);
@@ -100,7 +103,7 @@ assert.equal(ctx.focus, '[data-act="pk-close"]', "focus goes to Done");
 assert.match(render(ctx, {first: true}), /aria-live="polite"/);
 html = render(ctx, {first: true});
 assert.ok(html.includes("codex is set up. " + steps.codex) && html.includes("gemini is set up. Restart Gemini CLI.<br>Careful."));
-assert.ok(barOf(html).includes('data-act="pk-close">Done<') && !html.includes("data-act=\"pk-set\"") && !html.includes("Not now"), "after a run the bar holds Done alone");
+assert.ok(barOf(html).includes('<button class="btn" data-act="pk-test" >Send test notification</button><button class="btn cta" data-act="pk-close">Done</button>') && !html.includes("data-act=\"pk-set\"") && !html.includes("Not now"), "after a run the bar holds Send test and Done");
 assert.equal(checks, 1, "the app reads the agents again after");
 click(ctx, btn("pk-close"));
 assert.equal(ctx.first, false);
@@ -115,7 +118,7 @@ await settle();
 assert.deepEqual(calls, ["set:codex", "set:opencode", "set:gemini"]);
 html = render(ctx, {first: true});
 for (const t of ["codex is set up.", "OpenCode was not set up. opencode failed", "gemini is set up."]) assert.ok(html.includes(t), t);
-assert.equal([...html.matchAll(/<span class="lead (ok|info|bad)">/g)].map(m => m[1]).join(), "info,bad,info"); // a step inside Codex, error, a success with a warning (a note, never the triangle)
+assert.equal([...html.matchAll(/<span class="lead (ok|info|bad)">/g)].map(m => m[1]).join(), "info,info,bad"); // by name: a step inside Codex, a success with a warning (a note, never the triangle), error
 click(ctx, btn("pk-close"));
 // Only Codex has a step inside the agent; any other success is the green tick, though Go always sends a next step.
 await reset({codex: act(), opencode: act(), gemini: act({Found: false})});
@@ -321,13 +324,78 @@ assert.match(rowOf(render(ctx, {first: false}), "claude"), /Removing…/);
 releaseClaude();
 await settle();
 assert.deepEqual(calls, ["remove:claude"]);
-// Antigravity: a row of its own, set up in the list order after Gemini CLI and before Claude Code.
+// Antigravity: a row of its own, listed first by name, set up after Gemini CLI and before Claude Code.
 await reset({codex: act({Found: false}), opencode: act({Found: false}), gemini: act({Found: false}), antigravity: act({Folder: "~/.gemini/antigravity-cli"}), claude: act({Found: false})});
 html = render(ctx, {first: true});
 assert.ok(rowOf(html, "antigravity").includes("Antigravity") && / checked/.test(rowOf(html, "antigravity")), "Antigravity starts ticked when found");
-assert.ok(html.indexOf('<span class="name">Gemini CLI</span>') < html.indexOf('<span class="name">Antigravity</span>') && html.indexOf('<span class="name">Antigravity</span>') < html.indexOf('<span class="name">Claude Code</span>'));
+assert.ok(html.indexOf('<span class="name">Antigravity</span>') < html.indexOf('<span class="name">Claude Code</span>'));
 click(ctx, btn("pk-set"));
 await settle();
 assert.deepEqual(calls, ["set:antigravity"]);
 assert.ok(render(ctx, {first: true}).includes("antigravity is set up. Restart Antigravity."));
+// 11. Send test notification: beside Done after a run that set something up; one at a time; what it said shows in the bar.
+await reset({...idle});
+click(ctx, btn("pk-set"));
+await settle();
+calls.length = 0;
+let releaseTest!: () => void;
+gate.test = new Promise(r => { releaseTest = r; });
+click(ctx, btn("pk-test"));
+click(ctx, btn("pk-test"));
+html = render(ctx, {first: true});
+assert.match(barOf(html), /aria-live="polite">Sending…<[\s\S]*data-act="pk-test" aria-disabled="true"/);
+releaseTest();
+await settle();
+assert.deepEqual(calls, ["test"], "a second press while sending does nothing");
+assert.ok(barOf(render(ctx, {first: true})).includes("Test notification sent. If you don't see it, check Notifications in System Settings."));
+failing.add("test"); failText = "desktop notifications <b>off</b>"; gate = {};
+click(ctx, btn("pk-test"));
+await settle();
+assert.ok(barOf(render(ctx, {first: true})).includes("desktop notifications &lt;b&gt;off&lt;/b&gt;"), "the error, escaped");
+click(ctx, btn("pk-close"));
+await reset({...idle});
+click(ctx, btn("pk-test"));
+assert.deepEqual(calls, [], "no test before a run");
+// Every agent failed: nothing to test.
+failing = new Set(["codex", "opencode", "gemini"]);
+click(ctx, btn("pk-set"));
+await settle();
+html = render(ctx, {first: true});
+assert.ok(!html.includes("pk-test") && barOf(html).includes(">Done<"));
+click(ctx, btn("pk-close"));
+// 12. Restart: only a row whose desktop app was open after its setup, in place of the step; Go asks and says what happened.
+await reset({...idle});
+appOpen = "opencode";
+click(ctx, btn("pk-set"));
+await settle();
+html = render(ctx, {first: true});
+assert.ok(rowOf(html, "opencode").includes("opencode is set up. If it also runs in a terminal, restart it there.") && !rowOf(html, "opencode").includes("Restart OpenCode."));
+assert.match(rowOf(html, "opencode"), /<\/div><button class="btn" data-act="pk-restart" data-agent="opencode" aria-label="Restart the OpenCode app" >Restart<\/button><\/div>/, "a real button at the row's right edge");
+assert.ok(!/pk-restart/.test(rowOf(html, "gemini")) && rowOf(html, "gemini").includes("Restart Gemini CLI."), "a CLI keeps its line");
+assert.ok(!/pk-restart/.test(rowOf(html, "codex")));
+calls.length = 0;
+let releaseRestart!: () => void;
+gate.restart = new Promise(r => { releaseRestart = r; });
+restartSays = "OpenCode restarted.";
+click(ctx, btn("pk-restart", "opencode"));
+click(ctx, btn("pk-restart", "opencode"));
+html = render(ctx, {first: true});
+assert.match(rowOf(html, "opencode"), /data-act="pk-restart"[^>]*aria-disabled="true"/);
+assert.ok(rowOf(html, "opencode").includes('<span class="note">Restarting…</span>'), "the row says it is busy");
+releaseRestart();
+await settle();
+assert.deepEqual(calls, ["restart:opencode"], "one at a time");
+assert.ok(rowOf(render(ctx, {first: true}), "opencode").includes('<span class="note">OpenCode restarted.</span>'));
+restartSays = ""; gate = {}; // cancelled in the dialog: the last note stays, nothing new
+click(ctx, btn("pk-restart", "opencode"));
+await settle();
+assert.ok(rowOf(render(ctx, {first: true}), "opencode").includes("OpenCode restarted."));
+failing.add("restart"); failText = "Could not quit <b>";
+click(ctx, btn("pk-restart", "opencode"));
+await settle();
+assert.ok(rowOf(render(ctx, {first: true}), "opencode").includes('<span class="note bad">Could not quit &lt;b&gt;</span>'));
+click(ctx, btn("pk-restart", "gemini"));
+assert.equal(calls.filter(c => c === "restart:gemini").length, 0, "no Restart for a row without the button");
+click(ctx, btn("pk-close"));
+appOpen = "";
 console.log("picker ok");

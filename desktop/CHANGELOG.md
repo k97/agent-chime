@@ -7,6 +7,23 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Added
+
+- After setting up agents, **Send test notification** beside Done sends one
+  notification, to check that alerts reach you. An agent you haven't restarted
+  yet still won't send any until you do.
+- When the OpenCode desktop app is open after its setup, its row has a
+  **Restart** button. Agent Chime asks first, quits OpenCode the normal way (it
+  can still ask you to save), and opens it again. Agents that run in a
+  terminal keep a line telling you to restart them.
+
+### Changed
+
+- The agent list is in alphabetical order. Claude Code is still set up last.
+- Preferences shows the engine line only when the engine needs attention.
+- After Codex's setup, its row asks you to trust Agent Chime's hooks when Codex
+  asks, instead of sending you to `/hooks` first.
+
 ### Fixed
 
 - Gemini CLI, Antigravity and OpenCode set up after Codex no longer run their

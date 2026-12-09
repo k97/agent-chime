@@ -6,19 +6,24 @@ import {icon, type IconName} from "./icons";
 import {esc} from "./esc";
 import type {Ctx} from "./main";
 
-// The agents the app sets up, in the order of the list and of a run; then the ones it cannot yet, named on one "can't set these up yet" line.
-// Claude Code last: it is the slowest and needs the network.
+// The agents the app sets up, in the order of a run; then the ones it cannot yet, named on one "can't set these up yet" line.
+// Claude Code last: it is the slowest and needs the network, and the first engine setup decides where the shared engine lives.
 const supported: [id: string, name: string, logo: IconName][] = [["codex", "Codex", "codex-logo"], ["opencode", "OpenCode", "opencode-logo"], ["gemini", "Gemini CLI", "gemini-cli-logo"], ["antigravity", "Antigravity", "antigravity-logo"], ["claude", "Claude Code", "claude-code-logo"]];
+const listed = [...supported].sort((a, b) => a[1].localeCompare(b[1])); // the rows, by name
 const soon: [id: string, name: string, logo: IconName][] = [["qoder", "Qoder", "qoder-logo"], ["cursor", "Cursor CLI", "cursor-logo"], ["pi", "Pi", "pi-logo"]];
 
 export const doneKey = "picker-done";
+const sentText = "Test notification sent. If you don't see it, check Notifications in System Settings.";
 const otherText = "Set up by another installation. Agent Chime leaves it as it is.", notFound = "Not found on this Mac";
 
-type Line = {agent: string; kind: "ok" | "info" | "bad"; text: string};
+// restart: the agent's desktop app was open after its setup, so the row offers Restart; note: what the last Restart said.
+type Line = {agent: string; kind: "ok" | "info" | "bad"; text: string; restart?: boolean; note?: {text: string; bad: boolean}};
 const rows: Record<string, Actions | string | undefined> = {}; // an Actions, or the error text of the read
 const ticks: Record<string, boolean> = {}; // what the user chose; unset means the default
 let phase: "ready" | "running" | "results" = "ready", acting = "", current = "", lines: Line[] = []; // acting: the agent being removed; current: being set up
 let opened: Record<string, boolean> = {}; // the ticks the picker opened with, for Revert
+let testing = false, tested = ""; // Send test notification after a run: running, and what it said
+let restarting = ""; // the agent whose app a Restart is quitting and opening
 /** Starts the ticks over from the defaults, with `to` on top, and takes that as what the picker opened with. */
 const reset = (to: Record<string, boolean> = {}) => { for (const k in ticks) delete ticks[k]; Object.assign(ticks, to); opened = {...to}; };
 
@@ -62,7 +67,10 @@ function row(id: string, name: string, logo: IconName, first: boolean): string {
     const done = lines.find(l => l.agent === id);
     if (phase === "results" && done) {
         const glyph = {ok: "check-circle-bold", info: "info-circle-linear", bad: "danger-triangle-linear"} as const;
-        return `<div class="frow pick" data-key="pk-${id}"><div class="pickl"><span class="lead ${done.kind}">${icon(glyph[done.kind])}</span>${head}<span class="small">${lined(done.text)}</span></span></div></div>`;
+        const note = restarting === id ? `<span class="note">Restarting…</span>`
+            : done.note ? `<span class="note${done.note.bad ? " bad" : ""}">${esc(done.note.text)}</span>` : "";
+        const restart = done.restart ? `<button class="btn" data-act="pk-restart" data-agent="${id}" aria-label="Restart the ${name} app" ${restarting ? `aria-disabled="true"` : ""}>Restart</button>` : "";
+        return `<div class="frow pick" data-key="pk-${id}"><div class="pickl"><span class="lead ${done.kind}">${icon(glyph[done.kind])}</span>${head}<span class="small">${lined(done.text)}</span>${note}</span></div>${restart}</div>`;
     }
     const a = found(id), locked = phase !== "ready";
     const notice = a && tickable(a) && a.Notice ? `<span class="small subtle">${esc(a.Notice)}</span>` : "";
@@ -78,13 +86,16 @@ function row(id: string, name: string, logo: IconName, first: boolean): string {
 
 /** note: Preferences' own words under the list, above the bar. */
 export function render(ctx: Ctx, {first, note = ""}: {first: boolean; note?: string}): string {
-    const rowsHtml = supported.map(([id, name, logo]) => row(id, name, logo, first)).join("");
+    const rowsHtml = listed.map(([id, name, logo]) => row(id, name, logo, first)).join("");
     const other = allOther(), jobs = supported.filter(([id]) => ticked(id));
     const off = phase === "running" ? `aria-disabled="true"` : "";
     const set = `<button class="btn cta" data-act="pk-set" ${phase === "ready" && jobs.length ? "" : off || "disabled"}>${first ? "Set up" : "Apply"}</button>`;
     let meta = "", buttons = `<button class="btn cta" data-act="pk-close">Done</button>`;
     if (phase === "results") {
-        // the bar holds Done alone
+        if (lines.some(l => l.kind !== "bad")) { // something was set up: offer a test beside Done
+            meta = testing ? "Sending…" : esc(tested);
+            buttons = `<button class="btn" data-act="pk-test" ${testing ? `aria-disabled="true"` : ""}>Send test notification</button>` + buttons;
+        }
     } else if (first) {
         meta = jobs.length ? `${jobs.length} agent${jobs.length === 1 ? "" : "s"} ticked` : "No agents ticked";
         buttons = `<button class="btn" data-act="pk-close" ${off}>${other ? "Continue" : "Not now"}</button>` + set;
@@ -113,6 +124,7 @@ async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][
     if (phase === "running") return;
     phase = "running";
     lines = [];
+    tested = "";
     ctx.render();
     for (const [agent, job] of jobs) {
         if (!removing) {
@@ -121,7 +133,10 @@ async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][
         }
         try {
             const r = await job();
-            lines.push({agent, kind: r.Warnings?.length || agent === "codex" && !removing ? "info" : "ok", text: text(r)});
+            // An open desktop app gets a Restart button in place of the step; a terminal the app cannot restart.
+            const restart = !removing && await App.CanRestart(agent).catch(() => false);
+            const step = restart ? "If it also runs in a terminal, restart it there." : r.NextStep;
+            lines.push({agent, kind: r.Warnings?.length || agent === "codex" && !removing ? "info" : "ok", text: text({...r, NextStep: step}), restart});
         } catch (e) {
             lines.push({agent, kind: "bad", text: `${name(agent)} was not ${removing ? "removed" : "set up"}. ${e instanceof Error ? e.message : String(e)}`});
         }
@@ -154,6 +169,20 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
             reset(opened);
             ctx.focus = '[data-act="pk-tick"]:enabled'; // the bar and its button may go away
             return ctx.render();
+        case "pk-test":
+            if (phase !== "results" || testing) return;
+            testing = true;
+            ctx.render();
+            return void App.SendSetupTest().then(() => { tested = sentText; }, e => { tested = e instanceof Error ? e.message : String(e); })
+                .finally(() => { testing = false; ctx.render(); });
+        case "pk-restart": { // Go asks first, quits the app the normal way and opens it again
+            const line = lines.find(l => l.agent === agent && l.restart);
+            if (phase !== "results" || !line || restarting) return;
+            restarting = agent;
+            ctx.render();
+            return void App.Restart(agent).then(said => { if (said) line.note = {text: said, bad: false}; }, e => { line.note = {text: e instanceof Error ? e.message : String(e), bad: true}; })
+                .finally(() => { restarting = ""; ctx.render(); });
+        }
         case "pk-close":
             if (phase === "running") return;
             ctx.remember(doneKey, "1");

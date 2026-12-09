@@ -295,6 +295,9 @@ func OurClaudePlugin(dir string) string {
 	return entries[0].InstallPath
 }
 
+// Locate is the engine in root, probed as Discover probes it, with agent's settings.
+func Locate(agent, goos, root string, run Runner) Install { return locate(agent, goos, root, run) }
+
 func locate(agent, goos, root string, run Runner) Install {
 	i := Install{Agent: agent, State: Absent, goos: goos}
 	// A relative root would run a binary found from the working directory.

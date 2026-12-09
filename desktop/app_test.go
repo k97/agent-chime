@@ -75,6 +75,41 @@ func TestSendTestRefusals(t *testing.T) {
 	}
 }
 
+func TestSendSetupTestUsesTheRecordedRuntime(t *testing.T) {
+	testenv.Set(t, t.TempDir())
+	control, runtimeRoot := observertest.Gemini(t, "")
+	bin := filepath.Join(runtimeRoot, "bin", "claude-notifications")
+	if err := os.MkdirAll(filepath.Join(runtimeRoot, "bin", "ClaudeNotifier.app"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	var calls [][]string
+	a := &App{controlRoot: control, goos: "darwin", run: func(_ context.Context, b string, env []string, args ...string) (string, error) {
+		calls = append(calls, append([]string{b}, args...))
+		if !slices.Contains(env, "CLAUDE_PLUGIN_ROOT="+runtimeRoot) {
+			t.Errorf("env %q", env)
+		}
+		if args[len(args)-1] == "--probe" {
+			return "agent-chime-engine 1\n", nil
+		}
+		return "", nil
+	}}
+	if err := a.SendSetupTest(); err != nil {
+		t.Fatal(err)
+	}
+	want := [][]string{{bin, "test-notification", "--probe"}, {bin, "test-notification", "--agent", "claude", "--status", "task_complete"}}
+	if !slices.EqualFunc(calls, want, slices.Equal) {
+		t.Fatalf("runs %q", calls)
+	}
+	// No record: the first ready engine, as Send test.
+	a = &App{controlRoot: t.TempDir(), installs: []engine.Install{{Agent: "claude", State: engine.Absent}, {Agent: "codex", State: engine.Absent}}}
+	if err := a.SendSetupTest(); err == nil || err.Error() != "No engine found. Send test needs the Agent Chime build: see Preferences." {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestSoundListQoderHasNoPacks(t *testing.T) {
 	testenv.Set(t, t.TempDir())
 	control, _ := observertest.Qoder(t, true, "/engine", "binding")
@@ -509,7 +544,7 @@ func mustSetUp(t *testing.T, app *App) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Message+" "+got.NextStep != "Codex is set up. In Codex, run /hooks and trust Agent Chime, then start a new session." {
+	if got.Message+" "+got.NextStep != "Codex is set up. Start Codex and trust Agent Chime's hooks when it asks." {
 		t.Fatalf("SetUp = %+v", got)
 	}
 }
