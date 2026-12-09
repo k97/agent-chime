@@ -84,12 +84,12 @@ the build that is already installed, and use tests and harnesses for new code.
 | 2026-12-09 | alpha.9 | `OpenOSSettings` and `OpenSoundSettings` ran `open` with no deadline | Fixed in alpha.9: 10 s limit |
 | 2026-12-09 | alpha.9 | The update download used Wails' default 30 s client timeout for the whole 37 MB body, so in-app update failed below about 10 Mbit/s | Fixed in alpha.9: 30 s header timeout, 10 min total |
 | 2026-12-09 | alpha.9 | Uninstall left the helper's `~/Library/Sounds/agent-chime-*.caf` cache behind | Fixed in alpha.9 |
-| 2026-12-09 | alpha.9 | A save landing while the volume slider is dragged redraws the slider; that drag is lost | Backlog |
+| 2026-12-09 | alpha.9 | A save landing while the volume slider is dragged redraws the slider; that drag is lost | Fixed (unreleased): a render waits while a slider is held and draws once on release |
 | 2026-12-09 | alpha.9 | `Observers` hashes every owned file while holding the install lock: 12.7 ms per 25 MB | Backlog |
 | 2026-12-09 | alpha.9 | The Sessions poll scans every session kept for 30 days: 25 ms at 300 sessions, every 5 s | Backlog (upstream `sessionquiet`) |
 | 2026-12-09 | alpha.9 | About 11 engine probes per launch or Scan agents | Backlog |
-| 2026-12-09 | alpha.9 | Each focus on Sounds starts `osascript` (150 ms), with no coalescing | Backlog |
-| 2026-12-09 | alpha.9 | The keyboard volume control re-renders the page on every arrow press | Backlog |
+| 2026-12-09 | alpha.9 | Each focus on Sounds starts `osascript` (150 ms), with no coalescing | Fixed (unreleased): at most one read in flight |
+| 2026-12-09 | alpha.9 | The keyboard volume control re-renders the page on every arrow press | Fixed (unreleased): the label updates in place; the save draws once |
 | 2026-12-09 | alpha.9 | The Stop hook parses the whole transcript: the banner is 3–4 s late on a 329 MB transcript | Backlog (upstream) |
 | 2026-12-09 | alpha.9 | The sound cache is never pruned: worst case about 465 MB | Fixed (unreleased): a use refreshes the file's date; `agent-chime-*.caf` files unused for 7 days are removed |
 | 2026-12-09 | alpha.9 | An unanswered permission prompt can leave notifier helpers waiting | Backlog (upstream) |
