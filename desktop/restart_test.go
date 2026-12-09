@@ -34,8 +34,9 @@ func fakeApps(copies *int, refuses bool, calls *[]string) func(context.Context, 
 }
 
 func TestRestartOpenCode(t *testing.T) {
+	wait, poll := restartWait, restartPoll
 	restartWait, restartPoll = 50*time.Millisecond, time.Millisecond
-	t.Cleanup(func() { restartWait, restartPoll = 30*time.Second, 250*time.Millisecond })
+	t.Cleanup(func() { restartWait, restartPoll = wait, poll })
 	copies, asked := 1, 0
 	var calls []string
 	a := &App{goos: "darwin", run: fakeApps(&copies, false, &calls), confirm: func() bool { asked++; return true }}
@@ -88,8 +89,9 @@ func TestRestartOpenCode(t *testing.T) {
 
 // A stuck osascript must not hold up the setup run, which waits on CanRestart.
 func TestCanRestartGivesUpOnAStuckLook(t *testing.T) {
+	limit := lookLimit
 	lookLimit = 20 * time.Millisecond
-	t.Cleanup(func() { lookLimit = 5 * time.Second })
+	t.Cleanup(func() { lookLimit = limit })
 	a := &App{goos: "darwin", run: func(ctx context.Context, _ string, _ []string, _ ...string) (string, error) {
 		<-ctx.Done()
 		return "", ctx.Err()

@@ -67,7 +67,8 @@ function row(id: string, name: string, logo: IconName, first: boolean): string {
     const done = lines.find(l => l.agent === id);
     if (phase === "results" && done) {
         const glyph = {ok: "check-circle-bold", info: "info-circle-linear", bad: "danger-triangle-linear"} as const;
-        const note = done.note ? `<span class="note${done.note.bad ? " bad" : ""}">${esc(done.note.text)}</span>` : "";
+        const note = restarting === id ? `<span class="note">Restarting…</span>`
+            : done.note ? `<span class="note${done.note.bad ? " bad" : ""}">${esc(done.note.text)}</span>` : "";
         const restart = done.restart ? `<button class="btn" data-act="pk-restart" data-agent="${id}" aria-label="Restart the ${name} app" ${restarting ? `aria-disabled="true"` : ""}>Restart</button>` : "";
         return `<div class="frow pick" data-key="pk-${id}"><div class="pickl"><span class="lead ${done.kind}">${icon(glyph[done.kind])}</span>${head}<span class="small">${lined(done.text)}</span>${note}</span></div>${restart}</div>`;
     }

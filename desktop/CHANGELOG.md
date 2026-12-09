@@ -10,8 +10,8 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 ### Added
 
 - After setting up agents, **Send test notification** beside Done sends one
-  notification through the installed engine, to check that alerts reach you.
-  It does not check that each agent has loaded its hook yet.
+  notification, to check that alerts reach you. An agent you haven't restarted
+  yet still won't send any until you do.
 - When the OpenCode desktop app is open after its setup, its row has a
   **Restart** button. Agent Chime asks first, quits OpenCode the normal way (it
   can still ask you to save), and opens it again. Agents that run in a

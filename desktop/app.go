@@ -178,8 +178,8 @@ func (a *App) SendTest(agent, status string) error {
 	return errors.New("No engine found. Send test needs the Agent Chime build: see Preferences.")
 }
 
-// SendSetupTest sends one test notification through the engine the agents set
-// up by the app run: the record's shared runtime, where their hooks point.
+// SendSetupTest sends one test notification through the record's shared engine,
+// the one OpenCode, Gemini CLI and Antigravity run (Claude Code may have its own).
 // Without a record, the first ready engine sends it, as Send test does.
 func (a *App) SendSetupTest() error {
 	l, _, err := installruntime.ReadOwnership(a.controlRoot)
