@@ -28,6 +28,9 @@ let restarting = ""; // the agent whose app a Restart is quitting and opening
 /** Starts the ticks over from the defaults, with `to` on top, and takes that as what the picker opened with. */
 const reset = (to: Record<string, boolean> = {}) => { for (const k in ticks) delete ticks[k]; Object.assign(ticks, to); opened = {...to}; };
 
+/** A sent test's result is on screen: the only time the alert volume warning can show. */
+const resultShown = () => phase === "results" && !testing && tested === sentText;
+
 const name = (agent: string) => [...supported, ...soon].find(r => r[0] === agent)![1];
 const found = (agent: string) => { const a = rows[agent]; return typeof a === "object" ? a : null; };
 const tickable = (a: Actions | null) => !!a && a.Found && !!a.SetUp && !a.Other;
@@ -109,7 +112,7 @@ export function render(ctx: Ctx, {first, note = ""}: {first: boolean; note?: str
     // In Preferences the bar shows only while Apply has something to do, or for Done after a run.
     // Only with a test that was sent. Announced by its own role: the bar's live region is a span, which cannot hold a
     // <p>, and a live wrapper would be a flex item in main's column, doubling the 16px gap above the bar.
-    const warn = phase === "results" && tested === sentText && silent ? silentNotice.replace('<p class="notice"', '<p class="notice" role="status"') : "";
+    const warn = resultShown() && silent ? silentNotice.replace('<p class="notice"', '<p class="notice" role="status"') : "";
     const bar = warn + (first || phase === "results" || jobs.length ? `<div class="pkbar"><span class="small subtle" aria-live="polite">${meta}</span><span class="pkbtns">${buttons}</span></div>` : "");
     const list = `<div class="group" role="group" aria-label="Agents" aria-live="polite" aria-busy="${phase === "running"}">${rowsHtml}</div>
       <p class="small subtle sub">Agent Chime can't set these up yet: ${soon.map(([, name]) => name).join(", ")}</p>
@@ -154,6 +157,16 @@ async function run(ctx: Ctx, jobs: [string, () => ReturnType<typeof App.SetUp>][
     acting = current = "";
     ctx.render();
     ctx.check(); // setup changes what each agent offers: read it again
+}
+
+/** On window focus: reads alert volume again while its warning can show, and draws only on a change. */
+export function recheck(ctx: Ctx) {
+    if (!resultShown()) return;
+    void App.AlertVolumeSilent().catch(() => false).then(s => {
+        if (!resultShown() || s === silent) return; // a test started meanwhile reads its own
+        silent = s;
+        ctx.render();
+    });
 }
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {

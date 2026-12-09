@@ -38,7 +38,7 @@ registerHooks({
         if (specifier === "./about") return data("export const repo = '', version = '', render = () => '', click = () => {}, change = () => {};");
         // The other views are not under test; setup is real, because its Agents banner is where a failed engine check shows.
         if (/^\.\/(sounds|sessions|delivery)$/.test(specifier)) return data(`export {esc} from "${new URL("src/esc.ts", frontend)}";
-            export const box = h => h, render = () => { if (globalThis.drawThrows) throw new Error("draw failed"); return ""; }, click = () => {}, change = () => {}, refresh = () => {}, flush = () => {}, open = () => {}, rendered = () => {};`);
+            export const box = h => h, render = () => { if (globalThis.drawThrows) throw new Error("draw failed"); return ""; }, click = () => {}, change = () => {}, refresh = () => {}, flush = () => {}, open = () => {}, rendered = () => {}, recheck = () => globalThis.rechecks.push("sounds");`);
         return next(specifier.startsWith(".") && !/\.ts(\?|$)/.test(specifier) ? `${specifier}.ts` : specifier, context);
     },
     load(url, context, next) { // Vite fills import.meta.env; Node does not
@@ -168,6 +168,18 @@ for (const [name, stored, remove, first] of [["fresh", null, false, true], ["ans
     assert.equal(main.innerHTML.includes("Choose your agents"), first, name);
     assert.equal((globalThis as any).document.body.classList.contains("first"), first, name);
     assert.ok(!main.innerHTML.includes("usage-notice"), `${name}: usage is on by default, with no notice to answer`);
+}
+// 7. Window focus: Sounds reads the alert volume again; other screens do not (the picker reads only while its result shows).
+const rechecks: string[] = (globalThis as any).rechecks = [];
+for (const [view, want] of [["sounds", ["sounds"]], ["delivery", []], ["setup", []]] as const) {
+    (globalThis as any).fakeApp = {Installs: async () => [], Observers: async () => [], Actions: async () => set, CanUninstall: async () => false, Usage: async () => noUsage, Sessions: async () => []};
+    (globalThis as any).localStorage = {getItem: (k: string) => k === "view" ? view : k === "picker-done" ? "1" : null, setItem() {}};
+    for (const k in listeners) listeners[k] = [];
+    await import(`../src/main.ts?focus-${view}`);
+    await settle();
+    rechecks.length = 0;
+    fire("focus");
+    assert.deepEqual(rechecks, want, view);
 }
 console.log("launch: ok");
 process.exit(0); // the page's own 5 s poll would keep Node alive if it were real

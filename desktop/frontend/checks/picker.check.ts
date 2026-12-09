@@ -23,7 +23,7 @@ let table: Record<string, A | Error> = {};
 const calls: string[] = [];
 let gate: Record<string, Promise<void>> = {}, failing = new Set<string>(), failText = "";
 const steps: Record<string, string> = {codex: "Start Codex and trust Agent Chime's hooks when it asks.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI.", antigravity: "Restart Antigravity.", claude: "Start a new Claude Code session."};
-let running = 0, overlap = false, appOpen = "", restartSays = "", silent = false; // silent: what AlertVolumeSilent reads
+let running = 0, overlap = false, appOpen = "", restartSays = "", silent = false, reads = 0; // silent: what AlertVolumeSilent reads; reads: how often
 const result = (what: string, agent: string) => async () => {
     calls.push(`${what}:${agent}`);
     if (++running > 1) overlap = true;
@@ -40,10 +40,10 @@ const result = (what: string, agent: string) => async () => {
     CanRestart: async (agent: string) => agent === appOpen,
     Restart: async (agent: string) => { calls.push(`restart:${agent}`); await gate.restart; if (failing.has("restart")) throw new Error(failText); return restartSays; },
     SendSetupTest: async () => { calls.push("test"); await gate.test; if (failing.has("test")) throw new Error(failText); },
-    AlertVolumeSilent: async () => silent,
+    AlertVolumeSilent: async () => { reads++; return silent; },
     OpenSoundSettings: async () => { calls.push("sound"); if (failing.has("sound")) throw new Error(failText); },
 };
-const {render, click, change, load, needsFirst} = await import("../src/picker.ts");
+const {render, click, change, load, needsFirst, recheck} = await import("../src/picker.ts");
 
 const store: Record<string, string> = {};
 let renders = 0, checks = 0;
@@ -388,10 +388,33 @@ releaseSecond();
 await settle();
 await sendTest(true, true);
 assert.ok(!render(ctx, {first: true}).includes(warning), "a failed test says only why it failed");
+// Window focus: read again only while a sent test's result shows; redraw only on a change.
+reads = 0;
+recheck(ctx);
+await settle();
+assert.equal(reads, 0, "after a failed test the warning cannot show: nothing read");
+await sendTest(false);
+reads = 0; renders = 0;
+recheck(ctx);
+await settle();
+assert.deepEqual([reads, renders], [1, 0], "unchanged: read, no redraw");
+silent = true;
+recheck(ctx);
+await settle();
+assert.equal(renders, 1, "changed to 0: one redraw");
+assert.ok(render(ctx, {first: true}).includes(warning), "the warning shows");
+silent = false;
+recheck(ctx);
+await settle();
+assert.equal(renders, 2, "raised again: one redraw");
+assert.ok(!render(ctx, {first: true}).includes(warning), "the warning goes");
 click(ctx, btn("pk-close"));
 await reset({...idle});
 click(ctx, btn("pk-test"));
 assert.deepEqual(calls, [], "no test before a run");
+reads = 0;
+recheck(ctx);
+assert.equal(reads, 0, "no result on screen: nothing read");
 // Every agent failed: nothing to test.
 failing = new Set(["codex", "opencode", "gemini"]);
 click(ctx, btn("pk-set"));
