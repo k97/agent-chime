@@ -103,7 +103,29 @@ nav button[aria-current="page"] .on { display: block; }
 /* Opaque even when body is clear; the top strip is a border, not a margin, so it stays opaque and content still never
    scrolls under the title bar. */
 main { overflow-y: auto; scrollbar-gutter: stable; padding: 24px 28px; min-width: 0; background: var(--bg); border-top: var(--bar) solid var(--bg); }
-.head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+/* Every screen's header is a material bar pinned to the top of main, content scrolling under it (like .pkbar). It takes
+   main's top padding as its own, so nothing shows above it, and engines that measure sticky offsets from the padding
+   edge and from the content edge agree. top: -16px lets 16px of that padding scroll away first: the bar tightens 1:1
+   with the scroll and its height in the flow never changes. A header that shrank would shorten the page, and on a short
+   page that clamps the scroll back to the top: a collapse and expand loop. */
+.head { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap;
+        position: sticky; top: -16px; z-index: 3; margin: 0 -28px 12px; padding: 24px 28px 8px; /* above .svc-list, under #launch */
+        background: color-mix(in srgb, var(--bg) 72%, transparent); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); }
+/* main.scrolled (main.ts, from scrollTop): the title shrinks from 22 to 17px, the inline title size. Scaled, not a new
+   font size: a narrower title can unwrap a head that wraps at full size, dropping it by a row in the flow. The title and
+   its Notes button scale together, so no gap opens between them; the button's 40px hit area becomes 31px. The edge
+   under the bar fades in only once content is under it, in place of a hard divider. */
+.head > :is(h1, .lbl) { transform-origin: left center; transition: scale var(--fast); }
+main.scrolled .head > :is(h1, .lbl) { scale: .773; }
+/* The Notes button centres on the title's cap height, as SF Symbols sit beside text: trimmed to cap height and
+   baseline, the h1's box is the capitals alone, so .lbl's align-items centres on them at either size, whatever ascent
+   and descent the engine gives the font. Without text-box, SF's 28px line box centres within 0.3px of it anyway. */
+.head .lbl h1 { text-box: trim-both cap alphabetic; }
+.head::after { content: ""; position: absolute; inset: 100% 0 auto; height: 12px; pointer-events: none; opacity: 0; transition: opacity var(--fast);
+               background: linear-gradient(color-mix(in srgb, var(--bg) 72%, transparent), transparent); }
+main.scrolled .head::after { opacity: 1; }
+@media (prefers-contrast: more) { main.scrolled .head { box-shadow: 0 1px 0 var(--border); } main.scrolled .head::after { opacity: 0; } }
+main:has(> .head) { padding-top: 0; } /* the head's own; main.ts sets scroll-padding-top from the head's visible part */
 
 fieldset.seg { border: 0; margin: 0; padding: 3px; display: inline-flex; gap: 2px; background: var(--subtle); border-radius: calc(var(--r-m) + 3px); }
 .seg legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -298,7 +320,7 @@ main > :has(+ .pkbar) { margin-bottom: 16px; } /* clear of the bar at the end of
 main:has(> .pkbar) > .pills + h2 { margin-top: 4px; } /* a column keeps margins from collapsing: 20 + 4 is the 24 h2 gets without the bar */
 .pkbar > span:first-child { flex: 1; min-width: 0; }
 .pkbtns { display: flex; gap: 8px; flex: none; }
-@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .pkbar { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) { .pkbar, .head { background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .after { margin-top: 8px; }
 @media (max-width: 720px) {
   body { grid-template-columns: var(--rail) 1fr; }
@@ -306,6 +328,7 @@ main:has(> .pkbar) > .pills + h2 { margin-top: 4px; } /* a column keeps margins 
   nav button { justify-content: center; padding: 0; }
   main { padding: 16px 12px; }
   .pkbar { margin-inline: -12px; padding-inline: 12px; }
+  .head { top: -8px; margin-inline: -12px; padding: 16px 12px 8px; } /* main's 16px top padding: 8px stays when pinned */
   .cols { display: none; }
   .row { grid-template-columns: 20px 1fr 32px 32px 48px; }
   .row .select { grid-column: 2 / -1; grid-row: 2; margin-top: 8px; }
