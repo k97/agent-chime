@@ -130,9 +130,8 @@ fieldset.pills { border: 0; margin: 0 0 20px; padding: 0; display: flex; flex-wr
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex: none; }
 .pills label:has(:checked) .dot { background: var(--on-cta); }
 
-/* The groups wrap on their own: Volume fills the rest of its row, so it takes all of row 2 once it no longer fits beside
-   the switches. The width it needs differs per tab (the "Only <agent>" notes), so no breakpoint decides that wrap.
-   The one breakpoint below only stacks the switches. */
+/* The groups wrap on their own: Volume moves to row 2 once it no longer fits beside the switches. The width it needs
+   differs per tab (the "Only <agent>" notes), so no breakpoint decides that wrap. The one breakpoint below only stacks the switches. */
 /* The screen's main controls sit on a raised card: --raised plus the .seg thumb's soft shadow, so it never matches a
    hovered (--hover) or selected (--selected) row. The edge is a faint --selected hairline instead of --line; a border,
    not a shadow ring, so forced colors still draw it. */
@@ -140,9 +139,8 @@ fieldset.pills { border: 0; margin: 0 0 20px; padding: 0; display: flex; flex-wr
 .master label { font-weight: 500; } /* the same weight as row names: these lead the screen */
 .master .mc { display: flex; align-items: center; gap: 10px; min-height: 32px; } /* the mute button's height: every row the same */
 .ctl { display: grid; }
-.volume { flex: 1 1 auto; }
 .volume .iconbtn { margin-left: -6px; } /* the glyph, not the button, lines up with the labels */
-.volume input { flex: 1 1 140px; min-width: 120px; }
+.volume input { flex: 0 1 280px; min-width: 120px; } /* a set width, like the macOS Sound settings slider, on every tab: it only shrinks in a narrow window */
 /* An agent tab's two switches with their notes need about 480px inside the box: below that each group gets its own row, switches in a column.
    Every tab stacks the same way, so the switches stay in one place when you change tabs. */
 @container master (max-width: 480px) { .master .mc { flex-basis: 100%; } .master .ctl { margin-right: auto; } }

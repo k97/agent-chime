@@ -7,6 +7,11 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Changed
+
+- On Sounds, the volume slider keeps one width on every tab instead of
+  stretching across the window.
+
 ## [0.1.0-alpha.8] - 2026-12-09
 
 Test notifications and a Restart button after setup, and a steadier engine
