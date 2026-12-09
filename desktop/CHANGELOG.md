@@ -7,6 +7,11 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+## [0.1.0-alpha.8] - 2026-12-09
+
+Test notifications and a Restart button after setup, and a steadier engine
+folder for agents set up after Codex.
+
 ### Added
 
 - After setting up agents, **Send test notification** beside Done sends one
@@ -249,7 +254,8 @@ Agent Chime is built on
 777genius and is licensed under GPL-3.0-or-later. Icons: Solar by 480 Design,
 CC BY 4.0.
 
-[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.7...HEAD
+[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.8...HEAD
+[0.1.0-alpha.8]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.7...chime-v0.1.0-alpha.8
 [0.1.0-alpha.7]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.6...chime-v0.1.0-alpha.7
 [0.1.0-alpha.6]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.5...chime-v0.1.0-alpha.6
 [0.1.0-alpha.5]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.4...chime-v0.1.0-alpha.5
