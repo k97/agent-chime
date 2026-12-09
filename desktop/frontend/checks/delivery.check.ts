@@ -94,6 +94,7 @@ Object.assign(globalThis, {
             return {Agent: a, Path: "/c/config.json", Revision: `r${rev}`, DesktopEnabled: true, SoundEnabled: true, Volume: 1, DesktopOverridden: {}, Events: []};
         },
         SoundList: async () => [],
+        AlertVolumeSilent: async () => false,
         OpenSettingsFile: async (...args: unknown[]) => { calls.push(["OpenSettingsFile", ...args]); if (openRefused) throw new Error(openRefused); },
     },
 });

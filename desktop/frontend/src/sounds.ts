@@ -9,6 +9,7 @@ import {bundledName, packOf} from "./paths";
 import * as cues from "./cues";
 import {box, message, mustReload, reloadNotice} from "./cues";
 import {allNotes} from "./cuerows";
+import {silentNotice, soundAct} from "./alertvolume";
 import type {Ctx} from "./main";
 
 export const events: [string, string, IconName][] = [
@@ -33,6 +34,7 @@ let agent: string | null = null; // read from storage on the first refresh
 let view: View | null = null, list: SoundInfo[] = [], loadError = "";
 let notice: {html: string; bad?: boolean} | null = null;
 let open = "", playing = "", sent = "";
+let silent = false; // macOS alert volume is 0; read on open and on every check, never polled
 // The closable notes on screen, by the key that remembers each one closed: [key, text]. A note stays closed
 // across launches while its text is the one closed; a different text shows again.
 let notes: [string, string][] = [];
@@ -187,6 +189,7 @@ export function refresh(ctx: Ctx) {
     const seen = observer(ctx);
     if (seen) cues.open(ctx, seen);
     enqueue(ctx, () => load(ctx));
+    void App.AlertVolumeSilent().then(s => { silent = s; ctx.render(); }, () => {}); // unknown shows nothing
 }
 
 // An agent gets a tab once its engine is installed, an observer once it is registered.
@@ -287,7 +290,8 @@ export function render(ctx: Ctx): string {
     const head = (btn = "") => `<div class="head">${btn ? `<div class="lbl"><h1>Sounds</h1>${btn}</div>` : "<h1>Sounds</h1>"}${seg}</div>`;
     if (!ctx.installs) return head() + `<p class="subtle" role="status">Looking for installed engines…</p>`;
     const seen = observer(ctx);
-    if (seen) return head() + (notice ? box(notice.html, notice.bad) : "") + cues.render(seen);
+    const warn = silent ? silentNotice : "";
+    if (seen) return head() + (notice ? box(notice.html, notice.bad) : "") + warn + cues.render(seen);
     const found = listed(ctx); // by now only a Pi or Qoder tab can still match an observer
     if (found && found.State !== ObserverState.ObserverManaged) return head() + box(esc(found.Reason));
     const loading = head() + `<p class="subtle" role="status">Loading settings…</p>`;
@@ -311,7 +315,7 @@ export function render(ctx: Ctx): string {
     const notesBtn = notes.some(n => n[1]) ? `<button class="iconbtn" data-act="notes" aria-label="Notes" aria-pressed="${shown}" title="${shown ? "Hide notes" : "Show notes"}">${icon("info-circle-linear")}</button>` : "";
     const others = agent ? "" : (ctx.observersError ? box(`Agent Chime could not check which other agents are set up: ${esc(ctx.observersError.replace(/\.$/, ""))}.`) : "")
         + (linesNote ? box(lines.map(noteLine).join(""), false, notes[1][0]) : "");
-    return head(notesBtn) + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limitNote ? box(limit, false, notes[0][0]) : ""}</div>${others}
+    return head(notesBtn) + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limitNote ? box(limit, false, notes[0][0]) : ""}</div>${others}${warn}
       <div class="master">
         <div class="mc"><span class="ctl">${notifyLabel()}${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
         <div class="mc"><span class="ctl"><label for="m-sound">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`)}</span>${toggle(view.SoundEnabled, "sound-master", `id="m-sound"`)}</div>
@@ -327,6 +331,7 @@ export function render(ctx: Ctx): string {
 const shownScope = () => view?.Agent ?? agent!;
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
+    if (b.dataset.act === soundAct) return void App.OpenSoundSettings().catch(e => { notice = {html: message(e), bad: true}; ctx.render(); });
     if (observed(agent)) {
         notice = null;
         return cues.click(ctx, b);

@@ -22,7 +22,7 @@ let table: Record<string, A | Error> = {};
 const calls: string[] = [];
 let gate: Record<string, Promise<void>> = {}, failing = new Set<string>(), failText = "";
 const steps: Record<string, string> = {codex: "Start Codex and trust Agent Chime's hooks when it asks.", opencode: "Restart OpenCode.", gemini: "Restart Gemini CLI.", antigravity: "Restart Antigravity.", claude: "Start a new Claude Code session."};
-let running = 0, overlap = false, appOpen = "", restartSays = "";
+let running = 0, overlap = false, appOpen = "", restartSays = "", silent = false; // silent: what AlertVolumeSilent reads
 const result = (what: string, agent: string) => async () => {
     calls.push(`${what}:${agent}`);
     if (++running > 1) overlap = true;
@@ -39,6 +39,8 @@ const result = (what: string, agent: string) => async () => {
     CanRestart: async (agent: string) => agent === appOpen,
     Restart: async (agent: string) => { calls.push(`restart:${agent}`); await gate.restart; if (failing.has("restart")) throw new Error(failText); return restartSays; },
     SendSetupTest: async () => { calls.push("test"); await gate.test; if (failing.has("test")) throw new Error(failText); },
+    AlertVolumeSilent: async () => silent,
+    OpenSoundSettings: async () => void calls.push("sound"),
 };
 const {render, click, change, load, needsFirst} = await import("../src/picker.ts");
 
@@ -352,6 +354,24 @@ failing.add("test"); failText = "desktop notifications <b>off</b>"; gate = {};
 click(ctx, btn("pk-test"));
 await settle();
 assert.ok(barOf(render(ctx, {first: true})).includes("desktop notifications &lt;b&gt;off&lt;/b&gt;"), "the error, escaped");
+// Alert volume 0: after a test that was sent, the warning and its button show above the bar, first launch and Preferences alike.
+const warning = "Your Mac's alert volume is 0, so notification sounds are silent.";
+const sendTest = async (on: boolean, fails = false) => { silent = on; failing = new Set(fails ? ["test"] : []); gate = {}; click(ctx, btn("pk-test")); await settle(); };
+await sendTest(false);
+for (const first of [true, false]) assert.ok(!render(ctx, {first}).includes(warning), `not silent: no warning (first ${first})`);
+await sendTest(true);
+for (const first of [true, false]) {
+    html = render(ctx, {first});
+    assert.ok(html.includes(warning) && html.indexOf(warning) < html.indexOf('<div class="pkbar">'), `silent: the warning, above the bar (first ${first})`);
+    assert.match(html, /<button class="linkbtn" data-act="pk-sound">Open Sound Settings<\/button>/);
+    assert.ok(barOf(html).includes("Test notification sent."), "with the result");
+}
+calls.length = 0;
+click(ctx, btn("pk-sound"));
+await settle();
+assert.deepEqual(calls, ["sound"], "the button opens Sound settings");
+await sendTest(true, true);
+assert.ok(!render(ctx, {first: true}).includes(warning), "a failed test says only why it failed");
 click(ctx, btn("pk-close"));
 await reset({...idle});
 click(ctx, btn("pk-test"));

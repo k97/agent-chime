@@ -5,6 +5,7 @@ import {registerHooks} from "node:module";
 const calls: unknown[][] = [];
 const views: Record<string, any> = {};
 let refuse = ""; // the error the next SaveCues returns
+let silent = false; // what AlertVolumeSilent reads; not in calls, so the call lists below stay as they are
 const view = (Agent: string, Revision: string) => ({Agent, Path: `/c/${Agent}.json`, Revision, DesktopEnabled: true, SystemSound: false,
     DesktopOverridden: false, SoundOverridden: false, ReadOnly: "", Events: [{Status: "question", Enabled: true, Overridden: false}]});
 const shared = {Agent: "", Path: "/c/config.json", Revision: "s", DesktopEnabled: true, SoundEnabled: true, Volume: 1, DesktopOverridden: {}, Events: []};
@@ -25,6 +26,8 @@ Object.assign(globalThis, {
         },
         Load: async (a: string) => (calls.push(["Load", a]), {...shared, Agent: a, ...own[a]}),
         SoundList: async (a: string) => (calls.push(["SoundList", a]), []),
+        AlertVolumeSilent: async () => silent,
+        OpenSoundSettings: async () => void calls.push(["OpenSoundSettings"]),
     },
 });
 const fake = `data:text/javascript,export const App = globalThis.App, Browser = globalThis.Browser, Clipboard = {};
@@ -411,4 +414,33 @@ assert.ok(failed() && failed()!.startsWith('<p class="notice">') && !failed()!.i
 relaunched.click(ctx, button({act: "close-note", note: "sounds-limit-closed:"}));
 relaunched.click(ctx, button({act: "notes"}));
 assert.ok(failed(), "closing or hiding the notes leaves the error");
+// Alert volume 0: one warning above the master bar, read on each refresh, never closable; its button opens Sound settings.
+const warning = "Your Mac's alert volume is 0, so notification sounds are silent.";
+Object.assign(ctx, {installs: [{Agent: "claude", State: "ready"}], observers: [seen("cursor")]});
+for (const on of [false, true]) {
+    silent = on;
+    sounds.refresh(ctx);
+    html = await tab("claude");
+    assert.equal(html.includes(warning), on, `claude tab, silent ${on}`);
+    if (on) {
+        const at = html.indexOf(warning);
+        assert.ok(at < html.indexOf('<div class="master">') && !html.slice(at, html.indexOf("</p>", at)).includes("close-note"), "above the master bar, with no close");
+        assert.match(html, /<button class="linkbtn" data-act="pk-sound">Open Sound Settings<\/button>/);
+    }
+    html = await tab("cursor");
+    assert.equal(html.includes(warning), on, `observer tab, silent ${on}`);
+    if (on) assert.ok(html.indexOf(warning) < html.indexOf('<div class="master">'), "above the observer's master bar");
+}
+calls.length = 0;
+sounds.click(ctx, button({act: "pk-sound"}));
+await settle();
+assert.deepEqual(calls, [["OpenSoundSettings"]], "an observer tab passes the button on to Go, not to cues");
+assert.ok((await tab("claude")).includes(warning), "the button keeps the warning: it says what is still true");
+silent = false;
+sounds.refresh(ctx);
+assert.ok(!(await tab("claude")).includes(warning), "gone after a refresh that reads it back");
+calls.length = 0;
+setup.click(ctx, button({act: "pk-sound"}));
+await settle();
+assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker's button on");
 console.log("cue tabs ok");

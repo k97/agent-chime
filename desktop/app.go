@@ -199,9 +199,18 @@ func (a *App) ChooseSoundFile() (string, error) {
 }
 
 func (a *App) OpenOSSettings() error {
-	name, args := osSettingsCommand(runtime.GOOS)
+	name, args := osSettingsCommand(runtime.GOOS, "notifications")
 	if name == "" {
 		return errors.New("no notification settings to open on this system")
+	}
+	return exec.Command(name, args...).Run()
+}
+
+// OpenSoundSettings opens System Settings > Sound. The app never changes the alert volume itself.
+func (a *App) OpenSoundSettings() error {
+	name, args := osSettingsCommand(runtime.GOOS, "sound")
+	if name == "" {
+		return errors.New("no sound settings to open on this system")
 	}
 	return exec.Command(name, args...).Run()
 }

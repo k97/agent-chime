@@ -7,6 +7,13 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+### Added
+
+- On a Mac whose alert volume is 0, Sounds and the result of **Send test
+  notification** say that notification sounds are silent, with an **Open Sound
+  Settings** button. Agent Chime only reads the alert volume; it never changes
+  it.
+
 ### Changed
 
 - The setup ticks are green again. Dark mode uses a softer green than before
