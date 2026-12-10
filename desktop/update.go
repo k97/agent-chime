@@ -4,9 +4,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/777genius/agent-notifications/internal/logging"
+	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/updater"
 	"github.com/wailsapp/wails/v3/pkg/updater/providers/endpoint"
 )
@@ -61,4 +63,17 @@ func (a *App) CheckForUpdates() error {
 		}
 	}()
 	return nil
+}
+
+// withUpdateItem puts "Check for Updates…" directly under About in the macOS app menu (the first submenu),
+// leaving every other item and menu as Wails built them. Menu has no Insert, so About is taken out and put back first.
+func withUpdateItem(m *application.Menu, onClick func(*application.Context)) *application.Menu {
+	sub := m.ItemAt(0).GetSubmenu()
+	about := sub.ItemAt(0)
+	if about == nil || !strings.HasPrefix(about.Label(), "About") {
+		return m
+	}
+	sub.RemoveMenuItem(about)
+	sub.Prepend(application.NewMenuFromItems(about, application.NewMenuItem("Check for Updates…").OnClick(onClick)))
+	return m
 }

@@ -5,6 +5,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 
 	"github.com/777genius/agent-notifications/internal/logging"
@@ -76,6 +77,13 @@ func main() {
 		log.Printf("updates are off: %v", err)
 	}
 	bound.updates = updates
+	if runtime.GOOS == "darwin" { // Windows' default menu has no app menu, and Wails shows none there
+		app.Menu.Set(withUpdateItem(application.DefaultApplicationMenu(), func(*application.Context) {
+			if err := bound.CheckForUpdates(); err != nil {
+				logging.Warn("update: %v", err)
+			}
+		}))
+	}
 	bound.usage = newUsage(release, gaSecret, os.Getenv)
 	// Once per start while counting is on (on by default; Preferences > Privacy turns it off).
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go bound.usage.launch() })

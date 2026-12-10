@@ -4,7 +4,33 @@ import (
 	"net/http"
 	"testing"
 	"time"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
+
+func TestUpdateItemUnderAbout(t *testing.T) {
+	m := application.NewMenu()
+	app := m.AddSubmenu("Agent Chime")
+	app.Add("About Agent Chime")
+	app.AddSeparator()
+	app.Add("Quit Agent Chime")
+	m.AddRole(application.EditMenu)
+
+	withUpdateItem(m, func(*application.Context) {})
+	sub := m.ItemAt(0).GetSubmenu()
+	if got := sub.ItemAt(0).Label(); got != "About Agent Chime" {
+		t.Fatalf("item 0 = %q, want About", got)
+	}
+	if got := sub.ItemAt(1).Label(); got != "Check for Updates…" {
+		t.Fatalf("item 1 = %q, want Check for Updates…", got)
+	}
+	if got := sub.ItemAt(3); got == nil || got.Label() != "Quit Agent Chime" {
+		t.Fatalf("app menu lost an item: %v", got)
+	}
+	if m.ItemAt(1).Label() != "Edit" || m.FindByLabel("Copy") == nil || m.FindByLabel("Paste") == nil {
+		t.Fatal("Edit menu with Copy and Paste is gone")
+	}
+}
 
 func TestUpdateClientLimits(t *testing.T) {
 	c := updateClient()
