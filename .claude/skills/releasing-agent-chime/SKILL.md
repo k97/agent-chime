@@ -13,7 +13,7 @@ Stop for the owner's yes at each **[owner]** step. Everything else you may do.
 
 ## Steps
 
-1. **Bump** on a clean, up-to-date main: the version in `desktop/version.go`, `desktop/build/config.yml`, `desktop/build/darwin/Info.plist` and `desktop/frontend/src/about.ts` (`TestVersionCopies` keeps them equal); in `desktop/CHANGELOG.md` turn `[Unreleased]` into `[<version>] - <date>` above a new empty `[Unreleased]`. One local commit; run the Verification commands in `desktop/AGENTS.md`. Pre-release *versions* such as `0.1.0-alpha.5` are fine; it is the GitHub pre-release *flag* that must stay off.
+1. **Bump** on a clean, up-to-date main: the version in `desktop/version.go`, `desktop/build/config.yml`, `desktop/build/darwin/Info.plist` and `desktop/frontend/src/about.ts` (`TestVersionCopies` keeps them equal); in `desktop/CHANGELOG.md` turn `[Unreleased]` into `[<version>] - <date>` above a new empty `[Unreleased]`. That section becomes the notes in the in-app update window and on the release page, and the tag freezes them, so it must be final here. Ask the owner to run `/gen-release-notes` before this commit; Claude cannot invoke it. One local commit; run the Verification commands in `desktop/AGENTS.md`. Pre-release *versions* such as `0.1.0-alpha.5` are fine; it is the GitHub pre-release *flag* that must stay off.
 
    1b. **Performance checkpoint.** This runs on every release, including urgent ones. Run the four steps under "Release checkpoint" in `docs/agent-chime-performance.md`:
    - the diff lens since the previous tag;
@@ -30,9 +30,9 @@ Stop for the owner's yes at each **[owner]** step. Everything else you may do.
    - Engine artifact, if any: `shasum -a 256 -c checksums.txt` is all OK.
 4. Delete the branch: `git push origin --delete chime-dryrun/<name>`.
 5. **[owner]** Push main, then `git tag chime-v<version>` on the bump commit and push the tag. The workflow refuses a tag that differs from `version.go`.
-6. Wait for both jobs. The draft has the disk image, zip, `manifest.json` and `agent-chime-uninstall.sh`, with only an auto-generated link as notes.
-7. **[owner]** Publish: `gh release edit chime-v<version> --notes-file <changelog section> --draft=false --latest`. **Never `--prerelease`**: the updater reads only `releases/latest`.
-8. **Verify what the updater sees**: `gh api repos/{owner}/{repo}/releases/latest --jq .tag_name` is the new tag; download `releases/latest/download/manifest.json` and the zip; the manifest's `version` equals the new one; its artifact `size` equals the zip's byte count, and its `digest` (base64, not hex) equals `openssl dgst -sha512 -binary <zip> | base64`.
+6. Wait for both jobs. The draft has the disk image, zip, `manifest.json` and `agent-chime-uninstall.sh`, with the CHANGELOG section as notes. The release job fails if the CHANGELOG has no section for the version.
+7. **[owner]** Publish: `gh release edit chime-v<version> --draft=false --latest`. **Never `--prerelease`**: the updater reads only `releases/latest`.
+8. **Verify what the updater sees**: `gh api repos/{owner}/{repo}/releases/latest --jq .tag_name` is the new tag; download `releases/latest/download/manifest.json` and the zip; the manifest's `version` equals the new one; its `notes` is not empty; its artifact `size` equals the zip's byte count, and its `digest` (base64, not hex) equals `openssl dgst -sha512 -binary <zip> | base64`.
 9. **[owner]** In-app update from the previous version (About > Check for updates). It replaces the owner's installed app.
 
 ## Engine releases
@@ -46,7 +46,7 @@ The release job also drafts `v<plugin version>` when that tag is new. It must st
 | Tag without a dry run | A broken workflow path (steps run in `desktop/`) fails the release itself |
 | "Run passed" taken as the check | Missing script or bad signature ships |
 | Publishing as pre-release, or engine as Latest | Installed apps never see the update |
-| Draft notes left as the generated link | The release page has no notes |
+| Notes edited only on the release page after tagging | The update window still shows the CHANGELOG text written into `manifest.json` at tag time |
 | Dry-run branch left behind | Each push re-runs a signed build |
 | Performance checkpoint skipped because "the dry run is green" | A green build says nothing about a poll, leak, timeout or cache. The 30 s update timeout shipped in alpha.8 that way |
 | Checkpoint run on the new build by launching it on the owner's profile | Not allowed. Measure the installed release, and cover new code with the diff lens and tests |

@@ -54,6 +54,8 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match version.go ($version)"; exit 1
           fi
           if grep -qF 'const updatePublicKey = ""' update.go; then echo "No update key is pinned in update.go"; exit 1; fi
+          # The release job needs this section for the update notes; a dry run never reaches that job.
+          awk -v h="## [$version]" 'index($0, h) == 1 {f = 1} END {exit !f}' CHANGELOG.md || { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
       - uses: actions/setup-go@v7
         with:
@@ -341,13 +343,18 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#chime-v}"
           out="$RUNNER_TEMP/release"
+          # The update window shows the manifest's notes, so they come from the CHANGELOG at tag time.
+          awk -v h="## [$version]" 'index($0, h) == 1 {f = 1; next} f && /^## \[/ {exit} f' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q '[^[:space:]]' "$RUNNER_TEMP/notes.md" || { echo "::error::CHANGELOG.md has no section for $version"; exit 1; }
+          # The update window ends a list item at a wrapped line, so join each continuation to its bullet.
+          perl -0pi -e 's/\n +(?=\S)/ /g' "$RUNNER_TEMP/notes.md"
           (umask 077; printf '%s\n' "$UPDATER_PRIVATE_KEY" > "$RUNNER_TEMP/updater.key")
-          wails3 updater manifest -version "$version" -key "$RUNNER_TEMP/updater.key" \
+          wails3 updater manifest -version "$version" -key "$RUNNER_TEMP/updater.key" -notes-file "$RUNNER_TEMP/notes.md" \
             -url-prefix "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/" \
             -output "$out/manifest.json" "$out"/*.zip
           sed -n '/BEGIN PUBLIC KEY/,/END PUBLIC KEY/p' update.go | sed 's/^.*`-----BEGIN/-----BEGIN/; s/-----`.*$/-----/' > "$RUNNER_TEMP/updater.pub"
           wails3 updater verify -manifest "$out/manifest.json" -dir "$out" -publickey "$RUNNER_TEMP/updater.pub"
-          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Agent Chime $version" --generate-notes "$out"/*
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Agent Chime $version" --notes-file "$RUNNER_TEMP/notes.md" "$out"/*
       - name: Remove the updater key
         if: always()
         run: rm -f "$RUNNER_TEMP/updater.key"
