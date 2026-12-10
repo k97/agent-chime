@@ -77,7 +77,8 @@ func main() {
 		log.Printf("updates are off: %v", err)
 	}
 	bound.updates = updates
-	if runtime.GOOS == "darwin" { // Windows' default menu has no app menu, and Wails shows none there
+	// Only where it can work: Windows has no app menu, and a build with updates off has nothing to check.
+	if runtime.GOOS == "darwin" && updates {
 		app.Menu.Set(withUpdateItem(application.DefaultApplicationMenu(), func(*application.Context) {
 			if err := bound.CheckForUpdates(); err != nil {
 				logging.Warn("update: %v", err)
