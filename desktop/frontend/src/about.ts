@@ -7,7 +7,7 @@ import {box, esc} from "./sounds";
 import type {Ctx} from "./main";
 
 // shortcut: kept equal to the Go build by version_test.go; bind it from Go if screens need more than this.
-export const version = "0.1.0-alpha.10";
+export const version = "0.1.0-alpha.11";
 export const repo = "https://github.com/k97/agent-chime";
 let failure = "";
 
