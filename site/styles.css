@@ -2,7 +2,7 @@
  * hero: Counter · nav: edge-aligned over the wash (draw's slab swapped: a heavy bar would cut the wash in two) · footer: statement · imagery: the product, alpha.12 dark screens · signature: quiet this chat · dusk: folio-wash/periwinkle-apricot/bare-window
  * axes: dark/grotesk-sans/cool · posture: committed · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 · weakest: V, the hero keeps Dusk's two-column stage; the owner's folio wash replaces the theme photo so it reads as Agent Chime, not the demo */
-/* Hallmark · waive 44c · .hero__shot margin-bottom: calc(-1 * var(--fade)) · the window hangs into the fade on purpose so the wash meets slate under the product, not under an empty band */
+/* Hallmark · waive 44c · .hero__shot has a negative margin-bottom of var(--fade) · the window hangs into the fade on purpose so the wash meets slate under the product, not under an empty band */
 /* Hallmark · hero-review: fix · 5 findings · 5 resolved (window enlarged to ~60% of the fold and cropped on a whole row with rounded corners; window seated in the fade; head stepped down to display-s; phone shows a square crop; nav button dropped under 40rem) */
 @import url("./tokens.css");
 @import url("./base.css");
