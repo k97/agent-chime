@@ -303,6 +303,9 @@ h2.danger { margin-top: 32px; }
 .credits { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; padding: 12px 16px; font-size: 12px; line-height: 20px; } /* one row of reference text, not settings: no dividers */
 .credits dt { font-weight: 500; }
 .credits dd { margin: 0; color: var(--text-subtle); }
+.credits .linkbtn { color: var(--text); text-decoration: none; } /* the brighter text marks a link; the underline comes on hover or keyboard focus */
+.credits .linkbtn:hover, .credits .linkbtn:focus-visible { text-decoration: underline; }
+@media (prefers-contrast: more), (forced-colors: active) { .credits .linkbtn { text-decoration: underline; } } /* colour alone is not enough there */
 
 /* Agent picker: first launch has no sidebar. */
 body.first { grid-template-columns: 1fr; }
