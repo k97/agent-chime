@@ -364,7 +364,8 @@ export function render(ctx: Ctx): string {
         <div class="mc">${speaker(level > 0)}<span class="ctl"><label for="vol">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`, view.SoundEnabled ? "sound on" : "muted")}${only(o.volume, `data-act="inherit" data-field="volume"`, `volume ${Math.round(view.Volume * 100)}%`)}</span>
           <span class="level"><input type="range" id="vol" data-act="volume" min="0" max="100" value="${level}" aria-valuetext="${volumeText(level)}"><output for="vol">${volumeText(level)}</output></span></div>
       </div>
-      <div class="group"><ul class="rows">${events.filter(([s]) => byStatus.has(s)).map(([s, label, glyph]) => row(byStatus.get(s)!, label, glyph, canPlay, canTest)).join("")}</ul></div>`;
+      <div class="group"><div class="cols small subtle" aria-hidden="true"><span>Event</span><span>Sound</span><span>On</span></div>
+      <ul class="rows">${events.filter(([s]) => byStatus.has(s)).map(([s, label, glyph]) => row(byStatus.get(s)!, label, glyph, canPlay, canTest)).join("")}</ul></div>`;
 }
 
 // The scope of the controls on screen: after a tab switch the old rows stay until the new tab loads.
