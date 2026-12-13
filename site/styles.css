@@ -16,7 +16,11 @@
   /* the CTA wears the app icon's tile: neutral near-black sampled from icon-dark.png (#171717 mid-tile) */
   --color-cta: oklch(20.5% 0.005 268); --color-cta-hi: oklch(27% 0.005 268); --color-cta-ink: oklch(97% 0.006 75);
   /* Chime's spark: the amber of the bell's four-point star in icon-dark.png (most common, rgb 248 160 32); the footer mark and its glow both wear it */
-  --color-chime-spark: oklch(77.6% 0.162 68.8); }
+  --color-chime-spark: oklch(77.6% 0.162 68.8);
+  /* the spark's glass, sampled from icon-dark.png: lit centre (rgb 255 180 58), cream top tip (245 195 124), deeper lower faces (232 124 16), red-orange rim (225 97 13) */
+  --color-chime-spark-lit: oklch(82.2% 0.155 74.7); --color-chime-spark-hi: oklch(84.6% 0.106 75.3); --color-chime-spark-deep: oklch(69.5% 0.166 55.9); --color-chime-spark-rim: oklch(64.4% 0.178 45.5);
+  /* the footer mark's switch-on: enter slower than exit, a sheen that trails the crossfade */
+  --dur-spark-in: 260ms; --dur-spark-out: 160ms; --dur-sheen: 450ms; --dur-sheen-delay: 60ms; }
 
 .skip { position: absolute; left: var(--space-md); top: calc(-1 * var(--space-3xl)); z-index: var(--z-toast); padding: var(--space-xs) var(--space-md); background: var(--color-ink); color: var(--color-paper); }
 .skip:focus-visible { top: var(--space-md); }
@@ -134,15 +138,49 @@ code { font-family: var(--font-mono); font-size: 0.92em; }
 .footer__col a, .footer__base a { color: var(--color-ink-2); font-size: var(--text-sm); text-decoration: none; padding-block: var(--space-3xs); }
 .footer__col a:hover, .footer__base a:hover { color: var(--color-ink); text-decoration: underline; }
 .footer__col a[aria-current] { color: var(--color-ink); }
-/* the mark, recoloured to the app icon's spark (sampled from icon-dark.png): a grey copy at 60% fades out over the colour copy, with a soft glow in the same spark amber; opacity only */
+/* the mark wears the app icon's spark as a material, not decoration: the gradients reproduce the star's amber glass in icon-dark.png so the two marks read as one family.
+   A domed body (lit centre to deeper edges), a cream top tip and deeper lower lobes, a soft specular on the upper-left lobe, an inner bevel that is light on top
+   and a refracted amber bounce at the bottom, a thin red-orange rim, and the K. embossed on a rim-coloured offset so it stays crisp on the bright glass.
+   At rest a grey copy fades out over the colour copy; the hover glow is an extra, never the only cue (the name brightens too); opacity only */
 .footer__rk { display: inline-grid; gap: var(--space-lg); justify-items: start; text-decoration: none; }
 .footer__mark { position: relative; display: block; width: 44px; height: 44px; }
-.footer__mark::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; box-shadow: 0 0 14px 2px color-mix(in oklab, var(--color-chime-spark) 55%, transparent); opacity: 0; transition: opacity var(--dur-long) var(--ease-in-out); }
-.footer__mark svg { color: var(--color-chime-spark); position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity var(--dur-long) var(--ease-in-out); }
-.footer__mark-grey { opacity: 0.6; filter: grayscale(1); }
+.footer__mark::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; box-shadow: 0 0 14px 2px color-mix(in oklab, var(--color-chime-spark) 55%, transparent); opacity: 0; }
+.footer__mark svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* exit (the resting rules): back to grey faster than the way in; enter timings live on the lit state below */
+.footer__mark, .footer__mark svg, .footer__mark::before { transition: opacity var(--dur-spark-out) var(--ease-out), transform var(--dur-spark-out) var(--ease-out); }
+.footer__mark-grey { opacity: 0.5; filter: grayscale(1); }
 .footer__mark-colour { opacity: 0; }
-.footer__rk:hover .footer__mark-grey, .footer__rk:focus-visible .footer__mark-grey { opacity: 0; }
-.footer__rk:hover .footer__mark-colour, .footer__rk:focus-visible .footer__mark-colour, .footer__rk:hover .footer__mark::before, .footer__rk:focus-visible .footer__mark::before { opacity: 1; }
+.footer__mark .rk-lit { stop-color: var(--color-chime-spark-lit); }
+.footer__mark .rk-spark { stop-color: var(--color-chime-spark); }
+.footer__mark .rk-hi { stop-color: var(--color-chime-spark-hi); }
+.footer__mark .rk-deep { stop-color: var(--color-chime-spark-deep); }
+.footer__mark .rk-light { stop-color: var(--color-light); }
+.footer__mark .rk-rim { stroke: var(--color-chime-spark-rim); }
+.footer__mark .rk-emboss { fill: var(--color-chime-spark-rim); opacity: 0.55; }
+/* lit: the spark switches on. Transitions, not keyframes, so a quick hover-out reverses from wherever it is.
+   Hover only where hover is real (no sticky tap state); keyboard focus always lights it */
+.footer__rk:focus-visible .footer__mark-grey { opacity: 0; }
+.footer__rk:focus-visible .footer__mark-colour, .footer__rk:focus-visible .footer__mark::before { opacity: 1; }
+@media (hover: hover) and (pointer: fine) {
+  .footer__rk:hover .footer__mark-grey { opacity: 0; }
+  .footer__rk:hover .footer__mark-colour, .footer__rk:hover .footer__mark::before { opacity: 1; }
+  .footer__rk:hover .footer__mark, .footer__rk:hover .footer__mark-grey, .footer__rk:hover .footer__mark-colour, .footer__rk:hover .footer__mark::before { transition-duration: var(--dur-spark-in); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* the lift and turn: the whole mark rises a touch, the colour copy turns in from -8deg; never from scale(0) */
+  .footer__mark-colour { transform: rotate(-8deg); }
+  .footer__rk:focus-visible .footer__mark { transform: scale(1.06); }
+  .footer__rk:focus-visible .footer__mark-colour { transform: none; }
+  /* one sheen sweep, clipped to the clover, on the way in only: its transition lives on the lit state, so it snaps home unseen while hidden */
+  .footer__mark .rk-sheen { transform: translateX(0); transition: transform 0s linear var(--dur-spark-out); }
+  .footer__rk:focus-visible .rk-sheen { transform: translateX(540px); transition: transform var(--dur-sheen) var(--ease-out) var(--dur-sheen-delay); }
+  @media (hover: hover) and (pointer: fine) {
+    .footer__rk:hover .footer__mark { transform: scale(1.06); }
+    .footer__rk:hover .footer__mark-colour { transform: none; }
+    .footer__rk:hover .rk-sheen { transform: translateX(540px); transition: transform var(--dur-sheen) var(--ease-out) var(--dur-sheen-delay); }
+  }
+  .footer__rk:active .footer__mark { transform: scale(0.97); transition-duration: var(--dur-micro); }
+}
 .footer__rk-text { display: grid; gap: var(--space-2xs); }
 .footer__rk-name { font-size: var(--text-sm); font-weight: 500; color: var(--color-ink-2); }
 .footer__rk:hover .footer__rk-name, .footer__rk:focus-visible .footer__rk-name { color: var(--color-ink); }
@@ -155,7 +193,6 @@ code { font-family: var(--font-mono); font-size: 0.92em; }
   .footer__grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .footer__brand { order: -1; grid-column: auto; }
 }
-@media (prefers-reduced-motion: reduce) { .footer__mark svg, .footer__mark::before { transition: none; } }
 
 @media (max-width: 60rem) {
   .hero { min-height: 0; padding-bottom: 0; }
