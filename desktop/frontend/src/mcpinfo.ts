@@ -9,41 +9,45 @@ const defs = (rows: [term: string, text: string][]) =>
     `<dl class="group defs">${rows.map(([term, text]) => `<div><dt>${term}</dt><dd>${text}</dd></div>`).join("")}</dl>`;
 
 const lets: Record<string, string> = {
-    notify: "Alerts arrive as you have set them up.",
-    sound_off: "Alerts arrive without sound. In Claude Code, alerts sent with notify keep their sound.",
-    quiet: "Stops “done”, “review” and “agent stopping” alerts and the chat’s info and progress alerts. Questions, permission requests, errors and the rest still arrive.",
+    notify: "Alerts as you set them up.",
+    sound_off: "Alerts without sound. In Claude Code, notify alerts keep their sound.",
+    quiet: "Drops “done”, “review”, “agent stopping” and the chat’s info and progress alerts. Questions, permission requests, errors and the rest still arrive.",
     mute_all: "Nothing alerts, not even permission requests.",
 };
+const more = (s: string) => `<br><span class="small subtle">${s}</span>`; // install-path detail, secondary to the main line
 
 export const mcpHTML = () => `<div class="mcp">
-    <p>The notification engine includes an MCP (Model Context Protocol) server: a small program your coding agent runs to give its chats notification tools. This app does not install it and cannot tell whether an agent has it.</p>
+    <p>The engine’s MCP server gives your agent’s chats notification tools. Agent Chime doesn’t install it or detect it.</p>
     <h2>Connection</h2>
     ${defs([
-        ["Transport", "Local stdio. The agent starts the server as a program on your computer and talks to it over standard input and output. There is no URL or port to enter."],
-        ["Command", `${cmd("&lt;engine&gt; mcp-server --integration &lt;agent&gt;")}<br>${code("&lt;engine&gt;")} is the path to the installed engine. ${code("&lt;agent&gt;")} is ${code("claude")}, ${code("codex")}, ${code("gemini")} or ${code("qoder")}. The installer’s Claude Code and Codex plugin starts it another way, shown under By agent.`],
-        ["Server name", `${code("agent-chime")} for setups made by Agent Chime builds. Other installs may use ${code("agent-notifications")}, ${code("agent_notifications")} or ${code("agent-notify")}, so check the agent’s MCP config.`],
+        ["Transport", "Local stdio, started by the agent. No URL or port."],
+        ["Command", `${cmd("&lt;engine&gt; mcp-server --integration &lt;agent&gt;")}${more(`${code("&lt;engine&gt;")} is the engine’s path; ${code("&lt;agent&gt;")} is ${code("claude")}, ${code("codex")}, ${code("gemini")} or ${code("qoder")}. Installer plugins for Claude Code and Codex launch it differently (see By agent).`)}`],
+        ["Server name", `${code("agent-chime")}; other installs may use ${code("agent-notifications")}, ${code("agent_notifications")} or ${code("agent-notify")}.`],
     ])}
     <h2>Tools</h2>
     ${defs([
-        [code("set_session_quiet"), "Sets how loud alerts are for one chat. The agent is told to use it only when you ask there."],
-        [code("notify"), "Sends you an alert from the chat, for example when you ask for one or the agent needs help."],
-        [code("notification_status"), "Reads the setup, including whether a clicked alert may return you to the chat. Sends and changes nothing."],
+        [code("set_session_quiet"), "Sets this chat’s alert level, only when you ask."],
+        [code("notify"), "Sends you an alert, e.g. when the agent needs help."],
+        [code("notification_status"), "Read-only: shows the setup, including whether clicking an alert returns you to the chat."],
     ])}
-    <p class="small subtle">No chat tool changes which sound plays or the volume. Change those on the Sounds page.</p>
+    <p class="small subtle">Sound and volume aren’t set from chat; use the Sounds page.</p>
     <h2>Quiet levels</h2>
     ${defs(levels.map(([value, label]) => [label, lets[value]]))}
     <h2>Say it in chat</h2>
-    <ul class="group rows say"><li>“Keep quiet for this session.”</li><li>“Mute all alerts in this chat.”</li><li>“Send me a notification if you get stuck and need my help.” (Claude Code and Codex)</li></ul>
+    <ul class="group rows say"><li>“Keep quiet for this session.”</li><li>“Mute all alerts in this chat.”</li><li>“Notify me if you get stuck.” (Claude Code and Codex)</li></ul>
     <h2>By agent</h2>
     ${defs([
-        ["Claude Code", "All three tools. The engine’s installer adds the server if the release supports it; installing only the plugin inside Claude does not." +
-            `<br>Installer setup: listed at the top level of the ${code(".mcp.json")} in the ${code("agent-notify")} plugin it adds, started through a launcher with ${cmd("portable-launch --locator &lt;file&gt;")}.<br>Manual ${code("setup-notifications configure")}: under ${code("mcpServers")} in ${code("~/.claude.json")} (or ${code(".claude.json")} in a custom Claude config folder), with the command above.`],
-        ["Codex", `All three tools. Added by the engine’s installer (if the release supports it) or by ${code("setup-codex")}, unless you pass ${code("--skip-agent-notify")}.<br>Installer setup: under ${code("mcpServers")} in the ${code(".mcp.json")} of the ${code("agent-notify")} plugin it adds, started with ${cmd("portable-launch --data-root &lt;folder&gt; --locator &lt;file&gt;")}.<br>${code("setup-codex")}: under ${cmd("[mcp_servers.agent-chime]")} in ${code("config.toml")} in your Codex home (${code("~/.codex")} by default), with the command above.`],
-        ["Gemini CLI", `Only ${code("set_session_quiet")}, and only if your Gemini setup has chat quiet: set up with ${code("--chat-quiet")}, or kept from an earlier install. Setup with ${code("--chat-quiet")} adds the server and a hook to your user ${code("settings.json")} (in ${code("~/.gemini")} by default). The server is under ${code("mcpServers")} and runs the command above.`],
-        ["Qoder", `Only ${code("set_session_quiet")}, and only if your Qoder setup has chat quiet: set up with ${code("--chat-quiet")}, or kept from an earlier install. macOS or Linux only, not Windows. The server is under ${code("mcpServers")} in the ${code(".mcp.json")} of the ${code("agent-notifications-qoder")} plugin and runs the plugin’s own copy of the engine with the command above.`],
-        ["Pi", `Not this server: the Agent Chime extension for Pi has its own ${code("set_session_quiet")} tool.`],
-        ["OpenCode", `Not this server: on OpenCode 1.18.33 only, the Agent Chime plugin has its own ${code("set_session_quiet")} tool, and OpenCode asks you before the level changes. If you chose an OpenCode auto mode that answers permission prompts by itself, the prompt is answered without you, and the plugin cannot tell. This tool has not yet been run against OpenCode.`],
+        ["Claude Code", `All three tools. Top level of the ${code("agent-notify")} plugin’s ${code(".mcp.json")} (installer), or ${code("mcpServers")} in ${code("~/.claude.json")} (${code("setup-notifications configure")}).` +
+            more(`The installer adds it only if the release supports it, launched with ${cmd("portable-launch --locator &lt;file&gt;")}; installing just the plugin inside Claude doesn’t. A custom Claude config folder uses its own ${code(".claude.json")}.`)],
+        ["Codex", `All three tools. ${code("mcpServers")} in the ${code("agent-notify")} plugin’s ${code(".mcp.json")} (installer), or ${cmd("[mcp_servers.agent-chime]")} in ${code("config.toml")} (${code("setup-codex")}).` +
+            more(`The installer adds it only if the release supports it, launched with ${cmd("portable-launch --data-root &lt;folder&gt; --locator &lt;file&gt;")}. Codex home is ${code("~/.codex")} by default. ${code("--skip-agent-notify")} skips it.`)],
+        ["Gemini CLI", `Only ${code("set_session_quiet")}, only with ${code("--chat-quiet")}. ${code("mcpServers")} in your user ${code("settings.json")} (${code("~/.gemini")} by default); runs the command above.` +
+            more("That setup also adds a hook. A chat-quiet setup from an earlier install is kept.")],
+        ["Qoder", `Only ${code("set_session_quiet")}, only with ${code("--chat-quiet")}; not on Windows. ${code("mcpServers")} in the ${code("agent-notifications-qoder")} plugin’s ${code(".mcp.json")}.` +
+            more("Runs the plugin’s own engine copy with the command above. A chat-quiet setup from an earlier install is kept.")],
+        ["Pi", `Not this server: the Agent Chime extension has its own ${code("set_session_quiet")}.`],
+        ["OpenCode", `Not this server: the Agent Chime plugin has its own ${code("set_session_quiet")} (OpenCode 1.18.33 only). OpenCode asks you first, unless an auto mode answers permission prompts by itself.`],
         ["Cursor CLI", "No quieting from chat."],
     ])}
-    <p class="small subtle">After setup, restart the agent and start a new chat. In Claude Code, Gemini CLI and Qoder the quiet tool only answers “requested”, and a hook applies the level. Count it as changed only once the agent reports the hook’s note, such as “Agent Chime: this session is now Quiet.” Quieting from chat works only with the default control directory, not a custom one. Quieting from chat has not yet been tried with real agents.</p>
+    <p class="small subtle">After setup, restart the agent and start a new chat; quieting from chat needs the default control directory. In Claude Code, Gemini CLI and Qoder the tool only answers “requested” and a hook applies the level: it has changed only once the agent shows the hook’s note, such as “Agent Chime: this session is now Quiet.”</p>
 </div>`;
