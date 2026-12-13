@@ -84,7 +84,7 @@ export function render(seen: Seen, ctx?: Ctx): string {
     const note = notices.get(seen.Agent);
     const top = `<div aria-live="polite">${note ? box(note.html, note.bad) : ""}</div>`;
     if (seen.State === "managed" && loadError) return top + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
-    return top + cueHTML(fresh ? views.get(seen.Agent) ?? null : null, seen, ctx && closer(ctx), ctx && ((html, key, name) => box(html, false, [key, name])));
+    return top + cueHTML(fresh ? views.get(seen.Agent) ?? null : null, seen, ctx && closer(ctx), ctx && ((html, key, name) => box(html, false, [key, name])), icon);
 }
 
 function save(ctx: Ctx, change: CueChange) {
@@ -117,6 +117,9 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
             return save(ctx, {Status: "", Field: b.dataset.field!, On: false, Inherit: true});
         case "cue-default":
             return save(ctx, {Status, Field: "enabled", On: false, Inherit: true});
+        case "cue-notify-turn": // a master switch, from its icon
+        case "cue-sound-turn":
+            return save(ctx, {Status: "", Field: b.dataset.field!, On: b.dataset.on === "true", Inherit: false});
         case "reload":
             reread(ctx, shown);
             return ctx.render();

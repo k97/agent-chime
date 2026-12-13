@@ -615,4 +615,43 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
     assert.ok(setup.render(ctx).includes("no &lt;settings&gt;"), "closing the alert volume warning leaves the failure");
     store.delete("alert-volume-closed");
 }
+
+// Sound is one control: the speaker mutes and unmutes, the slider sets the level, and a tab's two overrides each say what they reset.
+{
+    own.claude = {SoundEnabled: false, Volume: .4, DesktopOverridden: {sound: true, volume: true}};
+    (globalThis as any).App.Load = async (a: string) => ({...shared, Agent: a, ...own[a]}); // the block above left it failing
+    (globalThis as any).App.Save = async (a: string, revision: string, changes: unknown[]) => (calls.push(["Save", a, revision, changes]), {...shared, Agent: a, ...own[a], Revision: revision + "+"});
+    Object.assign(ctx, {installs: [{Agent: "claude", State: "ready"}], observers: [], observersError: "", path: ""});
+    pick("claude");
+    await settle();
+    const html = sounds.render(ctx);
+    assert.ok(!html.includes("m-sound") && !html.includes("sound-master"), "no separate Sound switch");
+    const {icon} = await import("../src/icons.ts");
+    assert.ok(html.includes(`data-act="mute" aria-label="Unmute sound" title="Unmute sound">${icon("volume-cross-linear")}</button>`), "muted: the speaker offers to unmute");
+    assert.match(html, /<label for="vol">Sound<\/label>/, "the slider is labelled Sound");
+    assert.match(html, /id="vol" data-act="volume" min="0" max="100" value="0" aria-valuetext="Sound off"/, "muted shows 0, not the stored 40%");
+    assert.match(html, /Only Claude Code: muted · <button class="linkbtn" data-act="inherit" data-field="sound">Use default/);
+    assert.match(html, /Only Claude Code: volume 40% · <button class="linkbtn" data-act="inherit" data-field="volume">Use default/);
+    calls.length = 0;
+    sounds.click(ctx, button({act: "mute"}));
+    await settle();
+    assert.deepEqual(sent("Save"), [["Save", "claude", "s", [{Status: "", Field: "sound", Value: true, Inherit: false}]]], "unmute sets only sound: the stored volume comes back");
+    // The bell flips the Notifications switch the same way, its icon and name following the setting.
+    assert.ok(html.includes(`data-act="bell" aria-label="Turn notifications off" title="Turn notifications off">${icon("bell-linear")}</button>`));
+    calls.length = 0;
+    sounds.click(ctx, button({act: "bell"}));
+    await settle();
+    assert.deepEqual(sent("Save").map(c => c[3]), [[{Status: "", Field: "enabled", Value: false, Inherit: false}]]);
+    delete own.claude;
+    // An observer tab's icons flip their own switches.
+    const page = cues.render(seen("opencode"));
+    assert.ok(page.includes(`data-act="cue-notify-turn" data-field="enabled" data-on="false" aria-label="Turn notifications off" title="Turn notifications off" >${icon("bell-linear")}`), "Notifications on: the bell turns it off");
+    assert.ok(page.includes(`data-act="cue-sound-turn" data-field="sound" data-on="true" aria-label="Turn system sound on" title="Turn system sound on" >${icon("volume-cross-linear")}`), "System sound off: the speaker turns it on");
+    cues.open(ctx, seen("opencode"));
+    await settle();
+    calls.length = 0;
+    cues.click(ctx, button({act: "cue-sound-turn", field: "sound", on: "true"}));
+    await settle();
+    assert.deepEqual(sent("SaveCues").map(c => c[3]), [[{Status: "", Field: "sound", On: true, Inherit: false}]]);
+}
 console.log("cue tabs ok");

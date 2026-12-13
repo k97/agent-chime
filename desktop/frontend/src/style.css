@@ -152,22 +152,27 @@ fieldset.pills { border: 0; margin: 0 0 20px; padding: 0; display: flex; flex-wr
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex: none; }
 .pills label:has(:checked) .dot { background: var(--on-cta); }
 
-/* The groups wrap on their own: Volume moves to row 2 once it no longer fits beside the switches. The width it needs
-   differs per tab (the "Only <agent>" notes), so no breakpoint decides that wrap. The one breakpoint below only stacks the switches. */
 /* The screen's main controls sit on a raised card: --raised plus the .seg thumb's soft shadow, so it never matches a
    hovered (--hover) or selected (--selected) row. The edge is a faint --selected hairline instead of --line; a border,
    not a shadow ring, so forced colors still draw it. */
-.master { container: master / inline-size; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 28px; padding: 16px; background: var(--raised); border: 1px solid var(--selected); border-radius: var(--r-l); box-shadow: 0 1px 2px #0000001a; margin-bottom: 20px; }
+/* Two equal halves, Notifications | Sound, each the same icon | label | control grid: the 20px icon column, 12px gaps
+   and 17px inset of the event rows below, so the left half's icon and label line up with theirs. Each control ends at its
+   half's edge. The first row is 32px, the speaker button's height, so both halves match; the notes run on rows below,
+   under label and control, so a control never squeezes them. */
+.master { container: master / inline-size; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 32px; padding: 16px; background: var(--raised); border: 1px solid var(--selected); border-radius: var(--r-l); box-shadow: 0 1px 2px #0000001a; margin-bottom: 20px; }
+.master .mc { display: grid; grid-template-columns: 20px auto 1fr; grid-template-rows: 32px; column-gap: 12px; align-items: center; align-content: start; } /* start: the shorter half's notes stay under its label */
+.master .ctl { display: contents; }
+.master .ctl > :not(:first-child) { grid-column: 2 / -1; }
+.master .mc > :last-child { grid-area: 1 / 3; justify-self: end; }
 .master label { font-weight: 500; } /* the same weight as row names: these lead the screen */
-.master .mc { display: flex; align-items: center; gap: 10px; min-height: 32px; } /* the mute button's height: every row the same */
-.ctl { display: grid; }
-.volume .iconbtn { margin-left: -6px; } /* the glyph, not the button, lines up with the labels */
-.volume input { flex: 0 1 280px; min-width: 120px; } /* a set width, like the macOS Sound settings slider, on every tab: it only shrinks in a narrow window */
-/* An agent tab's two switches with their notes need about 480px inside the box: below that each group gets its own row, switches in a column.
-   Every tab stacks the same way, so the switches stay in one place when you change tabs. */
-@container master (max-width: 480px) { .master .mc { flex-basis: 100%; } .master .ctl { margin-right: auto; } }
+.master .mc > .iconbtn { margin-inline: -6px; } /* the glyph, not the 32px button, fills the icon column */
+.level { display: flex; align-items: center; gap: 12px; }
+.level input { flex: 0 1 280px; min-width: 96px; margin: 0; } /* a set width, like the macOS Sound settings slider: it only shrinks in a narrow window */
+/* The Sound half needs about 304px (icon, label, the slider at its narrowest and its value): below twice that plus the
+   gap the halves stack, full width. Every tab stacks at the same width, so the controls stay put when you change tabs. */
+@container master (max-width: 640px) { .master .mc { grid-column: 1 / -1; } } /* on the halves: a container query never styles the container */
 @media (prefers-contrast: more) { .master { border-color: var(--border); } }
-output { min-width: 72px; font-variant-numeric: tabular-nums; text-align: end; } /* flush with the switches above when the groups stack */
+output { min-width: 72px; font-variant-numeric: tabular-nums; text-align: end; } /* flush with the switch above; "Sound off" never shifts the slider */
 .lbl { display: flex; align-items: center; gap: 4px; }
 /* 30 by 26px hit area, without growing the row. The margin sets its glyph 10px from the label, as the head's Notes glyph is from the title. */
 .iconbtn.info { width: 22px; height: 22px; margin-left: 2px; color: var(--text-subtle); }

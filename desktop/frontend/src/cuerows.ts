@@ -5,6 +5,7 @@ export type CueView = {Agent: string; Path: string; Revision: string; DesktopEna
     DesktopOverridden: boolean; SoundOverridden: boolean; ReadOnly: string;
     Events: {Status: string; Enabled: boolean; Overridden: boolean}[] | null};
 export type Seen = {Agent: string; State: string; Reason: string; SharedFile: boolean};
+type Lead = "bell-linear" | "bell-off-linear" | "volume-loud-linear" | "volume-cross-linear"; // icons.ts names
 
 const agents: Record<string, [name: string, guide: string]> = {
     opencode: ["OpenCode", "docs/opencode-notifications.md"],
@@ -21,8 +22,10 @@ const notice = (html: string, close?: string | null) => close === null ? "" : `<
 
 /** The screen below the heading. Without a managed agent and its settings it has no controls.
  *  close gives the close button of the note it names, or null while that note is closed (unset draws the notes plain).
- *  reason draws the reason note, closable by its key, in the look every reason shares (unset draws it plain). */
-export function cueHTML(view: CueView | null, seen: Seen, close?: (key: string, name: string) => string | null, reason?: (html: string, key: string, name: string) => string): string {
+ *  reason draws the reason note, closable by its key, in the look every reason shares (unset draws it plain).
+ *  glyph draws the icon that leads each master switch, a button that flips it as on the Sounds tab (unset draws none). */
+export function cueHTML(view: CueView | null, seen: Seen, close?: (key: string, name: string) => string | null, reason?: (html: string, key: string, name: string) => string,
+    glyph?: (name: Lead) => string): string {
     const [name, guide] = agents[seen.Agent] ?? [esc(seen.Agent), ""];
     const intro = `<div class="intro"><p class="subtle">${name} plays only your system's default sound. Sound files, volume and titles can't be changed for it.</p>`
         + (seen.Agent === "cursor" ? `<p class="subtle">Checked with Cursor CLI before the Grok Build rename; newer releases are not yet verified.</p>` : "") + `</div>`;
@@ -39,8 +42,11 @@ export function cueHTML(view: CueView | null, seen: Seen, close?: (key: string, 
     // "Only <agent> · Use default" under a control this agent overrides; attrs say what to inherit.
     const only = (over: boolean, attrs: string) =>
         over ? `<span class="note">Only ${name} · <button class="linkbtn" ${attrs} ${off}>Use default</button></span>` : "";
-    const master = (label: string, act: string, checked: boolean, over: boolean, field: string) =>
-        `<div class="mc"><span class="ctl"><label for="${act}">${label}</label>${only(over, `data-act="cue-inherit" data-field="${field}"`)}</span>${toggle(checked, act, act)}</div>`;
+    const master = ([on, offGlyph]: [Lead, Lead], label: string, act: string, checked: boolean, over: boolean, field: string) => {
+        const turn = `Turn ${label.toLowerCase()} ${checked ? "off" : "on"}`;
+        const lead = glyph ? `<button class="iconbtn" data-act="${act}-turn" data-field="${field}" data-on="${!checked}" aria-label="${turn}" title="${turn}" ${off}>${glyph(checked ? on : offGlyph)}</button>` : "";
+        return `<div class="mc">${lead}<span class="ctl"><label for="${act}">${label}</label>${only(over, `data-act="cue-inherit" data-field="${field}"`)}</span>${toggle(checked, act, act)}</div>`;
+    };
     // data-key sits on the row, where main.ts looks for it to put focus back after a render.
     const rows = (view.Events ?? []).map(e => {
         const status = esc(e.Status), id = `cue-${status}`;
@@ -48,8 +54,8 @@ export function cueHTML(view: CueView | null, seen: Seen, close?: (key: string, 
             <span><label class="name" for="${id}">${events[e.Status] ?? status}</label>${only(e.Overridden, `data-act="cue-default"`)}</span>${toggle(e.Enabled, "cue-event", id)}</li>`;
     }).join("");
     return intro + (view.ReadOnly ? notice(esc(view.ReadOnly), close?.(`sounds-readonly-closed:${seen.Agent}`, `${name} read-only note`)) : "")
-        + `<div class="master">${master("Notifications", "cue-notify", view.DesktopEnabled, view.DesktopOverridden, "enabled")}
-          ${master("System sound", "cue-sound", view.SystemSound, view.SoundOverridden, "sound")}</div>
+        + `<div class="master">${master(["bell-linear", "bell-off-linear"], "Notifications", "cue-notify", view.DesktopEnabled, view.DesktopOverridden, "enabled")}
+          ${master(["volume-loud-linear", "volume-cross-linear"], "System sound", "cue-sound", view.SystemSound, view.SoundOverridden, "sound")}</div>
           <h2>Events</h2><div class="group"><ul class="rows">${rows}</ul></div>`;
 }
 

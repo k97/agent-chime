@@ -209,8 +209,9 @@ const tabs = (ctx: Ctx): string[] => ["", ...(ctx.installs ?? []).filter(i => i.
 const scoped = (ctx: Ctx) => (ctx.installs ?? []).filter(i => !agent || engineless(agent) || i.Agent === agent);
 
 // "Only <agent> · Use default" under a control the agent tab overrides; attrs say what to inherit.
-function only(over: boolean | undefined, attrs: string) {
-    return agent && over ? `<span class="note">Only ${agents[agent]} · <button class="linkbtn" ${attrs}>Use default</button></span>` : "";
+// what names the value, where one control holds two overrides.
+function only(over: boolean | undefined, attrs: string, what = "") {
+    return agent && over ? `<span class="note">Only ${agents[agent]}${what && `: ${what}`} · <button class="linkbtn" ${attrs}>Use default</button></span>` : "";
 }
 const toggle = (checked: boolean, act: string, label: string) =>
     `<input type="checkbox" switch class="toggle" ${checked ? "checked" : ""} data-act="${act}" ${label}>`;
@@ -274,11 +275,16 @@ function limitText(installs: Install[], canPlay: boolean, canTest: boolean, obse
 }
 
 const volumeText = (level: number) => level ? `${level}%` : "Sound off"; // 0% turns sound off
+// The icon that leads a master control is a button that turns it off or on.
+const lead = (act: string, text: string, glyph: IconName) => `<button class="iconbtn" data-act="${act}" aria-label="${text}" title="${text}">${icon(glyph)}</button>`;
+// The speaker mutes or unmutes what the slider shows, which may be a volume not saved yet.
+const speaker = (on: boolean) => lead("mute", on ? "Mute sound" : "Unmute sound", on ? "volume-loud-linear" : "volume-cross-linear");
+const bell = (on: boolean) => lead("bell", on ? "Turn notifications off" : "Turn notifications on", on ? "bell-linear" : "bell-off-linear");
 
 // The Notifications label, with what it means next to it.
 function notifyLabel() {
     const label = `<label for="m-enabled">Notifications</label>`;
-    const text = "Notifications off: no desktop banner and no sound.<br>Sound off: the banner still appears, without its sound.<br>Webhooks are not affected by either.";
+    const text = "Notifications off: no desktop banner and no sound.<br>Sound muted: the banner still appears, without its sound.<br>Webhooks are not affected by either.";
     // Web views without popover (Safari before 17) would show it unstyled all the time: make it a plain note there.
     if (!("popover" in HTMLElement.prototype)) return `${label}<span class="small subtle">${text}</span>`;
     return `<span class="lbl">${label}<button class="iconbtn info" data-act="info" popovertarget="notify-help" aria-label="About Notifications and Sound" aria-describedby="notify-help" title="What does this turn off?">${icon("info-circle-linear")}</button></span>
@@ -313,9 +319,7 @@ export function render(ctx: Ctx): string {
     const canPlay = installs.some(i => i.State !== State.Absent && i.State !== State.NotDownloaded), canTest = installs.some(i => i.State === State.Ready);
     const limit = limitText(installs, canPlay, canTest || engineless(agent), !!ctx.observers?.length); // an absent Send test is no limit
     const o = view.DesktopOverridden ?? {};
-    const pending = volume?.scope === shownScope() ? volume.value : null;
-    const level = Math.round((pending ?? (view.SoundEnabled ? view.Volume : 0)) * 100);
-    const mute = view.SoundEnabled ? "Mute sound" : "Unmute sound";
+    const level = Math.round(shownLevel() * 100);
     const byStatus = new Map((view.Events ?? []).map(e => [e.Status, e]));
     const lines = agent ? [] : allNotes(ctx.observers ?? []);
     // Set here for click(), which acts on the notes as last drawn. The engine note differs per tab, so each tab closes its own.
@@ -327,11 +331,9 @@ export function render(ctx: Ctx): string {
         + (linesNote ? box(lines.map(noteLine).join(""), false, [notes[1][0], "other agents note"]) : "");
     return head(notesBtn) + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limitNote ? box(limit, false, [notes[0][0], "engine note"]) : ""}${warn}</div>${others}
       <div class="master">
-        <div class="mc"><span class="ctl">${notifyLabel()}${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
-        <div class="mc"><span class="ctl"><label for="m-sound">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`)}</span>${toggle(view.SoundEnabled, "sound-master", `id="m-sound"`)}</div>
-        <div class="mc volume"><button class="iconbtn" data-act="mute" aria-label="${mute}" title="${mute}">${icon(view.SoundEnabled ? "volume-loud-linear" : "volume-cross-linear")}</button><span class="ctl"><label for="vol">Volume</label>${only(o.volume, `data-act="inherit" data-field="volume"`)}</span>
-          <input type="range" id="vol" data-act="volume" min="0" max="100" value="${level}" aria-valuetext="${volumeText(level)}">
-          <output for="vol">${volumeText(level)}</output></div>
+        <div class="mc">${bell(view.DesktopEnabled)}<span class="ctl">${notifyLabel()}${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
+        <div class="mc">${speaker(level > 0)}<span class="ctl"><label for="vol">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`, view.SoundEnabled ? "sound on" : "muted")}${only(o.volume, `data-act="inherit" data-field="volume"`, `volume ${Math.round(view.Volume * 100)}%`)}</span>
+          <span class="level"><input type="range" id="vol" data-act="volume" min="0" max="100" value="${level}" aria-valuetext="${volumeText(level)}"><output for="vol">${volumeText(level)}</output></span></div>
       </div>
       <div class="group"><div class="cols small subtle" aria-hidden="true"><span>Event</span><span>Sound</span><span>On</span></div>
       <ul class="rows">${events.filter(([s]) => byStatus.has(s)).map(([s, label, glyph]) => row(byStatus.get(s)!, label, glyph, canPlay, canTest)).join("")}</ul></div>`;
@@ -339,6 +341,8 @@ export function render(ctx: Ctx): string {
 
 // The scope of the controls on screen: after a tab switch the old rows stay until the new tab loads.
 const shownScope = () => view?.Agent ?? agent!;
+// The level the slider shows, 0 to 1: a volume not saved yet, else 0 while muted.
+const shownLevel = () => (volume?.scope === shownScope() ? volume.value : null) ?? (view?.SoundEnabled ? view.Volume : 0);
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {
     // The close button goes away: focus goes to the first master control while one can take it, else to the agent tab,
@@ -385,8 +389,11 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
         case "inherit":
             save(ctx, scope, [inherit("", b.dataset.field!)]);
             break;
-        case "mute": // the Sound switch, from the icon
-            if (view) save(ctx, scope, [set("", "sound", !view.SoundEnabled)]);
+        case "bell": // the Notifications switch, from its icon
+            if (view) save(ctx, scope, [set("", "enabled", !view.DesktopEnabled)]);
+            break;
+        case "mute": // unmuting restores the stored volume: a slider at 0 saves sound off, never volume 0 (settings.Save)
+            if (view) save(ctx, scope, [set("", "sound", !shownLevel())]);
             break;
         case "test":
             sent = "";
@@ -422,6 +429,7 @@ export async function change(ctx: Ctx, t: HTMLInputElement, type: string) {
         const text = volumeText(Number(t.value));
         t.setAttribute("aria-valuetext", text);
         t.nextElementSibling!.textContent = text;
+        t.closest(".mc")!.querySelector('[data-act="mute"]')!.outerHTML = speaker(t.value !== "0");
         return;
     }
     if (type !== "change" && t.dataset.act !== "title") return;
@@ -436,8 +444,6 @@ export async function change(ctx: Ctx, t: HTMLInputElement, type: string) {
             return save(ctx, scope, [set(status, "enabled", t.checked)]);
         case "notify":
             return save(ctx, scope, [set("", "enabled", t.checked)]);
-        case "sound-master":
-            return save(ctx, scope, [set("", "sound", t.checked)]);
         case "volume": {
             const v = volume = {value: Number(t.value) / 100, scope}, made = screen;
             mark(ctx); // the label already follows the slider: "input" set it in place
