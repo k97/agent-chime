@@ -276,10 +276,46 @@ function limitText(installs: Install[], canPlay: boolean, canTest: boolean, obse
 
 const volumeText = (level: number) => level ? `${level}%` : "Sound off"; // 0% turns sound off
 // The icon that leads a master control is a button that turns it off or on.
-const lead = (act: string, text: string, glyph: IconName) => `<button class="iconbtn" data-act="${act}" aria-label="${text}" title="${text}">${icon(glyph)}</button>`;
+const lead = (act: string, text: string, glyph: IconName, attrs = `title="${text}"`) => `<button class="iconbtn" data-act="${act}" aria-label="${text}" ${attrs}>${icon(glyph)}</button>`;
 // The speaker mutes or unmutes what the slider shows, which may be a volume not saved yet.
 const speaker = (on: boolean) => lead("mute", on ? "Mute sound" : "Unmute sound", on ? "volume-loud-linear" : "volume-cross-linear");
-const bell = (on: boolean) => lead("bell", on ? "Turn notifications off" : "Turn notifications on", on ? "bell-linear" : "bell-off-linear");
+// No title on the bell: its help popover shows on hover instead.
+const bell = (on: boolean) => lead("bell", on ? "Turn notifications off" : "Turn notifications on", on ? "bell-linear" : "bell-off-linear", `aria-describedby="notify-help"`);
+
+// What turning each off does, under the bell on hover and keyboard focus. Manual, so a click on the bell still turns
+// Notifications off and on. Web views without popover (Safari before 17) keep it hidden, for screen readers only.
+const helpText = "Notifications off: no desktop banner and no sound. <br>Sound muted: the banner still appears, without its sound. <br>Webhooks are not affected by either.";
+const popovers = "popover" in (globalThis.HTMLElement?.prototype ?? {});
+const notifyHelp = () => popovers ? `<span id="notify-help" class="pop small" popover="manual">${helpText}</span>` : `<span id="notify-help" hidden>${helpText}</span>`;
+let helpTimer: ReturnType<typeof setTimeout> | undefined;
+function showHelp(bellBtn: Element) {
+    const pop = document.getElementById("notify-help");
+    if (!pop || pop.matches(":popover-open")) return;
+    const at = bellBtn.getBoundingClientRect();
+    pop.style.top = `${at.bottom + 6}px`;
+    pop.style.left = `${at.left}px`;
+    pop.showPopover();
+}
+function hideHelp() {
+    clearTimeout(helpTimer);
+    const pop = document.getElementById("notify-help");
+    if (pop?.matches(":popover-open")) pop.hidePopover();
+}
+if (popovers) { // once, on document: every render replaces the bell
+    const bellOf = (e: UIEvent) => (e.target as Element).closest?.('[data-act="bell"]');
+    const crossing = (e: PointerEvent) => { const b = bellOf(e); return b && !b.contains(e.relatedTarget as Node | null) ? b : null; };
+    document.addEventListener("pointerover", e => {
+        const b = crossing(e);
+        if (!b) return;
+        clearTimeout(helpTimer);
+        helpTimer = setTimeout(() => showHelp(b), 400); // a pointer passing over does not open it
+    });
+    document.addEventListener("pointerout", e => crossing(e) && hideHelp());
+    document.addEventListener("focusin", e => { const b = bellOf(e); if (b?.matches(":focus-visible")) showHelp(b); });
+    document.addEventListener("focusout", e => bellOf(e) && hideHelp());
+    document.addEventListener("keydown", e => e.key === "Escape" && hideHelp());
+    document.addEventListener("pointerdown", hideHelp); // a click anywhere, the bell's own included
+}
 
 // One banner line: the agents' icons (named for screen readers), then what they share.
 const noteLine = (n: {agents: string[]; text: string}) => `<span class="line">${n.agents.map(a =>
@@ -321,7 +357,7 @@ export function render(ctx: Ctx): string {
         + (linesNote ? box(lines.map(noteLine).join(""), false, [notes[1][0], "other agents note"]) : "");
     return head(notesBtn) + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limitNote ? box(limit, false, [notes[0][0], "engine note"]) : ""}${warn}</div>${others}
       <div class="master">
-        <div class="mc">${bell(view.DesktopEnabled)}<span class="ctl"><label for="m-enabled">Notifications</label>${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
+        <div class="mc">${bell(view.DesktopEnabled)}${notifyHelp()}<span class="ctl"><label for="m-enabled">Notifications</label>${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
         <div class="mc">${speaker(level > 0)}<span class="ctl"><label for="vol">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`, view.SoundEnabled ? "sound on" : "muted")}${only(o.volume, `data-act="inherit" data-field="volume"`, `volume ${Math.round(view.Volume * 100)}%`)}</span>
           <span class="level"><input type="range" id="vol" data-act="volume" min="0" max="100" value="${level}" aria-valuetext="${volumeText(level)}"><output for="vol">${volumeText(level)}</output></span></div>
       </div>
