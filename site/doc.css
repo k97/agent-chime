@@ -4,7 +4,7 @@
 /* Hallmark · waive 78 · h2 heads at text-2xl under the h1 · a long document carries inline section heads, not display heads */
 /* Hallmark · waive 79 · the h1 block opens the document and the first section follows it · these pages have no hero; the reader starts reading at once */
 
-/* the nav is the same floating pill as the home page (styles.css); body pads below it when there is no hero */
+/* the nav is the home page's (styles.css), shaded with light ink from the start; body pads below it when there is no hero */
 
 .doc__body { padding-block: var(--space-2xl) var(--section-gap-s); }
 .doc__body > * { max-width: 68ch; }

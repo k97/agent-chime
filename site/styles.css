@@ -1,5 +1,5 @@
 /* Hallmark · shape: Counter product page (draw's Marquee Hero swapped: the owner put the real screen beside the head) · genre: modern-minimal · theme: Dusk (deal by request) · job: try · draw: 230c7f
- * hero: Counter · nav: floating pill, fixed 12px in, a pale frosted well with day ink on the wash and on slate alike (draw's slab swapped: a heavy bar would cut the wash in two; pale keeps the near-black Download visible) · footer: statement on slate, a hairline, then the closing line (home only) over the rkarthik.co mark and three link lists on 3-of-12 columns, the legal line under a second hairline · imagery: the product, alpha.12 dark screens · signature: quiet this chat · dusk: folio-wash/periwinkle-apricot/bare-window
+ * hero: Counter · nav: no bar, fixed and full width, its content on the page container over a slate shade (paper at 96% through the bar, fading to clear by 1.75 nav heights); home starts bare in day ink on the pale wash, and a view timeline on the hero window fades the shade in as the window nears the bar, flips the ink light as it arrives, and reaches full shade as the hero leaves (no scroll timelines or reduced motion: shade on, light ink, everywhere); doc pages are shaded from the start; Download keeps the download well's hairline light ring (draw's slab swapped: a solid bar would cut the wash in two) · footer: statement on slate, a hairline, then the closing line (home only) over the rkarthik.co mark and three link lists on 3-of-12 columns, the legal line under a second hairline · imagery: the product, alpha.12 dark screens · signature: quiet this chat · dusk: folio-wash/periwinkle-apricot/bare-window
  * axes: dark/grotesk-sans/cool · posture: committed · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 · weakest: V, the hero keeps Dusk's two-column stage; the owner's folio wash replaces the theme photo so it reads as Agent Chime, not the demo */
 /* Hallmark · waive 44c · .hero__shot has a negative margin-bottom of var(--fade) · the window hangs into the fade on purpose so the wash meets slate under the product, not under an empty band */
@@ -9,13 +9,14 @@
 @import url("./tokens.css");
 @import url("./base.css");
 
-:root { --nav-top: max(var(--space-sm), env(safe-area-inset-top)); --nav-bar: 60px; --nav-h: calc(var(--nav-top) + var(--nav-bar)); --nav-inset: max(var(--space-sm), calc(var(--gutter) - var(--space-md)));
-  /* the bar: one pale frosted well for the wash and for slate; a lit top edge and a soft drop, never glass without its edge */
-  --nav-surface: color-mix(in oklab, var(--color-well) 92%, transparent); --nav-line: color-mix(in oklab, var(--color-day-ink) 12%, transparent);
-  --shadow-nav: inset 0 1px 0 color-mix(in oklab, var(--color-light) 70%, transparent), 0 12px 32px -12px color-mix(in oklab, var(--color-shade) 60%, transparent);
+:root { --nav-top: max(var(--space-sm), env(safe-area-inset-top)); --nav-bar: 60px; --nav-h: calc(var(--nav-top) + var(--nav-bar));
+  /* the nav's ink: slate's light ink by default; the home page flips it to day ink over the pale wash (see the view timeline below) */
+  --nav-ink: var(--color-ink);
   --fade: 160px; --font-mono: ui-monospace, "SF Mono", Menlo, monospace; --shadow-shot: drop-shadow(0 32px 48px oklch(10% 0.022 268 / 0.38));
   /* the CTA wears the app icon's tile: neutral near-black sampled from icon-dark.png (#171717 mid-tile) */
-  --color-cta: oklch(20.5% 0 0); --color-cta-hi: oklch(27% 0 0); --color-cta-ink: oklch(97% 0.006 75); }
+  --color-cta: oklch(20.5% 0.005 268); --color-cta-hi: oklch(27% 0.005 268); --color-cta-ink: oklch(97% 0.006 75);
+  /* Chime's spark: the amber of the bell's four-point star in icon-dark.png (most common, rgb 248 160 32); the footer mark and its glow both wear it */
+  --color-chime-spark: oklch(77.6% 0.162 68.8); }
 
 .skip { position: absolute; left: var(--space-md); top: calc(-1 * var(--space-3xl)); z-index: var(--z-toast); padding: var(--space-xs) var(--space-md); background: var(--color-ink); color: var(--color-paper); }
 .skip:focus-visible { top: var(--space-md); }
@@ -31,9 +32,26 @@
 .actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
 @media (max-width: 85rem) { .hero .btn { padding-inline: var(--space-md); } }
 
-/* Nav: a pale frosted pill fixed over every page; the strip around it lets clicks through. The skip link (z-toast) sits above it */
-.nav { position: fixed; inset: var(--nav-top) 0 auto; z-index: var(--z-sticky-nav); padding-inline: var(--nav-inset); pointer-events: none; }
-.nav__bar { display: flex; align-items: center; justify-content: space-between; max-width: calc(var(--container) - 2 * var(--nav-inset)); height: var(--nav-bar); padding-inline: var(--space-md) var(--space-xs); border: var(--rule-hair) solid var(--nav-line); border-radius: var(--radius-pill); background: var(--nav-surface); -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(1.35); backdrop-filter: blur(var(--glass-blur)) saturate(1.35); box-shadow: var(--shadow-nav); color: var(--color-day-ink); --color-focus: var(--color-accent-deep); pointer-events: auto; }
+/* Nav: no bar, its content on the page container, fixed over a full-width slate shade that fades out below it.
+   The shade and the bar's empty middle let clicks through; the skip link (z-toast) sits above it */
+.nav { position: fixed; inset: 0 0 auto; z-index: var(--z-sticky-nav); padding-top: var(--nav-top); pointer-events: none; }
+.nav::before { content: ""; position: absolute; inset: 0 0 auto; z-index: -1; height: calc(var(--nav-h) * 1.75); background: linear-gradient(to bottom, color-mix(in oklab, var(--color-paper) 96%, transparent) 50%, color-mix(in oklab, var(--color-paper) 55%, transparent) 75%, transparent); }
+.nav__bar { display: flex; align-items: center; justify-content: space-between; height: var(--nav-bar); color: var(--nav-ink); --color-focus: var(--nav-ink); }
+.nav__brand, .nav__end { pointer-events: auto; }
+/* Home only: at the top the nav sits bare on the pale wash in day ink. Both ride the hero window's view timeline (inset by the bar):
+   the shade fades in over the --fade before the dark window reaches the bar, to 90% as it arrives, and full only as the hero leaves
+   (the window's bottom is the hero's); the ink flips to light as the window reaches the bar (an unregistered custom property animates
+   discretely: a flip, never a tween). No scroll timelines, or reduced motion: the static state above (shade on, light ink) */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    :root:has(.hero) { timeline-scope: --shot; }
+    .hero__shot { view-timeline: --shot; view-timeline-inset: var(--nav-h) 0; }
+    :root:has(.hero) .nav::before { animation: nav-shade linear both; animation-timeline: --shot; animation-range: exit calc(-1 * var(--fade)) exit 100%; }
+    :root:has(.hero) .nav__bar { animation: nav-ink linear both; animation-timeline: --shot; animation-range: exit -1px exit 1px; }
+  }
+}
+@keyframes nav-shade { from { opacity: 0; } exit 0% { opacity: 0.9; } to { opacity: 1; } }
+@keyframes nav-ink { from { --nav-ink: var(--color-day-ink); } to { --nav-ink: var(--color-ink); } }
 /* the bar is out of the flow: anchors land below it, and pages without a hero start below it */
 html { scroll-padding-top: calc(var(--nav-h) + var(--space-lg)); }
 body:not(:has(.hero)) { padding-top: var(--nav-h); }
@@ -83,9 +101,11 @@ body:not(:has(.hero)) { padding-top: var(--nav-h); }
 .status { color: var(--color-muted); font-size: var(--text-sm); font-weight: 500; }
 .open-item { margin-top: var(--space-sm); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-inner); background: color-mix(in oklab, var(--color-accent-2) 12%, transparent); color: var(--color-accent-2); font-size: var(--text-sm); font-weight: 500; }
 
-/* 4: the hand-off is a bone well holding one white card */
+/* 4: the hand-off is a bone well: the typed prompt, then the app's own set_session_quiet row it reaches */
 .handoff { margin: var(--space-md) 0 0; padding: var(--space-xl); border-radius: var(--radius-card); background: var(--color-well); color: var(--color-well-muted); display: grid; gap: var(--space-md); }
-.handoff__card { margin: 0; padding: var(--space-md) var(--space-lg); border-radius: var(--radius-inner); background: var(--color-card); color: var(--color-well-ink); font: 500 var(--text-xl)/1.3 var(--font-body); }
+.handoff__card { margin: 0; padding: var(--space-sm) var(--space-md); border-radius: var(--radius-inner); background: var(--color-card); color: var(--color-well-ink); font: 500 var(--text-lg)/1.3 var(--font-body); }
+/* the light crop sits on bone: a 10% black hairline drawn inside its edge; shown at the app's own size (2x file), shrinking only on narrow wells */
+.handoff__shot { display: block; max-width: 100%; height: auto; border-radius: var(--radius-inner); outline: var(--rule-hair) solid color-mix(in oklab, var(--color-shade) 10%, transparent); outline-offset: calc(-1 * var(--rule-hair)); }
 .handoff figcaption { font-size: var(--text-sm); }
 code { font-family: var(--font-mono); font-size: 0.92em; }
 .note { color: var(--color-muted); font-size: var(--text-sm); }
@@ -100,7 +120,8 @@ code { font-family: var(--font-mono); font-size: 0.92em; }
 /* 6: the download again, beside the last word */
 .download { display: grid; gap: var(--space-md); justify-items: start; padding: var(--space-xl); border-radius: var(--radius-card); background: var(--color-paper-2); }
 .download p { color: var(--color-muted); }
-.download .btn { border-color: color-mix(in oklab, var(--color-light) 18%, transparent); }
+/* the near-black Download wears a hairline light ring on slate: here and in the nav */
+.download .btn, .nav .btn { border-color: color-mix(in oklab, var(--color-light) 18%, transparent); }
 
 /* 7: footer, the page's last slate band (Dusk: every band below the hero is paper): it opens on the same hairline as the ruled lists,
    the closing line (home only) over the mark and three link lists on the twelve columns (3 each), the legal line under a second hairline */
@@ -113,11 +134,11 @@ code { font-family: var(--font-mono); font-size: 0.92em; }
 .footer__col a, .footer__base a { color: var(--color-ink-2); font-size: var(--text-sm); text-decoration: none; padding-block: var(--space-3xs); }
 .footer__col a:hover, .footer__base a:hover { color: var(--color-ink); text-decoration: underline; }
 .footer__col a[aria-current] { color: var(--color-ink); }
-/* the mark: a grey copy at 60% fades out over the colour copy, with a soft glow; opacity only */
+/* the mark, recoloured to the app icon's spark (sampled from icon-dark.png): a grey copy at 60% fades out over the colour copy, with a soft glow in the same spark amber; opacity only */
 .footer__rk { display: inline-grid; gap: var(--space-lg); justify-items: start; text-decoration: none; }
 .footer__mark { position: relative; display: block; width: 44px; height: 44px; }
-.footer__mark::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; box-shadow: 0 0 14px 2px color-mix(in oklab, var(--color-accent-2) 55%, transparent); opacity: 0; transition: opacity var(--dur-long) var(--ease-in-out); }
-.footer__mark svg { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity var(--dur-long) var(--ease-in-out); }
+.footer__mark::before { content: ""; position: absolute; inset: 6px; border-radius: 50%; box-shadow: 0 0 14px 2px color-mix(in oklab, var(--color-chime-spark) 55%, transparent); opacity: 0; transition: opacity var(--dur-long) var(--ease-in-out); }
+.footer__mark svg { color: var(--color-chime-spark); position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity var(--dur-long) var(--ease-in-out); }
 .footer__mark-grey { opacity: 0.6; filter: grayscale(1); }
 .footer__mark-colour { opacity: 0; }
 .footer__rk:hover .footer__mark-grey, .footer__rk:focus-visible .footer__mark-grey { opacity: 0; }
