@@ -62,7 +62,7 @@ const hookLabels = Object.fromEntries([...events, ["agent_stopping", "Agent stop
 const attrs = `autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"`; // what is typed is a secret or an id: the system must not rewrite it
 // What each agent sends, one line each, inside a fold under the webhook group.
 const hookCopy = ["Claude Code, Codex and Qoder send everything above.", "Pi, Gemini CLI and Antigravity send without your custom headers or payload fields.",
-    "Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers.",
+    "Cursor CLI sends plain JSON to the address. It sends only with the Custom service, JSON format and no custom headers.",
     "Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up.", "OpenCode keeps its own settings."];
 // One short line that opens on hookCopy; data-act lets main.ts put focus back on it after a redraw.
 const hookNote = (s: Seen) => `<details class="more small subtle"${s.noteOpen ? " open" : ""}><summary data-act="hook-note">Not every agent sends all of this.</summary><ul>${
@@ -87,7 +87,7 @@ export function ruleOf(d: Draft): Rule | null {
 function caption(key: string, s: Seen) {
     const all = !s.agent;
     if (key === "onlyWhenUnfocused" && s.mac) return "Ghostty is matched exactly. Other terminals are matched by window title and need Screen Recording permission.";
-    if (key === "delaySeconds") return `0 to 25 seconds. A notification that no longer fits the agent's time limit is skipped. Webhooks are not delayed${all ? ", except Pi's: Pi waits the same time before its webhook and may drop it" : ""}.`;
+    if (key === "delaySeconds") return `0 to 25 seconds. A notification that no longer fits the agent's time limit is skipped. Webhooks are not delayed${all ? ", except Pi's. Pi waits the same time before its webhook and may drop it" : ""}.`;
     if (key === "clickToFocus") return all ? "Not Qoder." : "The notification tool server follows All agents."; // its hooks obey the agent's own value
     // Pi has none of these three fields, so All's caption says so.
     const notPi = all && ["subagentAlerts", "questionCooldownAfterTask", "questionCooldownAfterAny"].includes(key) ? "Not Pi." : "";
@@ -228,7 +228,7 @@ export function deliveryHTML(view: DeliveryView | null, seen: Seen): string {
         + (all && shown === "filters" ? rules(view.Rules ?? [], seen.draft ?? emptyDraft) : "")
         + (all && shown === "channels" && view.Webhook ? webhook(view.Webhook, seen) : "")
         + (shown === "filters" && ["claude", "codex", "qoder"].includes(seen.agent) ? toAll("Mute rules") : "")
-        + (shown === "channels" && !all ? openable(seen) ? toAll("Webhooks") : `<h2>Webhooks</h2><p class="sub small subtle">Pi uses its own settings file; webhooks are set there.</p>` : "");
+        + (shown === "channels" && !all ? openable(seen) ? toAll("Webhooks") : `<h2>Webhooks</h2><p class="sub small subtle">Pi uses its own settings file. Set webhooks there.</p>` : "");
     return bar + top + body
         + (openable(seen) ? `<p class="footnote"><button class="btn" data-act="open-file">${seen.openIcon ?? ""}Open settings file</button></p>` : "");
 }

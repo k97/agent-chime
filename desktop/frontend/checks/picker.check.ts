@@ -85,7 +85,7 @@ assert.match(rowOf(html, "claude"), /Checking…/, "Claude Code is set up from t
 assert.equal(html.match(/can't set these up yet/g)!.length, 1);
 assert.ok(html.includes('</div>\n      <p class="small subtle sub">Agent Chime can\'t set these up yet: Qoder, Cursor CLI, Pi</p>'), "right under the list");
 for (const id of ["qoder", "cursor", "pi"]) assert.ok(!html.includes(`pk-${id}`), `${id} has no row and never reaches the app`);
-assert.ok(html.includes("Not now") && !html.includes("Continue") && !html.includes("sounds and delivery"));
+assert.ok(html.includes("Not now") && !html.includes("Continue") && !html.includes("sounds and routing"));
 // The buttons sit in the footer bar, after the list, with a count of the ticks.
 assert.ok(barOf(html).includes('data-act="pk-close" >Not now<') && barOf(html).includes('data-act="pk-set" >Set up<'), "both buttons in the bar");
 assert.ok(html.indexOf("can't set these up yet") < html.indexOf('<div class="pkbar">') && !html.includes('<div class="pkbtns">'), "the bar comes after the list");
@@ -165,7 +165,7 @@ const o = act({Other: true, SetUp: "", Reason: other});
 await reset({codex: o, opencode: o, gemini: o, antigravity: o, claude: o});
 html = render(ctx, {first: true});
 assert.ok(rowOf(html, "codex").includes(other) && !/checked/.test(rowOf(html, "codex")) && /type="checkbox"[^>]*disabled/.test(rowOf(html, "codex")));
-assert.ok(html.includes("You can still change sounds and delivery in Agent Chime.") && html.includes(">Continue<") && !html.includes("Not now"));
+assert.ok(html.includes("You can still change sounds and routing in Agent Chime.") && html.includes(">Continue<") && !html.includes("Not now"));
 assert.match(set(html), /disabled/);
 click(ctx, btn("pk-set")); await settle();
 assert.deepEqual(calls, [], "Set up stays off");

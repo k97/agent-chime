@@ -223,7 +223,7 @@ html = whole(deliveryView("qoder"), page("qoder"));
 assert.doesNotMatch(html, /data-key="clickToFocus"/);
 html = whole(deliveryView(""), page(""));
 assert.match(html, /Not Qoder\./);
-assert.match(html, /Webhooks are not delayed, except Pi's: Pi waits the same time before its webhook and may drop it\./);
+assert.match(html, /Webhooks are not delayed, except Pi's\. Pi waits the same time before its webhook and may drop it\./);
 assert.match(html, /Codex's own input prompts are never held\./);
 assert.match(html, /Claude Code, Codex and Qoder only\./);
 assert.match(html, /Branch main · Folder scratch/);
@@ -286,7 +286,7 @@ for (const agent of ["claude", "codex", "qoder", "pi"]) {
     assert.ok(!html.includes("Pi uses its own settings file"), agent);
 }
 html = deliveryHTML(deliveryView("pi"), {...page("pi", true, [seen("pi", false)]), section: "channels"});
-assert.ok(html.includes(`<h2>Webhooks</h2><p class="sub small subtle">Pi uses its own settings file; webhooks are set there.</p>`));
+assert.ok(html.includes(`<h2>Webhooks</h2><p class="sub small subtle">Pi uses its own settings file. Set webhooks there.</p>`));
 assert.ok(!html.includes("show-all") && !html.includes("Webhooks are set for all agents.") && !html.includes(`data-act="open-file"`));
 // On All neither line, nor a link to All.
 assert.ok(!whole(viewAll, page("")).includes("show-all"));
@@ -479,7 +479,7 @@ const hooksHTML = () => {
     return h;
 };
 // Below the group: one short line, closed, and what each agent sends inside the fold, one item each.
-const copy = `<details class="more small subtle"><summary data-act="hook-note">Not every agent sends all of this.</summary><ul><li>Claude Code, Codex and Qoder send everything above.</li><li>Pi, Gemini CLI and Antigravity send without your custom headers or payload fields.</li><li>Cursor CLI sends plain JSON to the address, and only with the Custom service, JSON format and no custom headers.</li><li>Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up.</li><li>OpenCode keeps its own settings.</li></ul></details>`;
+const copy = `<details class="more small subtle"><summary data-act="hook-note">Not every agent sends all of this.</summary><ul><li>Claude Code, Codex and Qoder send everything above.</li><li>Pi, Gemini CLI and Antigravity send without your custom headers or payload fields.</li><li>Cursor CLI sends plain JSON to the address. It sends only with the Custom service, JSON format and no custom headers.</li><li>Pi, Gemini CLI, Antigravity and Cursor CLI send webhooks only if webhooks were chosen when they were set up.</li><li>OpenCode keeps its own settings.</li></ul></details>`;
 
 // Agent tabs draw no webhook rows, whatever their view holds; they draw a Webhooks heading and one line (below).
 for (const agent of ["claude", "codex", "qoder", "pi"]) assert.doesNotMatch(whole({...deliveryView(agent), Webhook: webhookView()}, page(agent)), /webhook\./, agent);
@@ -1133,7 +1133,7 @@ await settle();
 number("questionCooldownAfterTask", "4", "focusout");
 await settle();
 assert.deepEqual(calls.map(c => c[0]), ["SaveDelivery", "LoadDelivery"]);
-assert.match(delivery.render(ctx), /<strong>Settings changed outside the app\.<\/strong> They have been reloaded\. Text typed in a field and not saved yet was dropped; type it again if you still want it\.<\/span><\/p>/);
+assert.match(delivery.render(ctx), /<strong>Settings changed outside the app\.<\/strong> They have been reloaded\. Text typed in a field and not saved yet was dropped\. Type it again if you still want it\.<\/span><\/p>/);
 assert.doesNotMatch(delivery.render(ctx), /title(?!=")/); // the word, not the tabs' title attributes
 
 // After a Delivery save, opening Sounds reads again before its next save, which carries the new revision.

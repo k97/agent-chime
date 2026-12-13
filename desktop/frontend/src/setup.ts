@@ -96,7 +96,7 @@ async function collect(ctx: Ctx, act: "copy" | "bug", failed: (e: unknown) => vo
     ctx.render();
     if (act !== "bug") return;
     // The query keys are the field ids in .github/ISSUE_TEMPLATE/bug_report.yml.
-    const paste: Record<string, string> = ok ? {diagnostics: "Replace this line by pasting: the diagnostics are on your clipboard."} : {};
+    const paste: Record<string, string> = ok ? {diagnostics: "The diagnostics are on your clipboard. Paste them over this line."} : {};
     await issue({template: "bug_report.yml", "app-version": version, ...paste}).catch(failed);
 }
 

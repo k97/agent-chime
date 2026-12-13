@@ -105,7 +105,7 @@ function save(ctx: Ctx, value: (v: DeliveryView) => DeliveryChange | DeliveryCha
     });
 }
 const set = (Key: string, Value: unknown) => () => ({Key, Value, Inherit: false});
-const lost = "Text typed in a field and not saved yet was dropped; type it again if you still want it."; // what a conflict costs on this page
+const lost = "Text typed in a field and not saved yet was dropped. Type it again if you still want it."; // what a conflict costs on this page
 // Typed text of the address and chat ID goes once saved; a refused save leaves it, unsent, to show beside the error and to save again.
 function done(key: string, entry: {text: string}, saved: boolean) {
     if (typed.get(key) === entry) saved ? typed.delete(key) : typed.set(key, {text: entry.text});

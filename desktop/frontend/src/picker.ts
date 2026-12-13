@@ -116,7 +116,7 @@ export function render(ctx: Ctx, {first, note = ""}: {first: boolean; note?: str
     const bar = warn + (first || phase === "results" || jobs.length ? `<div class="pkbar"><span class="small subtle" aria-live="polite">${meta}</span><span class="pkbtns">${buttons}</span></div>` : "");
     const list = `<div class="group" role="group" aria-label="Agents" aria-live="polite" aria-busy="${phase === "running"}">${rowsHtml}</div>
       <p class="small subtle sub">Agent Chime can't set these up yet: ${soon.map(([, name]) => name).join(", ")}</p>
-      ${other ? `<p class="small subtle after">You can still change sounds and delivery in Agent Chime.</p>` : ""}`;
+      ${other ? `<p class="small subtle after">You can still change sounds and routing in Agent Chime.</p>` : ""}`;
     if (!first) return `<h2>Agents</h2>${list}${note}${bar}`;
     return `<div class="pickwrap"><div class="pickhead"><picture><source media="(prefers-color-scheme: dark)" srcset="${iconDark}"><img src="${iconLight}" alt="" width="44" height="44"></picture>
       <h1>Choose your agents</h1><p class="small subtle">Agent Chime sets up the agents you tick. You can change this later in Preferences.</p></div>${list}</div>${bar}`;
