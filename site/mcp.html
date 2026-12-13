@@ -5,12 +5,32 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>MCP server: Agent Chime</title>
   <meta name="description" content="The Agent Chime engine's MCP server: quiet a chat, send an alert or check the setup, from inside your agent.">
+  <link rel="canonical" href="https://agentchime.rkarthik.co/mcp.html">
+  <meta property="og:title" content="MCP server: Agent Chime">
+  <meta property="og:description" content="The Agent Chime engine's MCP server: quiet a chat, send an alert or check the setup, from inside your agent.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://agentchime.rkarthik.co/mcp.html">
+  <meta property="og:image" content="https://agentchime.rkarthik.co/assets/sounds.webp">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="assets/favicon.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@500&family=Wix+Madefor+Text:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="doc.css">
+  <!-- Google Analytics, the same property as the app's launch counts; it loads only on the live domain, so local previews send nothing -->
+  <script>
+    if (location.hostname === "agentchime.rkarthik.co") {
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { dataLayer.push(arguments); };
+      gtag("js", new Date());
+      gtag("config", "G-KD1CH1K8WK", { allow_google_signals: false, allow_ad_personalization_signals: false });
+      var ga = document.createElement("script");
+      ga.async = true;
+      ga.src = "https://www.googletagmanager.com/gtag/js?id=G-KD1CH1K8WK";
+      document.head.appendChild(ga);
+    }
+  </script>
 </head>
 <body class="doc">
   <a class="skip" href="#main">Skip to content</a>

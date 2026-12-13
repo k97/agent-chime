@@ -5,17 +5,68 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Agent Chime: know when your coding agent needs you</title>
   <meta name="description" content="Choose which agent events reach you, how they sound, and where. A free, open-source app for Claude Code, Codex, OpenCode, Gemini CLI and Antigravity.">
+  <link rel="canonical" href="https://agentchime.rkarthik.co/">
   <meta property="og:title" content="Agent Chime: know when your coding agent needs you">
   <meta property="og:description" content="Choose which agent events reach you, how they sound, and where.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://agentchime.rkarthik.co/">
   <meta property="og:image" content="https://agentchime.rkarthik.co/assets/sounds.webp">
   <meta name="twitter:card" content="summary_large_image">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": "https://agentchime.rkarthik.co/#organization",
+        "name": "Happy Machines Company",
+        "url": "https://happymachines.company/"
+      },
+      {
+        "@type": "WebSite",
+        "@id": "https://agentchime.rkarthik.co/#website",
+        "name": "Agent Chime",
+        "url": "https://agentchime.rkarthik.co/",
+        "publisher": { "@id": "https://agentchime.rkarthik.co/#organization" }
+      },
+      {
+        "@type": "SoftwareApplication",
+        "@id": "https://agentchime.rkarthik.co/#app",
+        "name": "Agent Chime",
+        "description": "Choose which agent events reach you, how they sound, and where. A free, open-source app for Claude Code, Codex, OpenCode, Gemini CLI and Antigravity.",
+        "url": "https://agentchime.rkarthik.co/",
+        "image": "https://agentchime.rkarthik.co/assets/sounds.webp",
+        "applicationCategory": "DeveloperApplication",
+        "operatingSystem": "macOS 12 or later",
+        "downloadUrl": "https://github.com/k97/agent-chime/releases/latest",
+        "license": "https://github.com/k97/agent-chime/blob/main/LICENSE",
+        "isAccessibleForFree": true,
+        "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+        "author": { "@type": "Person", "name": "Karthik Rajendran", "url": "https://rkarthik.co/" },
+        "publisher": { "@id": "https://agentchime.rkarthik.co/#organization" },
+        "sameAs": ["https://github.com/k97/agent-chime"]
+      }
+    ]
+  }
+  </script>
   <link rel="icon" href="assets/favicon.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Wix+Madefor+Display:wght@500&family=Wix+Madefor+Text:wght@400;500;600&display=swap">
   <link rel="stylesheet" href="styles.css">
+  <!-- Google Analytics, the same property as the app's launch counts; it loads only on the live domain, so local previews send nothing -->
+  <script>
+    if (location.hostname === "agentchime.rkarthik.co") {
+      window.dataLayer = window.dataLayer || [];
+      window.gtag = function () { dataLayer.push(arguments); };
+      gtag("js", new Date());
+      gtag("config", "G-KD1CH1K8WK", { allow_google_signals: false, allow_ad_personalization_signals: false });
+      var ga = document.createElement("script");
+      ga.async = true;
+      ga.src = "https://www.googletagmanager.com/gtag/js?id=G-KD1CH1K8WK";
+      document.head.appendChild(ga);
+    }
+  </script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
