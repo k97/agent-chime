@@ -1,0 +1,54 @@
+/* Hallmark · shape: Counter product page (draw's Marquee Hero swapped: the owner put the real screen beside the head) · genre: modern-minimal · theme: Dusk (deal by request) · job: try · draw: 230c7f
+ * hero: Counter · nav: edge-aligned over the wash (draw's slab swapped: a heavy bar would cut the wash in two) · footer: statement · imagery: the product, alpha.12 dark screens · signature: quiet this chat · dusk: folio-wash/periwinkle-apricot/bare-window
+ * axes: dark/grotesk-sans/cool · posture: committed · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R5 V3 · weakest: V, the hero keeps Dusk's two-column stage; the owner's folio wash replaces the theme photo so it reads as Agent Chime, not the demo */
+/* Hallmark · waive 44c · .hero__shot margin-bottom: calc(-1 * var(--fade)) · the window hangs into the fade on purpose so the wash meets slate under the product, not under an empty band */
+/* Hallmark · hero-review: fix · 5 findings · 5 resolved (window enlarged to ~60% of the fold and cropped on a whole row with rounded corners; window seated in the fade; head stepped down to display-s; phone shows a square crop; nav button dropped under 40rem) */
+@import url("./tokens.css");
+@import url("./base.css");
+
+:root { --nav-h: 72px; --fade: 160px; --shadow-shot: drop-shadow(0 32px 48px oklch(10% 0.022 268 / 0.38)); }
+
+.skip { position: absolute; left: var(--space-md); top: calc(-1 * var(--space-3xl)); z-index: var(--z-toast); padding: var(--space-xs) var(--space-md); background: var(--color-ink); color: var(--color-paper); }
+.skip:focus-visible { top: var(--space-md); }
+
+/* Buttons: one primary style, Dusk's periwinkle pill */
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 var(--space-lg); border: 1px solid transparent; border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-accent-ink); font: 600 0.9375rem/1 var(--font-body); white-space: nowrap; text-decoration: none; cursor: pointer; box-shadow: inset 0 1px 0 color-mix(in oklab, var(--color-light) 35%, transparent); transition: background-color var(--dur-short) var(--ease-out), box-shadow var(--dur-short) var(--ease-out), transform var(--dur-micro) var(--ease-out); }
+.btn:hover { background: var(--color-accent-hi); box-shadow: inset 0 1px 0 color-mix(in oklab, var(--color-light) 35%, transparent), 0 0 0 4px color-mix(in oklab, var(--color-accent) 24%, transparent); }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.btn--ghost { background: color-mix(in oklab, currentColor 5%, transparent); color: inherit; border-color: color-mix(in oklab, currentColor 26%, transparent); box-shadow: none; }
+.btn--ghost:hover { background: color-mix(in oklab, currentColor 11%, transparent); box-shadow: none; }
+.btn--sm { min-height: 40px; padding: 0 var(--space-md); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+
+/* Nav: sits over the pale wash, scrolls away with the page */
+.nav { position: absolute; inset: 0 0 auto; z-index: var(--z-raised); color: var(--color-day-ink); --color-focus: var(--color-accent-deep); }
+.nav__bar { display: flex; align-items: center; justify-content: space-between; height: var(--nav-h); }
+.nav__brand { display: inline-flex; align-items: center; gap: var(--space-sm); font: 500 var(--text-lg)/1 var(--font-display); letter-spacing: var(--tracking-display); text-decoration: none; }
+.nav__brand img { flex-shrink: 0; }
+.nav__end { display: flex; align-items: center; gap: var(--space-lg); }
+.nav__link { font-weight: 500; text-decoration: none; padding: var(--space-xs) 0; }
+.nav__link:hover { text-decoration: underline; }
+
+/* Hero: the owner's folio wash, the head on its pale left, the Sounds window on the apricot glow */
+.hero { position: relative; isolation: isolate; display: flex; flex-direction: column; justify-content: flex-end; min-height: max(100svh, 760px); padding-block: calc(var(--nav-h) + var(--space-xl)) var(--fade); color: var(--color-day-ink); --color-focus: var(--color-accent-deep); }
+.hero__wash { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; object-fit: cover; z-index: -2; }
+.hero::after { content: ""; position: absolute; inset: auto 0 0; height: var(--fade); background: linear-gradient(to bottom, transparent, var(--color-paper)); z-index: -1; }
+/* the window hangs into the fade so it, not an empty band, carries the wash into slate; the copy stays above the fade */
+.hero__body { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--gap-columns); align-items: end; }
+.hero__copy { display: grid; gap: var(--space-lg); justify-items: start; align-self: center; }
+.hero__copy h1 { font-size: var(--text-display-s); max-width: 14ch; }
+.hero__copy .lead { color: var(--color-day-muted); max-width: 30ch; }
+.hero__note { font-size: var(--text-sm); color: var(--color-day-muted); }
+.shot { width: 100%; height: auto; border-radius: var(--radius-inner); filter: var(--shadow-shot); }
+.hero__shot { margin-bottom: calc(-1 * var(--fade)); }
+
+@media (max-width: 60rem) {
+  .hero { min-height: 0; padding-bottom: 0; }
+  .hero__body { grid-template-columns: minmax(0, 1fr); gap: var(--space-2xl); }
+  /* a square crop of the window's left keeps its rows legible on a phone */
+  .hero__shot { margin-bottom: 0; aspect-ratio: 1; object-fit: cover; object-position: left top; }
+  .nav__link { display: none; }
+}
+@media (max-width: 40rem) { .nav__end { display: none; } }
