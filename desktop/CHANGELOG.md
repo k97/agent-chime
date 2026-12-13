@@ -7,6 +7,21 @@ Changes to the notification engine are in the root [`CHANGELOG.md`](../CHANGELOG
 
 ## [Unreleased]
 
+## [0.1.0-alpha.12] - 2026-12-13
+
+### Changed
+
+- **Sounds:** Sound and volume are one control. The speaker turns sound off and on, and the slider sets the level. At 0% sound is off.
+- **Sounds:** Click the bell to turn notifications off or on. Hover over it to see what each one turns off.
+- **Sounds:** Notifications and Sound sit side by side.
+- **About:** The credits fit in one short list.
+- **MCP server:** The page is shorter and easier to read.
+- Shorter, clearer text on the Sessions, Sounds, Routing and Preferences pages.
+
+### Fixed
+
+- Icon buttons are centred.
+
 ## [0.1.0-alpha.11] - 2026-12-10
 
 ### Added
@@ -324,7 +339,8 @@ Agent Chime is built on
 777genius and is licensed under GPL-3.0-or-later. Icons: Solar by 480 Design,
 CC BY 4.0.
 
-[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.11...HEAD
+[Unreleased]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.12...HEAD
+[0.1.0-alpha.12]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.11...chime-v0.1.0-alpha.12
 [0.1.0-alpha.11]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.10...chime-v0.1.0-alpha.11
 [0.1.0-alpha.10]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.9...chime-v0.1.0-alpha.10
 [0.1.0-alpha.9]: https://github.com/k97/agent-chime/compare/chime-v0.1.0-alpha.8...chime-v0.1.0-alpha.9
