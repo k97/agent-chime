@@ -26,7 +26,7 @@ export const mcpHTML = () => `<div class="mcp">
     ])}
     <h2>Tools</h2>
     ${defs([
-        [code("set_session_quiet"), "Sets this chat’s alert level, only when you ask."],
+        [code("set_session_quiet"), "Sets this chat’s alert level. The agent is told to use it only when you ask."],
         [code("notify"), "Sends you an alert, e.g. when the agent needs help."],
         [code("notification_status"), "Read-only: shows the setup, including whether clicking an alert returns you to the chat."],
     ])}
@@ -37,17 +37,17 @@ export const mcpHTML = () => `<div class="mcp">
     <ul class="group rows say"><li>“Keep quiet for this session.”</li><li>“Mute all alerts in this chat.”</li><li>“Notify me if you get stuck.” (Claude Code and Codex)</li></ul>
     <h2>By agent</h2>
     ${defs([
-        ["Claude Code", `All three tools. Top level of the ${code("agent-notify")} plugin’s ${code(".mcp.json")} (installer), or ${code("mcpServers")} in ${code("~/.claude.json")} (${code("setup-notifications configure")}).` +
+        ["Claude Code", `All three tools. Top level of the ${code("agent-notify")} plugin’s ${code(".mcp.json")} (installer), or ${code("mcpServers")} in ${code("~/.claude.json")} (${code("setup-notifications configure")}), running the command above.` +
             more(`The installer adds it only if the release supports it, launched with ${cmd("portable-launch --locator &lt;file&gt;")}; installing just the plugin inside Claude doesn’t. A custom Claude config folder uses its own ${code(".claude.json")}.`)],
-        ["Codex", `All three tools. ${code("mcpServers")} in the ${code("agent-notify")} plugin’s ${code(".mcp.json")} (installer), or ${cmd("[mcp_servers.agent-chime]")} in ${code("config.toml")} (${code("setup-codex")}).` +
+        ["Codex", `All three tools. ${code("mcpServers")} in the ${code("agent-notify")} plugin’s ${code(".mcp.json")} (installer), or ${cmd("[mcp_servers.agent-chime]")} in ${code("config.toml")} in your Codex home (${code("setup-codex")}), running the command above.` +
             more(`The installer adds it only if the release supports it, launched with ${cmd("portable-launch --data-root &lt;folder&gt; --locator &lt;file&gt;")}. Codex home is ${code("~/.codex")} by default. ${code("--skip-agent-notify")} skips it.`)],
         ["Gemini CLI", `Only ${code("set_session_quiet")}, only with ${code("--chat-quiet")}. ${code("mcpServers")} in your user ${code("settings.json")} (${code("~/.gemini")} by default); runs the command above.` +
             more("That setup also adds a hook. A chat-quiet setup from an earlier install is kept.")],
         ["Qoder", `Only ${code("set_session_quiet")}, only with ${code("--chat-quiet")}; not on Windows. ${code("mcpServers")} in the ${code("agent-notifications-qoder")} plugin’s ${code(".mcp.json")}.` +
             more("Runs the plugin’s own engine copy with the command above. A chat-quiet setup from an earlier install is kept.")],
         ["Pi", `Not this server: the Agent Chime extension has its own ${code("set_session_quiet")}.`],
-        ["OpenCode", `Not this server: the Agent Chime plugin has its own ${code("set_session_quiet")} (OpenCode 1.18.33 only). OpenCode asks you first, unless an auto mode answers permission prompts by itself.`],
+        ["OpenCode", `Not this server: the Agent Chime plugin has its own ${code("set_session_quiet")} (OpenCode 1.18.33 only). OpenCode asks you first; an auto mode that answers prompts itself changes the level without you, and nothing says so.`],
         ["Cursor CLI", "No quieting from chat."],
     ])}
-    <p class="small subtle">After setup, restart the agent and start a new chat; quieting from chat needs the default control directory. In Claude Code, Gemini CLI and Qoder the tool only answers “requested” and a hook applies the level: it has changed only once the agent shows the hook’s note, such as “Agent Chime: this session is now Quiet.”</p>
+    <p class="small subtle">After setup, restart the agent and start a new chat; quieting from chat needs the default control directory. In Claude Code, Gemini CLI and Qoder, ${code("set_session_quiet")} only answers “requested” and a hook applies the level: it has changed only once the agent shows the hook’s note, such as “Agent Chime: this session is now Quiet.”</p>
 </div>`;

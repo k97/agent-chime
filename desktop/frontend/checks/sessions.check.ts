@@ -169,7 +169,7 @@ for (const [agent, ...texts] of [
     ["Qoder", ">.mcp.json<", ">mcpServers<", ">agent-notifications-qoder<", "not on Windows", "only with <code translate=\"no\">--chat-quiet</code>"],
 ]) for (const text of texts) assert.ok(agentRow(agent).includes(text), `${agent}: ${text}`);
 for (const agent of ["Pi", "OpenCode", "Cursor CLI"]) assert.ok(!/mcpServers|mcp_servers|mcp-server/.test(agentRow(agent)), agent);
-assert.match(html, /<dt>OpenCode<\/dt><dd>Not this server:[^]*1\.18\.33 only[^]*asks you first, unless an auto mode answers permission prompts by itself\.<\/dd>/);
+assert.match(html, /<dt>OpenCode<\/dt><dd>Not this server:[^]*1\.18\.33 only[^]*asks you first; an auto mode that answers prompts itself changes the level without you, and nothing says so\.<\/dd>/);
 assert.ok(html.includes("<dt>Cursor CLI</dt><dd>No quieting from chat.</dd>"));
 assert.ok(!/not yet (been )?(tried|run)/.test(html));
 for (const [value, text] of [["sound_off", "notify alerts keep their sound"], ["mute_all", "not even permission requests"]]) assert.ok(html.includes(text), value);
