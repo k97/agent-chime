@@ -267,10 +267,10 @@ function limitText(installs: Install[], canPlay: boolean, canTest: boolean, obse
     // An observer agent (Cursor, Gemini CLI, Antigravity, OpenCode) is set up, but cannot play these sounds.
     if (!canPlay && installs.some(i => i.State === State.NotDownloaded)) return "Play and Send test need the engine, and the Codex plugin is installed without it. You can still edit sounds.";
     if (!canPlay && observers) return "Play and Send test need the Claude Code or Codex engine, which isn't installed. You can still edit sounds. Set up Claude Code or Codex in Preferences > Agents.";
-    if (!canPlay) return "No engine found. You can still edit sounds. Set up Claude Code or Codex in Preferences > Agents to play sounds and send tests.";
+    if (!canPlay) return "No engine found. You can still edit sounds. To play sounds and send tests, set up Claude Code or Codex in Preferences > Agents.";
     if (canTest) return "";
-    if (installs.some(i => i.State === State.NoHelper)) return "Sounds can be edited and played. Send test needs the notification helper, which isn't installed yet.";
-    if (agent) return `${agents[agent]} runs an older engine that predates Send test. You can edit and play sounds. Send test needs the Agent Chime build.`;
+    if (installs.some(i => i.State === State.NoHelper)) return "You can edit and play sounds. Send test needs the notification helper, which isn't installed.";
+    if (agent) return `${agents[agent]} runs an older engine without Send test. You can edit and play sounds. Send test needs the Agent Chime build.`;
     return "No engine has the Agent Chime build. You can edit and play sounds. Send test needs it.";
 }
 
@@ -278,14 +278,14 @@ const volumeText = (level: number) => level ? `${level}%` : "Sound off"; // 0% t
 // The icon that leads a master control is a button that turns it off or on.
 const lead = (act: string, text: string, glyph: IconName, attrs = `title="${text}"`) => `<button class="iconbtn" data-act="${act}" aria-label="${text}" ${attrs}>${icon(glyph)}</button>`;
 // The speaker mutes or unmutes what the slider shows, which may be a volume not saved yet.
-const speaker = (on: boolean) => lead("mute", on ? "Mute sound" : "Unmute sound", on ? "volume-loud-linear" : "volume-cross-linear");
+const speaker = (on: boolean) => lead("mute", on ? "Turn sound off" : "Turn sound on", on ? "volume-loud-linear" : "volume-cross-linear");
 // The bell's help is its popover on hover; without popover it is the title, so sighted users still get it.
 const bell = (on: boolean) => lead("bell", on ? "Turn notifications off" : "Turn notifications on", on ? "bell-linear" : "bell-off-linear",
     `aria-describedby="notify-help"${popovers ? "" : ` title="${helpText.replaceAll(" <br>", "&#10;")}"`}`);
 
 // What turning each off does, under the bell on hover and keyboard focus. Manual, so a click on the bell still turns
 // Notifications off and on. Web views without popover (Safari before 17) keep it hidden, for screen readers only.
-const helpText = "Notifications off: no desktop banner and no sound. <br>Sound muted: the banner still appears, without its sound. <br>Webhooks are not affected by either.";
+const helpText = "Notifications off: no desktop banner and no sound. <br>Sound off: the banner still appears, without its sound. <br>Neither one affects webhooks.";
 const popovers = "popover" in (globalThis.HTMLElement?.prototype ?? {});
 const notifyHelp = () => popovers ? `<span id="notify-help" class="pop small" popover="manual">${helpText}</span>` : `<span id="notify-help" hidden>${helpText}</span>`;
 let helpTimer: ReturnType<typeof setTimeout> | undefined;
@@ -361,7 +361,7 @@ export function render(ctx: Ctx): string {
     return head(notesBtn) + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limitNote ? box(limit, false, [notes[0][0], "engine note"]) : ""}${warn}</div>${others}
       <div class="master">
         <div class="mc">${bell(view.DesktopEnabled)}${notifyHelp()}<span class="ctl"><label for="m-enabled">Notifications</label>${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
-        <div class="mc">${speaker(level > 0)}<span class="ctl"><label for="vol">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`, view.SoundEnabled ? "sound on" : "muted")}${only(o.volume, `data-act="inherit" data-field="volume"`, `volume ${Math.round(view.Volume * 100)}%`)}</span>
+        <div class="mc">${speaker(level > 0)}<span class="ctl"><label for="vol">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`, view.SoundEnabled ? "sound on" : "sound off")}${only(o.volume, `data-act="inherit" data-field="volume"`, `volume ${Math.round(view.Volume * 100)}%`)}</span>
           <span class="level"><input type="range" id="vol" data-act="volume" min="0" max="100" value="${level}" aria-valuetext="${volumeText(level)}"><output for="vol">${volumeText(level)}</output></span></div>
       </div>
       <div class="group"><div class="cols small subtle" aria-hidden="true"><span>Event</span><span>Sound</span><span>On</span></div>

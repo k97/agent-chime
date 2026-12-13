@@ -39,7 +39,7 @@ export function enqueue(ctx: Ctx, job: () => Promise<void>, failed: (n: Notice) 
     queue = queue.then(job).catch(e => failed({html: message(e), bad: true})).then(() => ctx.render());
 }
 
-const dropped = "Changes not saved yet, including a title being typed, were dropped; make them again if you still want them.";
+const dropped = "Changes not saved yet were dropped, including a title being typed. Make them again if you still want them.";
 /** Whether a failed save leaves the screen unsure of the file, so it is read again. */
 export const mustReload = (text: string) => /ConfigConflict|ConfigCommitUncertain|ConfigRecoveryRequired/.test(text);
 /** What to say once it has been; reloaded is false when that read failed too; lost says what a page loses. */

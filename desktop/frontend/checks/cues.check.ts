@@ -27,7 +27,7 @@ assert.match(allNotes([{...seen, Agent: "gemini"}, {...seen, Agent: "antigravity
 assert.deepEqual(allNotes([{...seen, Agent: "gemini"}, {...seen, Agent: "antigravity"}, seen]).map(n => n.agents), [["gemini", "antigravity"], ["opencode"]]);
 
 // The pinned switches and labels, each switch showing its stored value.
-assert.match(html, /OpenCode plays only your system's default sound\. Sound files, volume and titles can't be changed for it\./);
+assert.match(html, /OpenCode plays only your system's default sound\. You can't change its sound files, volume or titles\./);
 // The note is one spaced block above whatever follows it, for every observer tab that shows it.
 assert.match(readFileSync(new URL("../src/style.css", import.meta.url), "utf8"), /^\.intro \{ margin-bottom: 16px; \}$/m);
 for (const [agent, state] of [["opencode", "managed"], ["cursor", "managed"], ["opencode", "no-consent"]]) {
@@ -43,7 +43,7 @@ assert.ok(!html.includes("Use default") && !html.includes("Grok Build"));
 // Cursor: its own line, and overrides that can be undone unless the screen is read-only.
 const cursor = {...view, Agent: "cursor", SoundOverridden: true, Events: [{Status: "agent_stopping", Enabled: false, Overridden: true}]};
 const own = cueHTML(cursor, {...seen, Agent: "cursor"}, g);
-assert.ok(own.includes("Checked with Cursor CLI before the Grok Build rename; newer releases are not yet verified."));
+assert.ok(own.includes("Checked with Cursor CLI before the Grok Build rename.") && !own.includes("not yet verified"));
 assert.ok(own.includes(">Agent stopped</label>"));
 assert.equal(own.match(/Only Cursor CLI · <button[^>]*>Use default/g)!.length, 2);
 const locked = cueHTML({...cursor, ReadOnly: "<b>old</b>"}, {...seen, Agent: "cursor"}, g);

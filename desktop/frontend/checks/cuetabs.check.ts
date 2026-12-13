@@ -629,10 +629,10 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
     const html = sounds.render(ctx);
     assert.ok(!html.includes("m-sound") && !html.includes("sound-master"), "no separate Sound switch");
     const {icon} = await import("../src/icons.ts");
-    assert.ok(html.includes(`data-act="mute" aria-label="Unmute sound" title="Unmute sound">${icon("volume-cross-linear")}</button>`), "muted: the speaker offers to unmute");
+    assert.ok(html.includes(`data-act="mute" aria-label="Turn sound on" title="Turn sound on">${icon("volume-cross-linear")}</button>`), "muted: the speaker offers to unmute");
     assert.match(html, /<label for="vol">Sound<\/label>/, "the slider is labelled Sound");
     assert.match(html, /id="vol" data-act="volume" min="0" max="100" value="0" aria-valuetext="Sound off"/, "muted shows 0, not the stored 40%");
-    assert.match(html, /Only Claude Code: muted · <button class="linkbtn" data-act="inherit" data-field="sound">Use default/);
+    assert.match(html, /Only Claude Code: sound off · <button class="linkbtn" data-act="inherit" data-field="sound">Use default/);
     assert.match(html, /Only Claude Code: volume 40% · <button class="linkbtn" data-act="inherit" data-field="volume">Use default/);
     calls.length = 0;
     sounds.click(ctx, button({act: "mute"}));
@@ -656,8 +656,8 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
     assert.deepEqual(changes(), [[{Status: "", Field: "volume", Value: 0, Inherit: false}], [{Status: "", Field: "sound", Value: true, Inherit: false}]], "the 0 first, then unmute");
     // The bell flips the Notifications switch the same way, its icon and name following the setting.
     // With no popover API, as here, the help is hidden for screen readers and is the bell's title for everyone else.
-    assert.ok(html.includes(`data-act="bell" aria-label="Turn notifications off" aria-describedby="notify-help" title="Notifications off: no desktop banner and no sound.&#10;Sound muted: the banner still appears, without its sound.&#10;Webhooks are not affected by either.">${icon("bell-linear")}</button>`));
-    assert.match(html, /<span id="notify-help" hidden>Notifications off: no desktop banner and no sound\. <br>Sound muted: the banner still appears, without its sound\. <br>Webhooks are not affected by either\.<\/span>/);
+    assert.ok(html.includes(`data-act="bell" aria-label="Turn notifications off" aria-describedby="notify-help" title="Notifications off: no desktop banner and no sound.&#10;Sound off: the banner still appears, without its sound.&#10;Neither one affects webhooks.">${icon("bell-linear")}</button>`));
+    assert.match(html, /<span id="notify-help" hidden>Notifications off: no desktop banner and no sound\. <br>Sound off: the banner still appears, without its sound\. <br>Neither one affects webhooks\.<\/span>/);
     calls.length = 0;
     sounds.click(ctx, button({act: "bell"}));
     await settle();

@@ -28,8 +28,8 @@ const notice = (html: string, close?: string | null) => close === null ? "" : `<
 export function cueHTML(view: CueView | null, seen: Seen, glyph: (name: Lead) => string, close?: (key: string, name: string) => string | null,
     reason?: (html: string, key: string, name: string) => string): string {
     const [name, guide] = agents[seen.Agent] ?? [esc(seen.Agent), ""];
-    const intro = `<div class="intro"><p class="subtle">${name} plays only your system's default sound. Sound files, volume and titles can't be changed for it.</p>`
-        + (seen.Agent === "cursor" ? `<p class="subtle">Checked with Cursor CLI before the Grok Build rename; newer releases are not yet verified.</p>` : "") + `</div>`;
+    const intro = `<div class="intro"><p class="subtle">${name} plays only your system's default sound. You can't change its sound files, volume or titles.</p>`
+        + (seen.Agent === "cursor" ? `<p class="subtle">Checked with Cursor CLI before the Grok Build rename.</p>` : "") + `</div>`;
     const link = guide ? `<button class="linkbtn" data-url="${docs}${guide}">${name} setup guide</button>` : `${name} setup guide`;
     if (seen.State !== "managed") {
         const key = `sounds-reason-closed:${seen.Agent}`, html = `${esc(seen.Reason)} See the ${link}.`, what = `${name} setup note`, btn = close?.(key, what);
