@@ -52,7 +52,7 @@ export function render(ctx: Ctx): string {
     const body: Record<string, () => string> = {
         // A ready engine needs nothing from the user, so only a warning gets a line. Closed, it stays hidden until the next update.
         agents: () => `${ok || closed(ctx, bannerKey) ? "" : `<div class="banner warn" id="engine-banner" tabindex="-1"><strong class="status">${html}</strong>${closeBtn(bannerKey, "engine status")}</div>`}
-      ${picker.render(ctx, {first: false, note: `<p class="small subtle footnote">Ollama runs models and sends no notifications of its own. An agent started with ollama launch is that agent: set up notifications for it. This combination is not yet verified.</p>`})}`,
+      ${picker.render(ctx, {first: false, note: `<p class="small subtle footnote">Ollama sends no notifications itself. For an agent started with ollama launch, set up that agent. Not yet verified.</p>`})}`,
         general: () => `<h2>System</h2>
       <div class="group">${setting("System notification settings", mac ? "Focus settings apply automatically." : "", "os", `${icon("square-top-down-linear")}Open`)}
         ${setting("Settings file", `Templates, webhook headers, terminal and other settings without a control here.${ctx.path ? `<br><span class="path" translate="no">${esc(ctx.path)}</span>` : ""}`, "file", `${icon("square-top-down-linear")}Open`)}</div>

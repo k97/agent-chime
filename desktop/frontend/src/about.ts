@@ -11,7 +11,7 @@ export const version = "0.1.0-alpha.11";
 export const repo = "https://github.com/k97/agent-chime";
 let failure = "";
 
-const link = (url: string, text: string) => `<button class="linkbtn" data-url="${url}">${text}</button>`;
+const link = (url: string, text: string) => `<button class="linkbtn quiet" data-url="${url}">${text}</button>`;
 const line = (title: string, text: string, button = "") => `<div class="frow"><span><span class="name">${title}</span><span class="small subtle">${text}</span></span>${button}</div>`;
 const credit = (term: string, text: string) => `<dt>${term}</dt><dd>${text}</dd>`;
 const open = (url: string, text: string) => `<button class="btn" data-url="${url}">${icon("square-top-down-linear")}${text}</button>`;
