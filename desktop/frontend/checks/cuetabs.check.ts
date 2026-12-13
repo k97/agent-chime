@@ -655,8 +655,8 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
     await settle();
     assert.deepEqual(changes(), [[{Status: "", Field: "volume", Value: 0, Inherit: false}], [{Status: "", Field: "sound", Value: true, Inherit: false}]], "the 0 first, then unmute");
     // The bell flips the Notifications switch the same way, its icon and name following the setting.
-    assert.ok(html.includes(`data-act="bell" aria-label="Turn notifications off" aria-describedby="notify-help">${icon("bell-linear")}</button>`), "no title: the help shows on hover");
-    // The help it describes: here, with no popover API, hidden and read only by screen readers.
+    // With no popover API, as here, the help is hidden for screen readers and is the bell's title for everyone else.
+    assert.ok(html.includes(`data-act="bell" aria-label="Turn notifications off" aria-describedby="notify-help" title="Notifications off: no desktop banner and no sound.&#10;Sound muted: the banner still appears, without its sound.&#10;Webhooks are not affected by either.">${icon("bell-linear")}</button>`));
     assert.match(html, /<span id="notify-help" hidden>Notifications off: no desktop banner and no sound\. <br>Sound muted: the banner still appears, without its sound\. <br>Webhooks are not affected by either\.<\/span>/);
     calls.length = 0;
     sounds.click(ctx, button({act: "bell"}));

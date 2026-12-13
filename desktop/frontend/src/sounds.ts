@@ -251,7 +251,7 @@ function row(ev: Event, label: string, glyph: IconName, canPlay: boolean, canTes
     // Dimmed when it cannot notify: its own switch or the desktop master switch is off.
     return `<li data-key="${status}" class="${playing === status ? "playing" : ""}"><div class="row ${ev.Enabled && view!.DesktopEnabled ? "" : "off-row"}">
         ${icon(glyph)}
-        <span><span class="name">${label}</span>${only(ev.Overridden, `data-act="default"`)}
+        <span><span class="name" title="${label}">${label}</span>${only(ev.Overridden, `data-act="default"`)}
           ${ev.SoundMissing ? `<span class="note bad" translate="no">File missing: ${esc(ev.Sound)}</span>` : ""}</span>
         <span class="select"><select data-act="sound" aria-label="Sound for ${label}" ${ev.SoundMissing ? `class="missing"` : ""}>${options(ev)}</select>${icon("alt-arrow-down-linear")}</span>
         <button class="iconbtn play" data-act="play" aria-label="Play ${label} sound" title="${playTitle}" ${canPlay && !ev.SoundMissing ? "" : "disabled"}>${icon("play-linear")}</button>
@@ -279,8 +279,9 @@ const volumeText = (level: number) => level ? `${level}%` : "Sound off"; // 0% t
 const lead = (act: string, text: string, glyph: IconName, attrs = `title="${text}"`) => `<button class="iconbtn" data-act="${act}" aria-label="${text}" ${attrs}>${icon(glyph)}</button>`;
 // The speaker mutes or unmutes what the slider shows, which may be a volume not saved yet.
 const speaker = (on: boolean) => lead("mute", on ? "Mute sound" : "Unmute sound", on ? "volume-loud-linear" : "volume-cross-linear");
-// No title on the bell: its help popover shows on hover instead.
-const bell = (on: boolean) => lead("bell", on ? "Turn notifications off" : "Turn notifications on", on ? "bell-linear" : "bell-off-linear", `aria-describedby="notify-help"`);
+// The bell's help is its popover on hover; without popover it is the title, so sighted users still get it.
+const bell = (on: boolean) => lead("bell", on ? "Turn notifications off" : "Turn notifications on", on ? "bell-linear" : "bell-off-linear",
+    `aria-describedby="notify-help"${popovers ? "" : ` title="${helpText.replaceAll(" <br>", "&#10;")}"`}`);
 
 // What turning each off does, under the bell on hover and keyboard focus. Manual, so a click on the bell still turns
 // Notifications off and on. Web views without popover (Safari before 17) keep it hidden, for screen readers only.
@@ -289,8 +290,10 @@ const popovers = "popover" in (globalThis.HTMLElement?.prototype ?? {});
 const notifyHelp = () => popovers ? `<span id="notify-help" class="pop small" popover="manual">${helpText}</span>` : `<span id="notify-help" hidden>${helpText}</span>`;
 let helpTimer: ReturnType<typeof setTimeout> | undefined;
 function showHelp(bellBtn: Element) {
+    // A render during the hover delay replaced the bell: place the popover under the new one, never at 0,0.
+    if (!bellBtn.isConnected) bellBtn = document.querySelector('[data-act="bell"]') ?? bellBtn;
     const pop = document.getElementById("notify-help");
-    if (!pop || pop.matches(":popover-open")) return;
+    if (!pop || !bellBtn.isConnected || pop.matches(":popover-open")) return;
     const at = bellBtn.getBoundingClientRect();
     pop.style.top = `${at.bottom + 6}px`;
     pop.style.left = `${at.left}px`;
