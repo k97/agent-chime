@@ -13,7 +13,6 @@ const event = (Status: string) => ({Status, Title: "t", Sound: "/s.mp3", Enabled
 // The sound tabs of observers: their own events, and Pi its own file.
 const own: Record<string, object> = {pi: {Path: "/pi/config.json", Events: [event("task_complete")]}, qoder: {Events: [event("agent_error")]}};
 Object.assign(globalThis, {
-    HTMLElement: class {},
     Browser: {OpenURL: async (url: string) => void calls.push(["OpenURL", url])},
     App: {
         LoadCues: async (a: string) => (calls.push(["LoadCues", a]), views[a]),

@@ -281,16 +281,6 @@ const lead = (act: string, text: string, glyph: IconName) => `<button class="ico
 const speaker = (on: boolean) => lead("mute", on ? "Mute sound" : "Unmute sound", on ? "volume-loud-linear" : "volume-cross-linear");
 const bell = (on: boolean) => lead("bell", on ? "Turn notifications off" : "Turn notifications on", on ? "bell-linear" : "bell-off-linear");
 
-// The Notifications label, with what it means next to it.
-function notifyLabel() {
-    const label = `<label for="m-enabled">Notifications</label>`;
-    const text = "Notifications off: no desktop banner and no sound.<br>Sound muted: the banner still appears, without its sound.<br>Webhooks are not affected by either.";
-    // Web views without popover (Safari before 17) would show it unstyled all the time: make it a plain note there.
-    if (!("popover" in HTMLElement.prototype)) return `${label}<span class="small subtle">${text}</span>`;
-    return `<span class="lbl">${label}<button class="iconbtn info" data-act="info" popovertarget="notify-help" aria-label="About Notifications and Sound" aria-describedby="notify-help" title="What does this turn off?">${icon("info-circle-linear")}</button></span>
-        <span id="notify-help" class="pop small" popover>${text}</span>`;
-}
-
 // One banner line: the agents' icons (named for screen readers), then what they share.
 const noteLine = (n: {agents: string[]; text: string}) => `<span class="line">${n.agents.map(a =>
     `<span role="img" aria-label="${agents[a]}" title="${agents[a]}">${icon(agentIcons[a])}</span>`).join('<span class="sr">, </span>')}<span class="sr">: </span>${n.text}</span>`;
@@ -331,7 +321,7 @@ export function render(ctx: Ctx): string {
         + (linesNote ? box(lines.map(noteLine).join(""), false, [notes[1][0], "other agents note"]) : "");
     return head(notesBtn) + `<div aria-live="polite">${recoveredBoxes()}${notice ? box(notice.html, notice.bad) : ""}${limitNote ? box(limit, false, [notes[0][0], "engine note"]) : ""}${warn}</div>${others}
       <div class="master">
-        <div class="mc">${bell(view.DesktopEnabled)}<span class="ctl">${notifyLabel()}${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
+        <div class="mc">${bell(view.DesktopEnabled)}<span class="ctl"><label for="m-enabled">Notifications</label>${only(o.enabled, `data-act="inherit" data-field="enabled"`)}</span>${toggle(view.DesktopEnabled, "notify", `id="m-enabled"`)}</div>
         <div class="mc">${speaker(level > 0)}<span class="ctl"><label for="vol">Sound</label>${only(o.sound, `data-act="inherit" data-field="sound"`, view.SoundEnabled ? "sound on" : "muted")}${only(o.volume, `data-act="inherit" data-field="volume"`, `volume ${Math.round(view.Volume * 100)}%`)}</span>
           <span class="level"><input type="range" id="vol" data-act="volume" min="0" max="100" value="${level}" aria-valuetext="${volumeText(level)}"><output for="vol">${volumeText(level)}</output></span></div>
       </div>
@@ -360,12 +350,6 @@ export function click(ctx: Ctx, b: HTMLButtonElement) {
         return cues.click(ctx, b);
     }
     const scope = shownScope();
-    if (b.dataset.act === "info") { // runs before the popover opens; reading help keeps the notice
-        const pop = document.getElementById("notify-help")!, at = b.parentElement!.getBoundingClientRect();
-        pop.style.top = `${at.bottom + 6}px`;
-        pop.style.left = `${at.left}px`;
-        return;
-    }
     if (b.dataset.act === "notes") { // no action on the settings: a notice stays. Only this tab's notes.
         const shown = notes.some(([k, text]) => text && !closed(ctx, k));
         return closeNote(ctx, notes.filter(n => n[1]).map(n => n[0]), `[data-act="notes"]`, !shown);

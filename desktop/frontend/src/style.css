@@ -174,11 +174,6 @@ fieldset.pills { border: 0; margin: 0 0 20px; padding: 0; display: flex; flex-wr
 @media (prefers-contrast: more) { .master { border-color: var(--border); } }
 output { min-width: 72px; font-variant-numeric: tabular-nums; text-align: end; } /* flush with the switch above; "Sound off" never shifts the slider */
 .lbl { display: flex; align-items: center; gap: 4px; }
-/* 30 by 26px hit area, without growing the row. The margin sets its glyph 10px from the label, as the head's Notes glyph is from the title. */
-.iconbtn.info { width: 22px; height: 22px; margin-left: 2px; color: var(--text-subtle); }
-.iconbtn.info::after { inset: -4px -4px 0; } /* clear of "Use default" below */
-.iconbtn.info .i { width: 16px; height: 16px; }
-.pop:popover-open { position: fixed; inset: auto; margin: 0; max-width: 300px; padding: 10px 14px; background: var(--raised); color: var(--text); border: 1px solid var(--line); border-radius: var(--r-m); box-shadow: 0 4px 16px #00000033; }
 input.toggle { margin: 0; cursor: pointer; }
 .no-switch input.toggle { width: 18px; height: 18px; } /* engines without the native switch show a checkbox */
 
