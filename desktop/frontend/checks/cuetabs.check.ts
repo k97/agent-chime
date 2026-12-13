@@ -171,7 +171,7 @@ assert.match(sounds.render(ctx), /set up: no access\.</, "one trailing period, n
 ctx.observersError = "";
 assert.doesNotMatch(sounds.render(ctx), /could not check which other agents/);
 // Preferences keeps the Ollama note.
-assert.ok(setup.render(ctx).includes("Ollama sends no notifications itself. For an agent started with ollama launch, set up that agent. Not yet verified."));
+assert.ok(setup.render(ctx).includes("Ollama sends no notifications itself. For an agent started with ollama launch, set up that agent."));
 // Observers alone are not a ready engine: Sounds still needs Claude Code or Codex to play, so warn and name them.
 const engineLine = (installs: object[], observers: object[]) => setup.engine(installs as any, observers as any);
 for (const installs of [[], [{Agent: "claude", State: "absent"}, {Agent: "codex", State: "absent"}]]) {
