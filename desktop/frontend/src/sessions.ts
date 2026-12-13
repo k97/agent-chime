@@ -63,7 +63,7 @@ function startAs(current: string) {
 }
 
 function list(rows: Row[]) {
-    if (!rows.length) return `<p class="subtle">No sessions yet. A session appears after its first alert, or once you set its level from chat.</p>`;
+    if (!rows.length) return `<p class="subtle">No sessions yet. A session appears here after its first alert, or after you set its level from chat.</p>`;
     const now = Date.now();
     return `<div class="group"><ul class="rows">${rows.map(r => rowHTML(r, now)).join("")}</ul></div>`;
 }
@@ -85,7 +85,7 @@ export function render(_ctx: Ctx): string {
     if (loadError) return head + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
     if (!view) return head + `<p class="subtle" role="status">Loading sessions…</p>`;
     return head + list(view.sessions ?? [])
-        + `<p class="small subtle footnote">Quiet stops “done” and “review” alerts. Questions, permission requests and errors still come through.</p>`;
+        + `<p class="small subtle footnote">Quiet stops “done” and “review” alerts. Questions, permission requests and errors still arrive.</p>`;
 }
 
 export function click(ctx: Ctx, b: HTMLButtonElement) {

@@ -74,7 +74,7 @@ await settle();
 assert.ok(checked("notify") && html.includes("web"));
 assert.ok(html.includes("<h1>Sessions</h1>") && html.includes("New sessions start as"));
 assert.match(html, /<select data-act="default-level">/);
-assert.ok(html.includes("Quiet stops “done” and “review” alerts. Questions, permission requests and errors still come through."));
+assert.ok(html.includes("Quiet stops “done” and “review” alerts. Questions, permission requests and errors still arrive."));
 
 // Unchanged data is not drawn again, so focus and an open select survive.
 let before = draws;
@@ -149,7 +149,7 @@ assert.ok(html.includes('name="level-') && !html.includes("no access"));
 stored = {default: "notify", sessions: []};
 page.refresh(ctx);
 await settle();
-assert.ok(html.includes("No sessions yet. A session appears after its first alert, or once you set its level from chat."));
+assert.ok(html.includes("No sessions yet. A session appears here after its first alert, or after you set its level from chat."));
 
 // The MCP server tab: chosen by radio, kept across polls, and shown even when sessions cannot be read.
 assert.match(html, /name="sessions-tab" value="active" checked/);
@@ -157,7 +157,7 @@ page.change(ctx, {name: "sessions-tab", value: "mcp", dataset: {}, closest: () =
 assert.match(html, /name="sessions-tab" value="mcp" checked/);
 assert.ok(html.includes("<legend>Sessions view</legend>"));
 assert.equal(html.match(/name="sessions-tab"[^>]*><svg /g)!.length, 2); // each tab has its icon; tsc checks the keys
-for (const text of ["<h2>Tools</h2>", "<h2>Quiet levels</h2>", ">set_session_quiet<", ">notify<", ">notification_status<", "Sound and volume aren’t set from chat; use the Sounds page.", "needs the default control directory", "only answers “requested”", "Agent Chime: this session is now Quiet.", ">--chat-quiet<"]) assert.ok(html.includes(text), text);
+for (const text of ["<h2>Tools</h2>", "<h2>Quiet levels</h2>", ">set_session_quiet<", ">notify<", ">notification_status<", "Sound and volume aren’t set from chat. Use the Sounds page.", "needs the default control directory", "only answers “requested”", "Agent Chime: this session is now Quiet.", ">--chat-quiet<"]) assert.ok(html.includes(text), text);
 assert.ok(!html.includes("Gemini setup adds the server"));
 for (const text of ["<h2>Connection</h2>", "Local stdio, started by the agent. No URL or port.", "Agent Chime doesn’t install it or detect it.", ">&lt;engine&gt; mcp-server --integration &lt;agent&gt;<", ">agent-chime<", ">agent-notifications<", ">agent-notify<", ">agent_notifications<"]) assert.ok(html.includes(text), text);
 assert.ok(!/<(engine|agent|file|folder)>/.test(html) && !/https?:|localhost|127\.0\.0\.1/.test(html.replace(/<svg[^]*?<\/svg>/g, "")));
@@ -165,11 +165,11 @@ const agentRow = (agent: string) => html.match(new RegExp(`<dt>${agent}</dt><dd>
 for (const [agent, ...texts] of [
     ["Claude Code", ">.mcp.json<", ">portable-launch --locator &lt;file&gt;<", ">~/.claude.json<", ">mcpServers<"],
     ["Codex", ">.mcp.json<", ">portable-launch --data-root &lt;folder&gt; --locator &lt;file&gt;<", ">[mcp_servers.agent-chime]<", ">config.toml<"],
-    ["Gemini CLI", ">settings.json<", ">mcpServers<", "runs the command above", "only with <code translate=\"no\">--chat-quiet</code>"],
+    ["Gemini CLI", ">settings.json<", ">mcpServers<", "running the command above", "only with <code translate=\"no\">--chat-quiet</code>"],
     ["Qoder", ">.mcp.json<", ">mcpServers<", ">agent-notifications-qoder<", "not on Windows", "only with <code translate=\"no\">--chat-quiet</code>"],
 ]) for (const text of texts) assert.ok(agentRow(agent).includes(text), `${agent}: ${text}`);
 for (const agent of ["Pi", "OpenCode", "Cursor CLI"]) assert.ok(!/mcpServers|mcp_servers|mcp-server/.test(agentRow(agent)), agent);
-assert.match(html, /<dt>OpenCode<\/dt><dd>Not this server:[^]*1\.18\.33 only[^]*asks you first; an auto mode that answers prompts itself changes the level without you, and nothing says so\.<\/dd>/);
+assert.match(html, /<dt>OpenCode<\/dt><dd>Not this server:[^]*1\.18\.33 only[^]*asks you first\. An auto mode that answers prompts itself changes the level without you, and nothing says so\.<\/dd>/);
 assert.ok(html.includes("<dt>Cursor CLI</dt><dd>No quieting from chat.</dd>"));
 assert.ok(!/not yet (been )?(tried|run)/.test(html));
 for (const [value, text] of [["sound_off", "notify alerts keep their sound"], ["mute_all", "not even permission requests"]]) assert.ok(html.includes(text), value);
