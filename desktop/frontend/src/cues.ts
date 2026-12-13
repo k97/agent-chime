@@ -84,7 +84,7 @@ export function render(seen: Seen, ctx?: Ctx): string {
     const note = notices.get(seen.Agent);
     const top = `<div aria-live="polite">${note ? box(note.html, note.bad) : ""}</div>`;
     if (seen.State === "managed" && loadError) return top + box(loadError, true) + `<button class="btn" data-act="reload">${icon("refresh-linear")}Try again</button>`;
-    return top + cueHTML(fresh ? views.get(seen.Agent) ?? null : null, seen, ctx && closer(ctx), ctx && ((html, key, name) => box(html, false, [key, name])), icon);
+    return top + cueHTML(fresh ? views.get(seen.Agent) ?? null : null, seen, icon, ctx && closer(ctx), ctx && ((html, key, name) => box(html, false, [key, name])));
 }
 
 function save(ctx: Ctx, change: CueChange) {

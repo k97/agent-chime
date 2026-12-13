@@ -564,7 +564,10 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
         assert.ok(html.includes(text) && html.includes(`data-note="${key}"`), `${agent}: closable`);
         if (state === "no-consent") assert.ok(html.slice(html.lastIndexOf('<p class="notice')).startsWith(`<p class="notice soft">${icon("info-circle-linear")}<span>off at setup See the `)
             && html.endsWith(`</span>${cues.closeBtn(key, "Cursor CLI setup note")}</p>`), `${agent}: the reason is the soft info note Pi and Qoder show, its close button named for it`);
-        else assert.ok(html.includes(`aria-label="Close OpenCode read-only note"`), `${agent}: its close button is named for it`);
+        else {
+            assert.ok(html.includes(`aria-label="Close OpenCode read-only note"`), `${agent}: its close button is named for it`);
+            for (const act of ["cue-notify-turn", "cue-sound-turn"]) assert.match(html, new RegExp(`<button class="iconbtn" data-act="${act}"[^>]* disabled>`), `${agent}: read-only, ${act} is off`);
+        }
         sounds.click(ctx, button({act: "close-note", note: key}));
         assert.equal(store.get(key), version, agent);
         assert.equal(ctx.focus, 'input[name="agent"]:checked', `${agent}: focus to the agent tab`);
@@ -636,6 +639,22 @@ assert.deepEqual(calls, [["OpenSoundSettings"]], "Preferences passes the picker'
     sounds.click(ctx, button({act: "mute"}));
     await settle();
     assert.deepEqual(sent("Save"), [["Save", "claude", "s", [{Status: "", Field: "sound", Value: true, Inherit: false}]]], "unmute sets only sound: the stored volume comes back");
+    // The speaker acts on the level shown, so a volume not saved yet goes first and decides it.
+    const slider = (value: string) => ({dataset: {act: "volume"}, value, name: "", closest: () => null}) as any;
+    const changes = () => sent("Save").map(c => c[3]);
+    calls.length = 0;
+    await sounds.change(ctx, slider("60"), "change"); // muted, the slider dragged up: it shows 60%
+    sounds.click(ctx, button({act: "mute"}));
+    await settle();
+    assert.deepEqual(changes(), [[{Status: "", Field: "volume", Value: .6, Inherit: false}], [{Status: "", Field: "sound", Value: false, Inherit: false}]], "the volume first, then mute");
+    own.claude = {...own.claude, SoundEnabled: true};
+    sounds.click(ctx, button({act: "reload"}));
+    await settle();
+    calls.length = 0;
+    await sounds.change(ctx, slider("0"), "change"); // sound on, the slider dragged to 0: it shows Sound off
+    sounds.click(ctx, button({act: "mute"}));
+    await settle();
+    assert.deepEqual(changes(), [[{Status: "", Field: "volume", Value: 0, Inherit: false}], [{Status: "", Field: "sound", Value: true, Inherit: false}]], "the 0 first, then unmute");
     // The bell flips the Notifications switch the same way, its icon and name following the setting.
     assert.ok(html.includes(`data-act="bell" aria-label="Turn notifications off" title="Turn notifications off">${icon("bell-linear")}</button>`));
     calls.length = 0;

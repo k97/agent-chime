@@ -21,11 +21,12 @@ const esc = (s: string) => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;"
 const notice = (html: string, close?: string | null) => close === null ? "" : `<p class="notice"><span>${html}</span>${close ?? ""}</p>`; // null: closed
 
 /** The screen below the heading. Without a managed agent and its settings it has no controls.
+ *  glyph draws the icon that leads each master switch, a button that flips it as on the Sounds tab; required, as the card's
+ *  grid keeps a column for it.
  *  close gives the close button of the note it names, or null while that note is closed (unset draws the notes plain).
- *  reason draws the reason note, closable by its key, in the look every reason shares (unset draws it plain).
- *  glyph draws the icon that leads each master switch, a button that flips it as on the Sounds tab (unset draws none). */
-export function cueHTML(view: CueView | null, seen: Seen, close?: (key: string, name: string) => string | null, reason?: (html: string, key: string, name: string) => string,
-    glyph?: (name: Lead) => string): string {
+ *  reason draws the reason note, closable by its key, in the look every reason shares (unset draws it plain). */
+export function cueHTML(view: CueView | null, seen: Seen, glyph: (name: Lead) => string, close?: (key: string, name: string) => string | null,
+    reason?: (html: string, key: string, name: string) => string): string {
     const [name, guide] = agents[seen.Agent] ?? [esc(seen.Agent), ""];
     const intro = `<div class="intro"><p class="subtle">${name} plays only your system's default sound. Sound files, volume and titles can't be changed for it.</p>`
         + (seen.Agent === "cursor" ? `<p class="subtle">Checked with Cursor CLI before the Grok Build rename; newer releases are not yet verified.</p>` : "") + `</div>`;
@@ -44,7 +45,7 @@ export function cueHTML(view: CueView | null, seen: Seen, close?: (key: string, 
         over ? `<span class="note">Only ${name} · <button class="linkbtn" ${attrs} ${off}>Use default</button></span>` : "";
     const master = ([on, offGlyph]: [Lead, Lead], label: string, act: string, checked: boolean, over: boolean, field: string) => {
         const turn = `Turn ${label.toLowerCase()} ${checked ? "off" : "on"}`;
-        const lead = glyph ? `<button class="iconbtn" data-act="${act}-turn" data-field="${field}" data-on="${!checked}" aria-label="${turn}" title="${turn}" ${off}>${glyph(checked ? on : offGlyph)}</button>` : "";
+        const lead = `<button class="iconbtn" data-act="${act}-turn" data-field="${field}" data-on="${!checked}" aria-label="${turn}" title="${turn}" ${off}>${glyph(checked ? on : offGlyph)}</button>`;
         return `<div class="mc">${lead}<span class="ctl"><label for="${act}">${label}</label>${only(over, `data-act="cue-inherit" data-field="${field}"`)}</span>${toggle(checked, act, act)}</div>`;
     };
     // data-key sits on the row, where main.ts looks for it to put focus back after a render.
