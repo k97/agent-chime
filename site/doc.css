@@ -1,0 +1,40 @@
+/* Hallmark · doc.css: the document-page layer of the Hallmark Dusk build (credits, terms, privacy, mcp), linked after styles.css · copy: verbatim (licence terms, attributions and privacy facts the owner asked for; a document, not a landing page) */
+/* Hallmark · waive 59 · each section opens on a hairline rule, 104px apart · a document separates its sections with rules, not landing-page bands */
+/* Hallmark · waive 77 · the body holds a 68ch reading measure · prose pages read at 60 to 75ch, so the licence and privacy text stays narrow on purpose */
+/* Hallmark · waive 78 · h2 heads at text-2xl under the h1 · a long document carries inline section heads, not display heads */
+/* Hallmark · waive 79 · the h1 block opens the document and the first section follows it · these pages have no hero; the reader starts reading at once */
+
+/* the nav is the same floating pill as the home page (styles.css); body pads below it when there is no hero */
+
+.doc__body { padding-block: var(--space-2xl) var(--section-gap-s); }
+.doc__body > * { max-width: 68ch; }
+.doc__body h1 { font-size: var(--text-display-s); }
+.doc__date { margin-top: var(--space-lg); color: var(--color-muted); font-size: var(--text-sm); }
+.doc__lead { margin-top: var(--space-lg); color: var(--color-ink-2); }
+
+.doc__body section { display: grid; gap: var(--space-md); margin-top: var(--space-2xl); padding-top: var(--space-xl); border-top: var(--rule-hair) solid var(--color-rule); }
+.doc__body h2 { font-size: var(--text-2xl); max-width: none; }
+.doc__body h3 { font-size: var(--text-lg); margin-top: var(--space-md); }
+.doc__body section p, .doc__body section li, .doc__body dd { color: var(--color-ink-2); line-height: 1.7; }
+.doc__body ul { margin: 0; padding-left: 1.25em; display: grid; gap: var(--space-xs); }
+.doc__body a { color: var(--color-ink); }
+.doc__body a:hover { color: var(--color-accent-hi); }
+
+.doc__body dl { margin: 0; }
+.doc__body dl div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: var(--space-md); padding-block: var(--space-sm); border-top: var(--rule-hair) solid var(--color-rule); }
+.doc__body dt { font-weight: 500; }
+.doc__body dd { margin: 0; min-width: 0; }
+
+.doc__body pre { margin: 0; padding: var(--space-md) var(--space-lg); border-radius: var(--radius-inner); background: var(--color-paper-2); color: var(--color-ink); white-space: pre-wrap; overflow-wrap: anywhere; }
+.doc__body pre code { font-size: var(--text-sm); line-height: 1.6; }
+.doc__body :not(pre) > code { overflow-wrap: anywhere; color: var(--color-ink); }
+
+.doc__body table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.doc__body th, .doc__body td { padding: var(--space-xs) var(--space-sm) var(--space-xs) 0; border-top: var(--rule-hair) solid var(--color-rule); text-align: left; vertical-align: top; }
+.doc__body th { font-weight: 500; color: var(--color-muted); }
+.doc__body td { color: var(--color-ink-2); }
+
+@media (max-width: 40rem) {
+  .doc__body dl div { grid-template-columns: minmax(0, 1fr); gap: var(--space-2xs); }
+  .doc__body table { display: block; overflow-x: auto; }
+}
