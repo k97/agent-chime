@@ -10,8 +10,12 @@
   <meta property="og:description" content="Choose which agent events reach you, how they sound, and where.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://agentchime.rkarthik.co/">
-  <meta property="og:image" content="https://agentchime.rkarthik.co/assets/sounds.webp">
+  <meta property="og:image" content="https://agentchime.rkarthik.co/assets/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Agent Chime’s home page: the headline “Know when your agent needs you.” beside the app’s Sounds screen, with a row per agent event, its sound and an on switch.">
   <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://agentchime.rkarthik.co/assets/og.png">
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
@@ -45,6 +49,44 @@
         "author": { "@type": "Person", "name": "Karthik Rajendran", "url": "https://rkarthik.co/" },
         "publisher": { "@id": "https://agentchime.rkarthik.co/#organization" },
         "sameAs": ["https://github.com/k97/agent-chime"]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://agentchime.rkarthik.co/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Which agents does Agent Chime set up?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Claude Code, Codex, OpenCode, Gemini CLI and Antigravity. Not yet Cursor CLI, Pi or Qoder."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Is Agent Chime free?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. It’s free and open source under GPL-3.0."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Agent Chime send data?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Usage counts once per start, never files or agent output; Preferences turns them off. Webhooks you add send alert text."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What does “quiet this chat” do?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sets that chat to Notify, Sound off, Quiet or Mute all."
+            }
+          }
+        ]
       }
     ]
   }
@@ -181,12 +223,38 @@
       </div>
     </section>
 
+    <section class="section" aria-labelledby="faq">
+      <div class="container split split--top">
+        <div class="section__head">
+          <h2 id="faq">Common questions.</h2>
+        </div>
+        <div class="faq">
+          <details>
+            <summary>Which agents does Agent Chime set up?</summary>
+            <p>Claude Code, Codex, OpenCode, Gemini CLI and Antigravity. Not yet Cursor CLI, Pi or Qoder.</p>
+          </details>
+          <details>
+            <summary>Is Agent Chime free?</summary>
+            <p>Yes. It’s free and open source under GPL-3.0.</p>
+          </details>
+          <details>
+            <summary>Does Agent Chime send data?</summary>
+            <p>Usage counts once per start, never files or agent output; Preferences turns them off. Webhooks you add send alert text.</p>
+          </details>
+          <details>
+            <summary>What does “quiet this chat” do?</summary>
+            <p>Sets that chat to Notify, Sound off, Quiet or Mute all.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
     <section class="section" aria-labelledby="alpha">
       <div class="container split">
         <div class="section__head">
           <h2 id="alpha">Still an early alpha.</h2>
           <p>The next job is making it stable.</p>
-          <p>It sends usage counts once per start, never your files or agent output. Turn them off in Preferences.</p>
+          <p>It sends usage counts once per start, never your files or agent output.</p>
         </div>
         <div class="download">
           <img src="assets/icon.webp" alt="" width="72" height="72" loading="lazy">
